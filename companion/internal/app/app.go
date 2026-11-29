@@ -72,10 +72,6 @@ type Player struct {
 	// Étape 2 : dernier état connu de chacun (renvoyé à la (re)connexion et toutes les 10 s).
 	myLook, friendLook *proto.Look
 	myTeam, friendMons []proto.TeamMon
-	myPos, friendPos   [3]float32
-	myYaw              float32
-	myAnim             uint16
-	friendPosZone      int // -1 = inconnue
 	near               bool
 	chat               chatHistory
 	helpOnce           sync.Once
@@ -138,7 +134,7 @@ func (p *Player) Run(ctx context.Context) error {
 	}
 	defer j.Close()
 	p.names = map[string]string{}
-	p.myZone, p.friendZone, p.friendPosZone = -1, -1, -1
+	p.myZone, p.friendZone = -1, -1
 	id := peerIDIn(dir)
 	p.client = &peer.Client{URL: p.URL, Journal: j, Log: p.Log,
 		Hello: proto.Hello{App: "coop/" + AppVersion, PeerID: id, Name: p.Name}}
@@ -191,6 +187,10 @@ func (p *Player) Run(ctx context.Context) error {
 					p.mu.Unlock()
 					p.client.SendState(proto.State{Team: team})
 				}
+			case "NEAR": // NEAR 1|0 du pilote : le joueur est devant l'ami ; relayé au plugin avec le nom de l'ami
+				if len(args) >= 1 {
+					p.setNear(args[0] == "1")
+				}
 			case "EMOTE": // EMOTE <id> : choisie dans le menu du plugin
 				if len(args) >= 1 {
 					p.emote(args[0])
@@ -231,12 +231,10 @@ func (p *Player) Run(ctx context.Context) error {
 					p.mu.Lock()
 					changed := p.myZone != int(zone)
 					p.myZone = int(zone)
-					p.myPos, p.myYaw, p.myAnim = pos, dir, anim
 					p.mu.Unlock()
 					if changed {
 						p.status()
 					}
-					p.checkNear()
 				}
 			}
 		}
@@ -266,13 +264,10 @@ func (p *Player) Run(ctx context.Context) error {
 	}
 	cb.OnDisconnected = func(err error) {
 		p.Log.Printf("déconnecté : %v (nouvelle tentative...)", err)
-		p.mu.Lock()
-		p.friendPosZone = -1
-		p.mu.Unlock()
 		if p.br != nil {
 			p.br.Send("GHOST -") // l'ami réapparaîtra dès la reconnexion
 		}
-		p.checkNear()
+		p.setNear(false)
 		p.status()
 	}
 	cb.OnReject = func(r proto.Reject) { p.Log.Printf("REFUSÉ par l'hôte : %s", r.Message) }
@@ -297,7 +292,7 @@ func (p *Player) Run(ctx context.Context) error {
 			p.friend = ""
 			p.friendZone = -1
 			p.friendTeam = ""
-			p.friendLook, p.friendMons, p.friendPosZone = nil, nil, -1
+			p.friendLook, p.friendMons = nil, nil
 		}
 		p.mu.Unlock()
 		if p.br != nil {
@@ -306,7 +301,7 @@ func (p *Player) Run(ctx context.Context) error {
 			p.br.Send("NOTIFY " + pi.Name + " est parti")
 			p.br.Send("FTEAM 0")
 		}
-		p.checkNear()
+		p.setNear(false)
 		p.status()
 	}
 	var lastStatus time.Time
@@ -362,10 +357,7 @@ func (p *Player) Run(ctx context.Context) error {
 				anim = *s.Anim
 			}
 			p.br.Send(fmt.Sprintf("GHOST %d %.2f %.2f %.2f %.4f %d", *s.Zone, s.Pos[0], s.Pos[1], s.Pos[2], dir, anim))
-			p.mu.Lock()
-			p.friendPos, p.friendPosZone = *s.Pos, int(*s.Zone)
-			p.mu.Unlock()
-			p.checkNear()
+
 		}
 		if s.Touch != nil {
 			p.br.Send(fmt.Sprintf("MARK %d %d %s", s.Touch[0], s.Touch[1], p.nameOf(from)))
@@ -484,11 +476,10 @@ func (p *Player) emote(id string) bool {
 	return true
 }
 
-// checkNear : l'ami est-il juste devant nous ? Le plugin ouvre alors son menu sur la touche A.
-func (p *Player) checkNear() {
+// setNear : le pilote dit si le joueur est juste devant l'ami ; le plugin ouvre alors son menu sur A.
+func (p *Player) setNear(near bool) {
 	p.mu.Lock()
-	near := p.friend != "" && p.myZone >= 0 && p.friendPosZone == p.myZone && p.myAnim == 2 &&
-		facing(p.myPos, p.myYaw, p.friendPos, 30)
+	near = near && p.friend != ""
 	changed := near != p.near
 	p.near = near
 	friend := p.friend

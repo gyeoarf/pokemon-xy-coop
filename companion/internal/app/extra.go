@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -84,21 +83,6 @@ func teamLines(team []proto.TeamMon) []string {
 		out = append(out, fmt.Sprintf("FMON %d %s", i, monLine(m)))
 	}
 	return out
-}
-
-// facing : vrai si un joueur en p, tourné selon yaw (0 bas = +z, pi/2 droite = +x), regarde q
-// à moins de maxDist unités (une case = 18) et à moins de 50° de son axe.
-func facing(p [3]float32, yaw float32, q [3]float32, maxDist float64) bool {
-	dx, dz := float64(q[0]-p[0]), float64(q[2]-p[2])
-	d := math.Hypot(dx, dz)
-	if d > maxDist || math.Abs(float64(q[1]-p[1])) > 20 {
-		return false
-	}
-	if d < 4 { // l'un sur l'autre
-		return true
-	}
-	fx, fz := math.Sin(float64(yaw)), math.Cos(float64(yaw))
-	return (dx*fx+dz*fz)/d > math.Cos(50*math.Pi/180)
 }
 
 // chatHistory : derniers messages (discussion et emotes), rejoués au plugin quand il se (re)connecte.

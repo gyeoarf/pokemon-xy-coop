@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"net"
 	"strconv"
 	"strings"
@@ -202,6 +203,7 @@ func Run(ctx context.Context, o Options) error {
 	created := false     // fantôme créé par le jeu (porte d'appel) plutôt qu'emprunté
 	var ghostAnim uint16 // dernière animation appliquée au fantôme créé
 	var lastAnimTry time.Time
+	lastNear := false
 	gateRefused := false // version du jeu sans porte d'appel : on emprunte un PNJ
 	var ghostWrites, failures int
 	var noPlayerSince time.Time
@@ -396,6 +398,25 @@ func Run(ctx context.Context, o Options) error {
 			mu.Unlock()
 			// L'ami n'apparaît que s'il est sur la même carte ; sinon on laisse le PNJ tranquille.
 			visible := show && zone == st.Zone
+			// NEAR : le joueur est à l'arrêt, sur la case voisine de l'ami et tourné vers lui.
+			// Sert au plugin pour ouvrir son menu sur A (on ne passe jamais par le dialogue du jeu).
+			near := false
+			if visible && st.Anim == 2 {
+				dx, dz := float64(pos[0]-st.Pos[0]), float64(pos[2]-st.Pos[2])
+				if math.Abs(dx)+math.Abs(dz) > 9 && math.Abs(dx) <= 27 && math.Abs(dz) <= 27 && (math.Abs(dx) < 9 || math.Abs(dz) < 9) {
+					want := math.Atan2(dx, dz) // même convention que le lacet : 0 = bas (+z), pi/2 = droite (+x)
+					d := math.Mod(want-float64(st.Yaw)+3*math.Pi, 2*math.Pi) - math.Pi
+					near = math.Abs(d) < 0.4
+				}
+			}
+			if near != lastNear {
+				lastNear = near
+				if near {
+					send("NEAR 1")
+				} else {
+					send("NEAR 0")
+				}
+			}
 			if created {
 				if !visible { // ami absent ou sur une autre carte : fantôme rangé sous le sol
 					pos, yaw, anim = [3]float32{st.Pos[0], st.Pos[1] - 3000, st.Pos[2]}, 0, 2

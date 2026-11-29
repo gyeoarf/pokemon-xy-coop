@@ -195,11 +195,10 @@ func TestStep2Syncs(t *testing.T) {
 	pb.wait(t, 0, "CHAT * Lea applaudit", 5*time.Second)
 	pb.wait(t, 0, "GHOSTEMOTE bravo", 5*time.Second)
 
-	// Proximité : Tom regarde Léa (vers le bas, +z) à une case, immobile.
-	pa.send("POS 8 100 0 118 0 2")
-	pb.send("POS 8 100 0 100 0 2")
+	// Proximité : le pilote de Tom dit qu'il est devant Léa ; le plugin reçoit le nom de l'ami.
+	pb.send("NEAR 1")
 	pb.wait(t, 0, "NEAR 1 Lea", 5*time.Second)
-	pb.send("POS 8 100 0 100 3.1416 2") // demi-tour
+	pb.send("NEAR 0")
 	pb.wait(t, 0, "NEAR 0", 5*time.Second)
 
 	// Coupure réseau de Tom : le fantôme disparaît, un message envoyé pendant la coupure arrive

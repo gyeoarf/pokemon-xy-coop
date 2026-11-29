@@ -27,6 +27,7 @@ Plugin → compagnon
 | `TOUCH <x> <y>` / `TOUCHUP` | stylet sur l'écran du bas (démo du spike 1) |
 | `POS <zone> <x> <y> <z> <dir> <anim>` | position du joueur, 20 fois par seconde. `x y z` en unités du jeu (une case = 18), `dir` = lacet en radians (0 bas, π/2 droite, π haut), `anim` : 2 arrêt, 4 marche, 5 course. Envoyé aujourd'hui par `rpcpilot` (RPC d'Azahar), plus tard par le plugin |
 | `TEAM <n> <espèce>,<niveau>,<pv>,<pvmax>,<statut>,<objet>,<nom> ...` | équipe du joueur (étape 2), relue toutes les 3 s, envoyée si elle change et au moins toutes les 15 s. `nom` = surnom, espaces remplacés par `_` ; par défaut c'est le nom de l'espèce dans la langue du joueur |
+| `NEAR 1` / `NEAR 0` | le joueur est à l'arrêt sur la case voisine de l'ami et tourné vers lui (ou ne l'est plus). Le compagnon renvoie la ligne telle quelle à tous les clients locaux : le plugin peut s'en servir pour ouvrir son menu quand on appuie sur A. Limite connue : ne dit pas si un dialogue du jeu est ouvert |
 | *(à venir)* `EVT <type> ...` | captures, K.O., changement de zone (étape 3) |
 
 Compagnon → plugin

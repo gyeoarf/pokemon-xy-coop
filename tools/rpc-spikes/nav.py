@@ -20,3 +20,15 @@ if __name__=='__main__':
         d=tok[0]; m=float(tok[1:]) if len(tok)>1 else 6
         print(tok, walk(c,d,m))
     print(shot(c,'nav.png'))
+
+def north(c, zstop=None, tries=14):
+    """Monte vers le nord en contournant les obstacles (pas de côté croissants)."""
+    z0=st(c)[0]; side=['R','L']; k=0
+    for i in range(tries):
+        before=st(c); r=walk(c,'U',8)
+        run(c,"B:0.4 B:0.4")
+        if r[0]!=z0: return r
+        if zstop and r[4]<=zstop: return r
+        if abs(r[4]-before[4])<18:
+            walk(c,side[k%2],0.35*(1+k//2),False); k+=1
+    return st(c)
