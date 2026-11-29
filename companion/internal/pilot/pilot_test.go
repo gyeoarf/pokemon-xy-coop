@@ -1,13 +1,16 @@
 package pilot
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"math"
 	"net"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,6 +18,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azrpc"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/hub"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 )
 
 func freePort(t *testing.T) string {
@@ -66,9 +70,13 @@ func runEndToEnd(t *testing.T, noGate bool) {
 	}
 	var sides [2]side
 	for i := range sides {
-		f := &azrpc.Fake{Zone: 7, Center: [3]float32{float32(200 + 300*i), 0, 300}, NoGate: noGate}
+		f := &azrpc.Fake{Zone: 7, Center: [3]float32{float32(200 + 300*i), 0, 300}, NoGate: noGate,
+			PlayerModel: uint16(1 + i), // côté 0 : héros modèle 1, côté 1 : modèle 2
+			Team:        []azrpc.FakeMon{{EC: uint32(100 + i), Species: 656, Met: 12, Level: 5, HP: 19, HPMax: 19, Name: "Grenousse"}}}
 		if !noGate {
-			f.NPCModel = 0x30 // aucun PNJ au modèle du héros garçon : seul le modèle du joueur est sûr
+			// Côté 0 : le modèle de l'ami (2) est chargé sur la carte (un PNJ l'utilise) : le fantôme le prend.
+			// Côté 1 : le modèle de l'ami (1) est absent : créer avec lui figerait le jeu, repli sur le sien (2).
+			f.NPCModel = []uint16{2, 0x30}[i]
 		}
 		raddr, err := azrpc.StartFake("127.0.0.1:0", f)
 		if err != nil {
@@ -112,5 +120,55 @@ func runEndToEnd(t *testing.T, noGate bool) {
 		if !noGate && anims[4] == 0 {
 			t.Fatalf("côté %d : l'animation de marche n'a jamais été demandée", i)
 		}
+		if m := s.fake.CreatedModel(); !noGate && m != 2 {
+			t.Fatalf("côté %d : fantôme créé avec le modèle %d, attendu 2", i, m)
+		}
+	}
+}
+
+// Le pilote lit l'apparence et l'équipe complète dans la mémoire (chiffrée) du jeu simulé.
+func TestPilotSendsLookAndTeam(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	f := &azrpc.Fake{Zone: 7, Center: [3]float32{200, 0, 300}, PlayerModel: 2,
+		Team: []azrpc.FakeMon{{EC: 0xCAFE, Species: 656, Met: 12, Level: 5, HP: 19, HPMax: 19, Name: "Grenousse"},
+			{EC: 0xBEEF, Species: 661, Met: 258, Level: 3, HP: 0, HPMax: 14, Name: "Passerouge"}}}
+	raddr, err := azrpc.StartFake("127.0.0.1:0", f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go Run(ctx, Options{RPCAddr: raddr, Link: ln.Addr().String(), Log: log.New(io.Discard, "", 0)})
+	c, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetReadDeadline(time.Now().Add(8 * time.Second))
+	sc := bufio.NewScanner(c)
+	gotLook, gotTeam := false, false
+	for sc.Scan() && !(gotLook && gotTeam) {
+		l := sc.Text()
+		if l == "LOOK 2" {
+			gotLook = true
+		}
+		if strings.HasPrefix(l, "TEAMJ ") {
+			var team []proto.TeamMon
+			if err := json.Unmarshal([]byte(l[6:]), &team); err != nil {
+				t.Fatal(err)
+			}
+			if len(team) != 2 || team[0].EC != 0xCAFE || team[0].Name != "Grenousse" || team[1].HP != 0 || team[1].MetLoc != 258 || len(team[0].Moves) != 1 {
+				t.Fatalf("équipe relue : %+v", team)
+			}
+			gotTeam = true
+		}
+	}
+	if !gotLook || !gotTeam {
+		t.Fatalf("apparence %v, équipe %v", gotLook, gotTeam)
 	}
 }

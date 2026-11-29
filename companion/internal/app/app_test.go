@@ -1,0 +1,221 @@
+package app
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/hub"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
+)
+
+func freePort(t *testing.T) string {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().String()
+}
+
+// cutProxy : relais TCP entre un joueur et l'hôte, qu'on peut couper (panne réseau simulée).
+type cutProxy struct {
+	mu    sync.Mutex
+	conns []net.Conn
+	down  bool
+}
+
+func (c *cutProxy) start(t *testing.T, target string) string {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			a, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.mu.Lock()
+			if c.down {
+				c.mu.Unlock()
+				a.Close()
+				continue
+			}
+			b, err := net.Dial("tcp", target)
+			if err != nil {
+				c.mu.Unlock()
+				a.Close()
+				continue
+			}
+			c.conns = append(c.conns, a, b)
+			c.mu.Unlock()
+			go io.Copy(a, b)
+			go io.Copy(b, a)
+		}
+	}()
+	return ln.Addr().String()
+}
+
+func (c *cutProxy) set(down bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.down = down
+	if down {
+		for _, x := range c.conns {
+			x.Close()
+		}
+		c.conns = nil
+	}
+}
+
+// fakePlugin : client du lien local (joue le plugin et le pilote), garde les lignes reçues.
+type fakePlugin struct {
+	mu    sync.Mutex
+	lines []string
+	conn  net.Conn
+}
+
+func dialPlugin(t *testing.T, addr string) *fakePlugin {
+	var c net.Conn
+	var err error
+	for i := 0; i < 50; i++ {
+		if c, err = net.Dial("tcp", addr); err == nil {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	f := &fakePlugin{conn: c}
+	fmt.Fprintf(c, "HELLO 1 0004000000055D00 0\n")
+	go func() {
+		sc := bufio.NewScanner(c)
+		for sc.Scan() {
+			f.mu.Lock()
+			f.lines = append(f.lines, sc.Text())
+			f.mu.Unlock()
+		}
+	}()
+	return f
+}
+
+func (f *fakePlugin) send(l string) { fmt.Fprintln(f.conn, l) }
+
+// wait attend une ligne reçue après la position from qui commence par prefix ; renvoie sa position.
+func (f *fakePlugin) wait(t *testing.T, from int, prefix string, d time.Duration) int {
+	t.Helper()
+	end := time.Now().Add(d)
+	for time.Now().Before(end) {
+		f.mu.Lock()
+		for i := from; i < len(f.lines); i++ {
+			if strings.HasPrefix(f.lines[i], prefix) {
+				f.mu.Unlock()
+				return i
+			}
+		}
+		f.mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t.Fatalf("ligne %q jamais reçue (reçu : %q)", prefix, f.lines[from:])
+	return -1
+}
+
+func (f *fakePlugin) line(i int) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lines[i]
+}
+
+func (f *fakePlugin) n() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.lines)
+}
+
+// Synchros de l'étape 2 de bout en bout (sans le jeu) : apparence, équipe complète, discussion,
+// emotes, proximité de l'ami, puis coupure réseau et reconnexion propre.
+func TestStep2Syncs(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	quiet := log.New(io.Discard, "", 0)
+	if testing.Verbose() {
+		quiet = log.Default()
+	}
+	hj, err := journal.Open(filepath.Join(t.TempDir(), "hub.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hj.Close()
+	haddr, err := hub.New("hub", hj, quiet).Listen(ctx, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var px cutProxy
+	paddr := px.start(t, haddr)
+
+	a := &Player{Name: "Lea", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
+	b := &Player{Name: "Tom", URL: "ws://" + paddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
+	go a.Run(ctx)
+	go b.Run(ctx)
+	pa, pb := dialPlugin(t, a.BridgeAddr), dialPlugin(t, b.BridgeAddr)
+	for !a.client.Connected() || !b.client.Connected() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	b.say("rien") // attendre que chacun connaisse l'autre
+	pa.wait(t, 0, "CHAT Tom : rien", 5*time.Second)
+
+	// Apparence et équipe complète de Léa, vues chez Tom.
+	pa.send("LOOK 1 1 -")
+	pa.send(`TEAMJ [{"sp":656,"lv":12,"hp":0,"hpmax":34,"name":"Grenousse","ec":7,"moves":[1,45],"nature":3,"met":12}]`)
+	pb.wait(t, 0, "GHOSTLOOK 1", 5*time.Second)
+	i := pb.wait(t, 0, "FTEAM 1", 5*time.Second)
+	if l := pb.line(pb.wait(t, i, "FMON 0 ", 2*time.Second)); l != "FMON 0 Grenousse N12 PV 0/34 KO, Rigide, 2 attaque(s)" {
+		t.Fatalf("ligne d'équipe : %q", l)
+	}
+
+	// Discussion et emote (depuis la fenêtre de Tom, puis depuis le menu du plugin de Léa).
+	b.say("salut Lea")
+	pa.wait(t, 0, "CHAT Tom : salut Lea", 5*time.Second)
+	pa.wait(t, 0, "NOTIFY Tom : salut Lea", 5*time.Second)
+	pa.send("EMOTE bravo")
+	pb.wait(t, 0, "CHAT * Lea applaudit", 5*time.Second)
+	pb.wait(t, 0, "GHOSTEMOTE bravo", 5*time.Second)
+
+	// Proximité : Tom regarde Léa (vers le bas, +z) à une case, immobile.
+	pa.send("POS 8 100 0 118 0 2")
+	pb.send("POS 8 100 0 100 0 2")
+	pb.wait(t, 0, "NEAR 1 Lea", 5*time.Second)
+	pb.send("POS 8 100 0 100 3.1416 2") // demi-tour
+	pb.wait(t, 0, "NEAR 0", 5*time.Second)
+
+	// Coupure réseau de Tom : le fantôme disparaît, un message envoyé pendant la coupure arrive
+	// à la reconnexion, et l'apparence de Léa est renvoyée.
+	px.set(true)
+	k := pb.n()
+	pb.wait(t, k, "GHOST -", 5*time.Second)
+	b.say("pendant la coupure")
+	time.Sleep(500 * time.Millisecond)
+	px.set(false)
+	pa.wait(t, 0, "CHAT Tom : pendant la coupure", 15*time.Second)
+	pb.wait(t, k, "GHOSTLOOK 1", 15*time.Second)
+
+	// Un plugin qui se reconnecte reçoit tout de suite l'apparence, l'équipe et l'historique.
+	pc := dialPlugin(t, b.BridgeAddr)
+	pc.wait(t, 0, "GHOSTLOOK 1", 3*time.Second)
+	pc.wait(t, 0, "FMON 0 Grenousse", 3*time.Second)
+	pc.wait(t, 0, "CHAT * Lea applaudit", 3*time.Second)
+}

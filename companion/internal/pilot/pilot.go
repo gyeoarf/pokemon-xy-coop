@@ -13,6 +13,7 @@ package pilot
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net"
@@ -107,6 +108,7 @@ func Run(ctx context.Context, o Options) error {
 	var mu sync.Mutex
 	var buf []sample
 	hidden := true
+	var friendModel uint16 // modèle du héros de l'ami (GHOSTLOOK), 0 = inconnu
 	var conn net.Conn
 	send := func(s string) {
 		mu.Lock()
@@ -141,6 +143,16 @@ func Run(ctx context.Context, o Options) error {
 			sc := bufio.NewScanner(c)
 			for sc.Scan() {
 				f := strings.Fields(sc.Text())
+				if len(f) >= 2 && f[0] == "GHOSTLOOK" {
+					m, _ := strconv.ParseUint(f[1], 10, 16)
+					mu.Lock()
+					if friendModel != uint16(m) {
+						lg.Printf("apparence de l'ami : modèle %d", m)
+					}
+					friendModel = uint16(m)
+					mu.Unlock()
+					continue
+				}
 				if len(f) == 0 || f[0] != "GHOST" {
 					continue
 				}
@@ -199,6 +211,11 @@ func Run(ctx context.Context, o Options) error {
 	var lastTeam time.Time // équipe relue toutes les 3 s, renvoyée si elle change ou toutes les 15 s
 	var lastTeamLine string
 	var lastTeamSent time.Time
+	var lastLook string
+	var lastLookSent time.Time
+	var mapSince, lastSpawnTry time.Time // création du fantôme : carte stable depuis 700 ms, un essai toutes les 2 s
+	var friendHereSince time.Time
+	var loaded map[uint16]bool // modèles présents sur la carte (un modèle absent fige le jeu)
 	for ctx.Err() == nil {
 		// Azahar fermé ou jeu relancé : on attend de nouveau le jeu.
 		if failures > 50 {
@@ -214,11 +231,8 @@ func Run(ctx context.Context, o Options) error {
 		if time.Since(lastTeam) > 3*time.Second {
 			lastTeam = time.Now()
 			if mons, err := rd.ReadParty(); err == nil {
-				line := fmt.Sprintf("TEAM %d", len(mons))
-				for _, m := range mons {
-					name := strings.NewReplacer(" ", "_", ",", "_").Replace(m.Name)
-					line += fmt.Sprintf(" %d,%d,%d,%d,%d,%d,%s", m.Species, m.Level, m.HP, m.HPMax, m.Status, m.Item, name)
-				}
+				js, _ := json.Marshal(mons)
+				line := "TEAMJ " + string(js)
 				if line != lastTeamLine || time.Since(lastTeamSent) > 15*time.Second {
 					lastTeamLine, lastTeamSent = line, time.Now()
 					send(line)
@@ -253,6 +267,11 @@ func Run(ctx context.Context, o Options) error {
 				lg.Printf("joueur retrouvé")
 			}
 			noPlayerSince, warned = time.Time{}, false
+			mapSince = time.Now()
+			loaded = map[uint16]bool{}
+			for _, s := range sl {
+				loaded[s.Model] = true
+			}
 			mode := o.GhostMode
 			created, ghostAnim = false, 0
 			if mode == "cree" && !gateRefused {
@@ -267,20 +286,7 @@ func Run(ctx context.Context, o Options) error {
 						ghost, haveGhost, created = s, true, true
 					}
 				}
-				if !haveGhost && !gateRefused {
-					time.Sleep(700 * time.Millisecond) // laisser la carte finir de se charger
-					if !rd.Alive(player) {
-						havePlayer = false
-						continue
-					}
-					if z, err := rd.Zone(); err == nil {
-						if g, err := wr.SpawnGhost(player, z, player.Model); err != nil {
-							lg.Printf("création du fantôme : %v", err)
-						} else {
-							ghost, haveGhost, created = g, true, true
-						}
-					}
-				}
+				// Sinon, il sera créé quand l'ami arrivera sur la carte, avec son apparence si possible.
 			}
 			if mode == "cree" && gateRefused {
 				mode = "auto"
@@ -303,9 +309,12 @@ func Run(ctx context.Context, o Options) error {
 					}
 				}
 			}
-			if haveGhost {
+			switch {
+			case haveGhost:
 				lg.Printf("carte chargée : joueur en %d, fantôme = emplacement %d (modèle %d)", player.Index, ghost.Index, ghost.Model)
-			} else {
+			case mode == "cree":
+				lg.Printf("carte chargée : joueur en %d, le fantôme sera créé à l'arrivée de l'ami", player.Index)
+			default:
 				lg.Printf("carte chargée : joueur en %d, aucun personnage à emprunter ici", player.Index)
 			}
 		}
@@ -317,6 +326,38 @@ func Run(ctx context.Context, o Options) error {
 			continue
 		}
 		failures = 0
+		if look := fmt.Sprintf("LOOK %d", player.Model); look != lastLook || time.Since(lastLookSent) > 15*time.Second {
+			lastLook, lastLookSent = look, time.Now()
+			send(look)
+		}
+		// Fantôme créé : seulement quand l'ami est sur la même carte (son apparence est alors connue).
+		if !haveGhost && o.GhostMode == "cree" && !gateRefused && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
+			mu.Lock()
+			here := !hidden && len(buf) > 0 && buf[len(buf)-1].zone == st.Zone
+			fm := friendModel
+			mu.Unlock()
+			if !here {
+				friendHereSince = time.Time{}
+			} else if friendHereSince.IsZero() {
+				friendHereSince = time.Now()
+			}
+			// On laisse 2 s à l'apparence de l'ami pour arriver (elle suit de peu la première position).
+			if here && (fm != 0 || time.Since(friendHereSince) > 2*time.Second) {
+				lastSpawnTry = time.Now()
+				model := player.Model // toujours chargé
+				if fm != 0 && loaded[fm] {
+					model = fm
+				} else if fm != 0 && fm != player.Model {
+					lg.Printf("modèle de l'ami (%d) absent de cette carte : le fantôme prend le vôtre (%d)", fm, player.Model)
+				}
+				if g, err := wr.SpawnGhost(player, st.Zone, model); err != nil {
+					lg.Printf("création du fantôme : %v", err)
+				} else {
+					ghost, haveGhost, created = g, true, true
+					lg.Printf("fantôme créé (emplacement %d, modèle %d)", g.Index, model)
+				}
+			}
+		}
 		if time.Since(lastPos) >= time.Second/time.Duration(o.Hz) {
 			lastPos = time.Now()
 			send(fmt.Sprintf("POS %d %.2f %.2f %.2f %.4f %d", st.Zone, st.Pos[0], st.Pos[1], st.Pos[2], st.Yaw, st.Anim))

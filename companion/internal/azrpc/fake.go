@@ -31,6 +31,10 @@ type Fake struct {
 	// modèles chargés sur la carte sont celui du joueur (1) et celui-ci : créer un personnage avec
 	// un autre modèle fige le jeu, comme dans le vrai X/Y (vu à Quenelles).
 	NPCModel uint16
+	// PlayerModel : modèle du héros du joueur simulé (0 = 1).
+	PlayerModel uint16
+	// Team : équipe écrite (chiffrée, comme dans le jeu) dans la mémoire simulée au démarrage.
+	Team []FakeMon
 
 	mu    sync.Mutex
 	pages map[uint32][]byte
@@ -38,15 +42,14 @@ type Fake struct {
 	done  chan struct{}
 	start time.Time
 	// Écritures reçues sur le fantôme
-	ghostWrites int
-	created     uint32 // adresse de l'emplacement créé par la porte d'appel (0 = aucun)
-	frozen      bool   // jeu figé (modèle non chargé demandé)
-	anims       map[uint16]int
+	ghostWrites  int
+	created      uint32 // adresse de l'emplacement créé par la porte d'appel (0 = aucun)
+	frozen       bool   // jeu figé (modèle non chargé demandé)
+	createdModel uint16
+	anims        map[uint16]int
 }
 
 const fakeCreatedAct = 0x09002000
-
-const fakePlayerModel = 1
 
 func (f *Fake) page(a uint32) []byte {
 	p := f.pages[a&^0xFFF]
@@ -112,10 +115,16 @@ func StartFake(addr string, f *Fake) (string, error) {
 	if f.NPCModel == 0 {
 		f.NPCModel = 2
 	}
+	if f.PlayerModel == 0 {
+		f.PlayerModel = 1
+	}
+	for i, m := range f.Team {
+		f.writeMon(i, m)
+	}
 	slots := []struct {
 		ev, model, move uint16
 		act             uint32
-	}{{0xFF, fakePlayerModel, 1, fakePlayerAct}, {5, f.NPCModel, 0x2F, fakeGhostAct}}
+	}{{0xFF, f.PlayerModel, 1, fakePlayerAct}, {5, f.NPCModel, 0x2F, fakeGhostAct}}
 	for k, s := range slots {
 		a := uint32(pool + k*slotSize)
 		f.w32(a, moveVT)
@@ -142,6 +151,40 @@ func (f *Fake) Close() { close(f.done); f.conn.Close() }
 func (f *Fake) PlayerAt(t time.Time) [3]float32 {
 	a := 2 * math.Pi * float64(t.Sub(f.start)) / float64(f.Period)
 	return [3]float32{f.Center[0] + f.Radius*float32(math.Cos(a)), f.Center[1], f.Center[2] + f.Radius*float32(math.Sin(a))}
+}
+
+// FakeMon : un Pokémon de l'équipe simulée.
+type FakeMon struct {
+	EC           uint32
+	Species, Met uint16
+	Level        uint8
+	HP, HPMax    uint16
+	Name         string
+}
+
+func (f *Fake) writeMon(i int, m FakeMon) {
+	ek := EncryptPK6(FakePK6(m.EC, m.Species, m.Met, m.EC*7, m.Name, []uint16{33}))
+	base := uint32(partyBase + partyStride*i)
+	f.write(base, ek)
+	st := make([]byte, 28)
+	st[4] = m.Level
+	binary.LittleEndian.PutUint16(st[8:], m.HP)
+	binary.LittleEndian.PutUint16(st[10:], m.HPMax)
+	f.write(base+0x158, CryptStats(st, m.EC))
+}
+
+// SetMon remplace le Pokémon i de l'équipe simulée (ex. PV à 0 pour un K.O.).
+func (f *Fake) SetMon(i int, m FakeMon) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.writeMon(i, m)
+}
+
+// CreatedModel : modèle demandé à la création du fantôme (0 = pas créé).
+func (f *Fake) CreatedModel() uint16 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.createdModel
 }
 
 // Frozen indique si le jeu simulé s'est figé (création avec un modèle non chargé).
@@ -178,10 +221,12 @@ func (f *Fake) frame() {
 	case fnAddNPC:
 		if r0 == npcMgr && f.created == 0 {
 			e := f.read(r1, 0x30)
-			if m := le.Uint16(e[2:]); m != fakePlayerModel && m != f.NPCModel {
+			m := le.Uint16(e[2:])
+			if m != f.PlayerModel && m != f.NPCModel {
 				f.frozen = true // le vrai jeu ne revient jamais de la création
 				return
 			}
+			f.createdModel = m
 			a := uint32(pool + 2*slotSize)
 			f.w32(a, moveVT)
 			f.w16(a+0x0C, le.Uint16(e[0:]))

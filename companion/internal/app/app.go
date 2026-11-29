@@ -69,6 +69,16 @@ type Player struct {
 	friend             string // peer_id de l'ami (le premier autre joueur)
 	myZone, friendZone int    // zone courante de chacun, -1 = inconnue
 	friendTeam         string // équipe de l'ami, déjà mise en texte
+	// Étape 2 : dernier état connu de chacun (renvoyé à la (re)connexion et toutes les 10 s).
+	myLook, friendLook *proto.Look
+	myTeam, friendMons []proto.TeamMon
+	myPos, friendPos   [3]float32
+	myYaw              float32
+	myAnim             uint16
+	friendPosZone      int // -1 = inconnue
+	near               bool
+	chat               chatHistory
+	helpOnce           sync.Once
 	rtt                time.Duration
 	game               string
 }
@@ -128,7 +138,7 @@ func (p *Player) Run(ctx context.Context) error {
 	}
 	defer j.Close()
 	p.names = map[string]string{}
-	p.myZone, p.friendZone = -1, -1
+	p.myZone, p.friendZone, p.friendPosZone = -1, -1, -1
 	id := peerIDIn(dir)
 	p.client = &peer.Client{URL: p.URL, Journal: j, Log: p.Log,
 		Hello: proto.Hello{App: "coop/" + AppVersion, PeerID: id, Name: p.Name}}
@@ -143,6 +153,7 @@ func (p *Player) Run(ctx context.Context) error {
 			p.client.Hello.GameVer = h.GameVer
 			p.br.Send("NOTIFY Compagnon connecte")
 			p.status()
+			p.replayToLocal()
 		}
 		p.br.OnLine = func(cmd string, args []string) {
 			switch cmd {
@@ -155,7 +166,36 @@ func (p *Player) Run(ctx context.Context) error {
 				}
 			case "TOUCHUP":
 				p.client.SendState(proto.State{TouchUp: true})
-			case "TEAM": // TEAM <n> <espèce>,<niveau>,<pv>,<pvmax>,<statut>,<objet>,<nom> ...
+			case "LOOK": // LOOK <modèle> [sexe] [tenue hex]
+				if len(args) >= 1 {
+					l := &proto.Look{}
+					fmt.Sscan(args[0], &l.Model)
+					if len(args) >= 2 && args[1] != "-" {
+						var g uint8
+						fmt.Sscan(args[1], &g)
+						l.Gender = &g
+					}
+					if len(args) >= 3 && args[2] != "-" {
+						l.Outfit = args[2]
+					}
+					p.mu.Lock()
+					p.myLook = l
+					p.mu.Unlock()
+					p.client.SendState(proto.State{Look: l})
+				}
+			case "TEAMJ": // TEAMJ <json> : équipe complète (pilote 0.6)
+				var team []proto.TeamMon
+				if json.Unmarshal([]byte(strings.Join(args, " ")), &team) == nil {
+					p.mu.Lock()
+					p.myTeam = team
+					p.mu.Unlock()
+					p.client.SendState(proto.State{Team: team})
+				}
+			case "EMOTE": // EMOTE <id> : choisie dans le menu du plugin
+				if len(args) >= 1 {
+					p.emote(args[0])
+				}
+			case "TEAM": // TEAM <n> <espèce>,<niveau>,<pv>,<pvmax>,<statut>,<objet>,<nom> ... (ancien format)
 				team := []proto.TeamMon{}
 				for i, a := range args {
 					f := strings.SplitN(a, ",", 7)
@@ -172,6 +212,9 @@ func (p *Player) Run(ctx context.Context) error {
 					m.Name = strings.ReplaceAll(f[6], "_", " ")
 					team = append(team, m)
 				}
+				p.mu.Lock()
+				p.myTeam = team
+				p.mu.Unlock()
 				p.client.SendState(proto.State{Team: team})
 			case "POS": // POS <zone> <x> <y> <z> <dir radians> <anim>
 				if len(args) >= 6 {
@@ -188,10 +231,12 @@ func (p *Player) Run(ctx context.Context) error {
 					p.mu.Lock()
 					changed := p.myZone != int(zone)
 					p.myZone = int(zone)
+					p.myPos, p.myYaw, p.myAnim = pos, dir, anim
 					p.mu.Unlock()
 					if changed {
 						p.status()
 					}
+					p.checkNear()
 				}
 			}
 		}
@@ -215,10 +260,19 @@ func (p *Player) Run(ctx context.Context) error {
 		}
 		p.mu.Unlock()
 		p.Log.Printf("connecté (%d joueur(s) déjà là)", len(w.Peers)-1)
+		p.helpOnce.Do(func() { p.Log.Printf("Discussion : tapez un message puis Entrée. Emotes et commandes : /aide") })
 		p.status()
+		p.resendMine()
 	}
 	cb.OnDisconnected = func(err error) {
 		p.Log.Printf("déconnecté : %v (nouvelle tentative...)", err)
+		p.mu.Lock()
+		p.friendPosZone = -1
+		p.mu.Unlock()
+		if p.br != nil {
+			p.br.Send("GHOST -") // l'ami réapparaîtra dès la reconnexion
+		}
+		p.checkNear()
 		p.status()
 	}
 	cb.OnReject = func(r proto.Reject) { p.Log.Printf("REFUSÉ par l'hôte : %s", r.Message) }
@@ -234,6 +288,7 @@ func (p *Player) Run(ctx context.Context) error {
 			p.br.Send("NOTIFY " + pi.Name + " a rejoint la partie")
 		}
 		p.status()
+		p.resendMine() // le nouveau venu ne connaît pas encore notre apparence ni notre équipe
 	}
 	cb.OnPeerLeave = func(pi proto.PeerInfo) {
 		p.Log.Printf("%s a quitté la partie", pi.Name)
@@ -242,13 +297,16 @@ func (p *Player) Run(ctx context.Context) error {
 			p.friend = ""
 			p.friendZone = -1
 			p.friendTeam = ""
+			p.friendLook, p.friendMons, p.friendPosZone = nil, nil, -1
 		}
 		p.mu.Unlock()
 		if p.br != nil {
 			p.br.Send("MARK -")
 			p.br.Send("GHOST -")
 			p.br.Send("NOTIFY " + pi.Name + " est parti")
+			p.br.Send("FTEAM 0")
 		}
+		p.checkNear()
 		p.status()
 	}
 	var lastStatus time.Time
@@ -265,22 +323,23 @@ func (p *Player) Run(ctx context.Context) error {
 		if p.br == nil {
 			return
 		}
+		if s.Look != nil {
+			p.mu.Lock()
+			p.friendLook = s.Look
+			p.mu.Unlock()
+			p.br.Send(fmt.Sprintf("GHOSTLOOK %d", s.Look.Model))
+		}
 		if s.Team != nil {
-			line := ""
-			for _, m := range s.Team {
-				if line != "" {
-					line += " | "
-				}
-				line += fmt.Sprintf("%s N%d %d/%d", m.Name, m.Level, m.HP, m.HPMax)
-				if m.HP == 0 {
-					line += " KO"
-				}
-			}
+			line := teamSummary(s.Team)
 			p.mu.Lock()
 			changed := p.friendTeam != line
 			p.friendTeam = line
+			p.friendMons = s.Team
 			p.mu.Unlock()
 			if changed {
+				for _, l := range teamLines(s.Team) {
+					p.br.Send(l)
+				}
 				p.status()
 			}
 		}
@@ -303,6 +362,10 @@ func (p *Player) Run(ctx context.Context) error {
 				anim = *s.Anim
 			}
 			p.br.Send(fmt.Sprintf("GHOST %d %.2f %.2f %.2f %.4f %d", *s.Zone, s.Pos[0], s.Pos[1], s.Pos[2], dir, anim))
+			p.mu.Lock()
+			p.friendPos, p.friendPosZone = *s.Pos, int(*s.Zone)
+			p.mu.Unlock()
+			p.checkNear()
 		}
 		if s.Touch != nil {
 			p.br.Send(fmt.Sprintf("MARK %d %d %s", s.Touch[0], s.Touch[1], p.nameOf(from)))
@@ -311,17 +374,38 @@ func (p *Player) Run(ctx context.Context) error {
 		}
 	}
 	cb.OnEvent = func(ev proto.Event) {
-		if ev.Kind == "chat" {
+		switch ev.Kind {
+		case "chat":
 			var c proto.Chat
 			json.Unmarshal(ev.Data, &c)
 			p.Log.Printf("[%s] %s", p.nameOf(ev.Origin), c.Text)
-			if p.br != nil {
-				p.br.Send("NOTIFY " + p.nameOf(ev.Origin) + " : " + c.Text)
+			p.showChat(p.nameOf(ev.Origin)+" : "+c.Text, recent(ev.At))
+		case "emote":
+			var e proto.Emote
+			json.Unmarshal(ev.Data, &e)
+			if t := proto.EmoteText(e.ID); t != "" {
+				p.Log.Printf("* %s %s", p.nameOf(ev.Origin), t)
+				p.showChat("* "+p.nameOf(ev.Origin)+" "+t, recent(ev.At))
+				if p.br != nil && recent(ev.At) {
+					p.br.Send("GHOSTEMOTE " + e.ID)
+				}
 			}
 		}
 	}
 
 	go p.client.Run(ctx)
+	go func() { // état renvoyé régulièrement : un message perdu ou un nouveau venu se rattrape vite
+		tk := time.NewTicker(10 * time.Second)
+		defer tk.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tk.C:
+				p.resendMine()
+			}
+		}
+	}()
 
 	// Discussion depuis la console : chaque ligne tapée est envoyée à l'ami.
 	go func() {
@@ -331,13 +415,123 @@ func (p *Player) Run(ctx context.Context) error {
 			if text == "" {
 				continue
 			}
-			p.client.Emit("chat", proto.Chat{Text: text})
-			if p.br != nil {
-				p.br.Send("NOTIFY Moi : " + text)
+			if strings.HasPrefix(text, "/") {
+				p.command(text[1:])
+				continue
 			}
+			p.say(text)
 		}
 	}()
 
 	<-ctx.Done()
 	return nil
+}
+
+// resendMine renvoie notre apparence et notre équipe (états non fiables : dernière valeur).
+func (p *Player) resendMine() {
+	p.mu.Lock()
+	look, team := p.myLook, p.myTeam
+	p.mu.Unlock()
+	if look != nil || team != nil {
+		p.client.SendState(proto.State{Look: look, Team: team})
+	}
+}
+
+// replayToLocal : le plugin ou le pilote vient de se (re)connecter, on lui redonne tout.
+func (p *Player) replayToLocal() {
+	p.mu.Lock()
+	look, mons, near := p.friendLook, p.friendMons, p.near
+	lines := append([]string{}, p.chat.lines...)
+	friend := p.friend
+	p.mu.Unlock()
+	if look != nil {
+		p.br.Send(fmt.Sprintf("GHOSTLOOK %d", look.Model))
+	}
+	if mons != nil {
+		for _, l := range teamLines(mons) {
+			p.br.Send(l)
+		}
+	}
+	for _, l := range lines {
+		p.br.Send("CHAT " + l)
+	}
+	if near {
+		p.br.Send("NEAR 1 " + p.nameOf(friend))
+	}
+}
+
+// showChat ajoute une ligne à l'historique, l'envoie au plugin, et la notifie en jeu si notify.
+func (p *Player) showChat(line string, notify bool) {
+	p.mu.Lock()
+	p.chat.add(line)
+	p.mu.Unlock()
+	if p.br != nil {
+		p.br.Send("CHAT " + line)
+		if notify {
+			p.br.Send("NOTIFY " + line)
+		}
+	}
+}
+
+// emote envoie une emote à l'ami et l'affiche chez soi.
+func (p *Player) emote(id string) bool {
+	t := proto.EmoteText(id)
+	if t == "" {
+		return false
+	}
+	p.client.Emit("emote", proto.Emote{ID: id})
+	p.showChat("* Moi : "+t, true)
+	return true
+}
+
+// checkNear : l'ami est-il juste devant nous ? Le plugin ouvre alors son menu sur la touche A.
+func (p *Player) checkNear() {
+	p.mu.Lock()
+	near := p.friend != "" && p.myZone >= 0 && p.friendPosZone == p.myZone && p.myAnim == 2 &&
+		facing(p.myPos, p.myYaw, p.friendPos, 30)
+	changed := near != p.near
+	p.near = near
+	friend := p.friend
+	p.mu.Unlock()
+	if changed && p.br != nil {
+		if near {
+			p.br.Send("NEAR 1 " + p.nameOf(friend))
+		} else {
+			p.br.Send("NEAR 0")
+		}
+	}
+}
+
+// command : commandes tapées dans la fenêtre coop (« /salut », « /equipe »...).
+func (p *Player) command(c string) {
+	c = strings.ToLower(strings.TrimSpace(c))
+	switch c {
+	case "equipe", "équipe":
+		p.mu.Lock()
+		mons := p.friendMons
+		p.mu.Unlock()
+		if mons == nil {
+			fmt.Println("Équipe de l'ami : pas encore reçue.")
+			return
+		}
+		for _, m := range mons {
+			fmt.Println("  " + monLine(m))
+		}
+	case "soullink", "sl":
+		fmt.Println(p.soulLinkStatus())
+	case "soullink nouveau", "sl nouveau":
+		fmt.Println(p.newSoulLinkRun())
+	case "aide", "help", "?":
+		fmt.Println(helpText())
+	default:
+		if !p.emote(c) {
+			fmt.Println("Commande inconnue. " + helpText())
+		}
+	}
+}
+
+// say envoie un message de discussion à l'ami (fiable : rattrapé après une coupure).
+func (p *Player) say(text string) {
+	p.client.Emit("chat", proto.Chat{Text: text})
+	p.showChat("Moi : "+text, true)
 }

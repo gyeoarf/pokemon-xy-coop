@@ -84,6 +84,8 @@ type State struct {
 	TouchUp bool    `json:"touch_up,omitempty"`
 	// Étape 2 : équipe du joueur (dernière valeur connue, renvoyée régulièrement).
 	Team []TeamMon `json:"team,omitempty"`
+	// Étape 2 : apparence choisie par le joueur (renvoyée régulièrement et à chaque connexion).
+	Look *Look `json:"look,omitempty"`
 	// Pour mesurer la latence de bout en bout (bench).
 	SentNs int64 `json:"sent_ns,omitempty"`
 }
@@ -111,6 +113,45 @@ type Pong struct {
 
 type Chat struct {
 	Text string `json:"text"`
+}
+
+// Emote : événement « emote » (fiable). ID dans la liste Emotes ; inconnu = ignoré.
+type Emote struct {
+	ID string `json:"id"`
+}
+
+// Emotes : identifiant -> texte montré en jeu (police du plugin sans accents).
+var Emotes = []struct{ ID, Text string }{
+	{"salut", "fait coucou"},
+	{"bravo", "applaudit"},
+	{"merci", "dit merci"},
+	{"oui", "dit oui"},
+	{"non", "dit non"},
+	{"attends", "demande d'attendre"},
+	{"suis", "dit : suis-moi !"},
+	{"rire", "rit"},
+	{"gg", "dit : bien joue !"},
+	{"aide", "appelle a l'aide"},
+}
+
+// EmoteText renvoie le texte d'une emote, ou "" si elle est inconnue.
+func EmoteText(id string) string {
+	for _, e := range Emotes {
+		if e.ID == id {
+			return e.Text
+		}
+	}
+	return ""
+}
+
+// Look : apparence du héros choisie par le joueur.
+//   - Model : modèle du personnage dans le jeu (celui de l'emplacement du joueur), toujours présent.
+//   - Gender : 0 garçon, 1 fille, absent si inconnu.
+//   - Outfit : tenue, octets bruts en hexadécimal (format défini par la lecture dans le jeu), absent si inconnue.
+type Look struct {
+	Model  uint16 `json:"model"`
+	Gender *uint8 `json:"gender,omitempty"`
+	Outfit string `json:"outfit,omitempty"`
 }
 
 // Encode construit une enveloppe prête à envoyer.
@@ -146,4 +187,15 @@ type TeamMon struct {
 	Status  uint32 `json:"st,omitempty"`
 	Item    uint16 `json:"item,omitempty"`
 	Name    string `json:"name"`
+	// Champs complets (kit 0.6) : absents chez les anciens compagnons.
+	EC      uint32   `json:"ec,omitempty"`      // constante de chiffrement : identifiant stable du Pokémon (Soul Link)
+	Moves   []uint16 `json:"moves,omitempty"`   // attaques (numéros nationaux)
+	Ability uint16   `json:"ability,omitempty"` // talent
+	Nature  uint8    `json:"nature,omitempty"`
+	Gender  uint8    `json:"gender,omitempty"` // 0 mâle, 1 femelle, 2 asexué
+	Form    uint8    `json:"form,omitempty"`
+	Shiny   bool     `json:"shiny,omitempty"`
+	Ball    uint8    `json:"ball,omitempty"`
+	MetLoc  uint16   `json:"met,omitempty"` // lieu de rencontre (Soul Link : appariement par lieu)
+	Egg     bool     `json:"egg,omitempty"`
 }

@@ -144,3 +144,16 @@ func (j *Journal) Close() error {
 	}
 	return nil
 }
+
+// All renvoie une copie de tous les événements (ordre quelconque).
+func (j *Journal) All() []proto.Event {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	var out []proto.Event
+	for _, m := range j.events {
+		for _, ev := range m {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
