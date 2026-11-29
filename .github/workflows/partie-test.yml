@@ -4,11 +4,10 @@ name: partie-test
 # faux Azahar (mémoire simulée de X/Y 1.0) -> pilote RPC -> compagnon -> tunnel Cloudflare rapide
 # -> compagnon de l'ami -> pilote -> PNJ fantôme du faux Azahar de l'ami. Chaque côté vérifie que
 # son fantôme a bien suivi le joueur simulé de l'autre (qui tourne en rond autour d'un point connu).
+# Lancé à la main seulement (avant un kit) : les machines macOS et Windows de GitHub coûtent
+# beaucoup de minutes (macOS x10, Windows x2). Les tests Go tournent à chaque envoi dans « build ».
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ["companion/**", ".github/workflows/partie-test.yml"]
 
 permissions:
   contents: read
