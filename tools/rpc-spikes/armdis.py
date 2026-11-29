@@ -1,6 +1,7 @@
-import sys, struct, numpy as np
+import os, sys, struct, numpy as np
 from capstone import *
-full=open('dump_du_code.bin','rb').read()
+# Dump du code de VOTRE jeu (jamais versionné) : chemin en argument ou variable XY_CODE_DUMP.
+full=open(sys.argv[1] if len(sys.argv) > 1 else os.environ['XY_CODE_DUMP'],'rb').read()
 w=np.frombuffer(full,dtype='<u4'); md=Cs(CS_ARCH_ARM,CS_MODE_ARM)
 def callers(t):
     i=np.flatnonzero((w&0x0E000000)==0x0A000000)

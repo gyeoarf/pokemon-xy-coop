@@ -1,6 +1,6 @@
 """Essai long à deux jeux : marches aléatoires, menus, B réguliers ; journalise zone, images/s et gels."""
 import sys, time, random, threading, struct
-sys.path.insert(0,'.')
+sys.path.insert(0, __import__('os').path.dirname(__file__))  # azahar_rpc.py est à côté
 from azahar_rpc import AzaharRPC
 def conn(port):
     c=AzaharRPC(port=port,timeout=3); c.set_process(11); return c
