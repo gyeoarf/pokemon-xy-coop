@@ -67,6 +67,9 @@ func runEndToEnd(t *testing.T, noGate bool) {
 	var sides [2]side
 	for i := range sides {
 		f := &azrpc.Fake{Zone: 7, Center: [3]float32{float32(200 + 300*i), 0, 300}, NoGate: noGate}
+		if !noGate {
+			f.NPCModel = 0x30 // aucun PNJ au modèle du héros garçon : seul le modèle du joueur est sûr
+		}
 		raddr, err := azrpc.StartFake("127.0.0.1:0", f)
 		if err != nil {
 			t.Fatal(err)
@@ -82,6 +85,9 @@ func runEndToEnd(t *testing.T, noGate bool) {
 	time.Sleep(6 * time.Second)
 	for i, s := range sides {
 		other := sides[1-i].fake
+		if s.fake.Frozen() {
+			t.Fatalf("côté %d : jeu figé (personnage créé avec un modèle non chargé sur la carte)", i)
+		}
 		g, writes := s.fake.Ghost()
 		if writes < 50 {
 			t.Fatalf("côté %d : seulement %d écritures du fantôme", i, writes)

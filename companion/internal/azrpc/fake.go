@@ -27,6 +27,10 @@ type Fake struct {
 	Period  time.Duration
 	// NoGate : simule une version du jeu sans la porte d'appel (le pilote emprunte alors un PNJ).
 	NoGate bool
+	// NPCModel : modèle du PNJ empruntable (0 = 2, celui que le mode emprunt cherche). Les seuls
+	// modèles chargés sur la carte sont celui du joueur (1) et celui-ci : créer un personnage avec
+	// un autre modèle fige le jeu, comme dans le vrai X/Y (vu à Quenelles).
+	NPCModel uint16
 
 	mu    sync.Mutex
 	pages map[uint32][]byte
@@ -36,10 +40,13 @@ type Fake struct {
 	// Écritures reçues sur le fantôme
 	ghostWrites int
 	created     uint32 // adresse de l'emplacement créé par la porte d'appel (0 = aucun)
+	frozen      bool   // jeu figé (modèle non chargé demandé)
 	anims       map[uint16]int
 }
 
 const fakeCreatedAct = 0x09002000
+
+const fakePlayerModel = 1
 
 func (f *Fake) page(a uint32) []byte {
 	p := f.pages[a&^0xFFF]
@@ -102,10 +109,13 @@ func StartFake(addr string, f *Fake) (string, error) {
 	f.start = time.Now()
 	f.mu.Lock()
 	f.w16(saveSit, f.Zone)
+	if f.NPCModel == 0 {
+		f.NPCModel = 2
+	}
 	slots := []struct {
 		ev, model, move uint16
 		act             uint32
-	}{{0xFF, 1, 1, fakePlayerAct}, {5, 2, 0x2F, fakeGhostAct}}
+	}{{0xFF, fakePlayerModel, 1, fakePlayerAct}, {5, f.NPCModel, 0x2F, fakeGhostAct}}
 	for k, s := range slots {
 		a := uint32(pool + k*slotSize)
 		f.w32(a, moveVT)
@@ -134,6 +144,13 @@ func (f *Fake) PlayerAt(t time.Time) [3]float32 {
 	return [3]float32{f.Center[0] + f.Radius*float32(math.Cos(a)), f.Center[1], f.Center[2] + f.Radius*float32(math.Sin(a))}
 }
 
+// Frozen indique si le jeu simulé s'est figé (création avec un modèle non chargé).
+func (f *Fake) Frozen() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.frozen
+}
+
 // Created indique si le fantôme a été créé par la porte d'appel, et les animations demandées.
 func (f *Fake) Created() (bool, map[uint16]int) {
 	f.mu.Lock()
@@ -148,6 +165,9 @@ func (f *Fake) Created() (bool, map[uint16]int) {
 // frame simule la boucle principale du jeu : si la porte est posée, exécute l'appel demandé.
 func (f *Fake) frame() {
 	le := binary.LittleEndian
+	if f.frozen {
+		return
+	}
 	if le.Uint32(f.read(gateSite, 4)) != gateNewBL || le.Uint32(f.read(gateMbox, 4)) != 1 {
 		return
 	}
@@ -158,6 +178,10 @@ func (f *Fake) frame() {
 	case fnAddNPC:
 		if r0 == npcMgr && f.created == 0 {
 			e := f.read(r1, 0x30)
+			if m := le.Uint16(e[2:]); m != fakePlayerModel && m != f.NPCModel {
+				f.frozen = true // le vrai jeu ne revient jamais de la création
+				return
+			}
 			a := uint32(pool + 2*slotSize)
 			f.w32(a, moveVT)
 			f.w16(a+0x0C, le.Uint16(e[0:]))
@@ -204,6 +228,10 @@ func (f *Fake) walk() {
 		}
 		p := f.PlayerAt(now)
 		f.mu.Lock()
+		if f.frozen {
+			f.mu.Unlock()
+			continue
+		}
 		a := uint32(pool)
 		for i := 0; i < 3; i++ {
 			f.wf(a+0xEC+uint32(4*i), p[i])

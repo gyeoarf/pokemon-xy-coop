@@ -270,6 +270,9 @@ func cmdFakeAzahar(ctx context.Context, args []string) error {
 	ctx, cancel := withDuration(ctx, *dur)
 	defer cancel()
 	f := &azrpc.Fake{Zone: 7, Center: [3]float32{float32(*cx), 0, 300}, NoGate: *noGate}
+	if !*noGate {
+		f.NPCModel = 0x30 // seul le modèle du joueur est chargé : créer avec un autre fige le jeu
+	}
 	a, err := azrpc.StartFake(*addr, f)
 	if err != nil {
 		return err
@@ -285,6 +288,9 @@ func cmdFakeAzahar(ctx context.Context, args []string) error {
 		case <-ctx.Done():
 			if math.IsNaN(*fx) {
 				return nil
+			}
+			if f.Frozen() {
+				return fmt.Errorf("jeu simulé figé : personnage créé avec un modèle non chargé sur la carte")
 			}
 			created, anims := f.Created()
 			logger.Printf("bilan : %d écritures du fantôme, %d/%d relevés sur le cercle de l'ami, angle parcouru %.0f°, créé par le jeu %v, animations %v",

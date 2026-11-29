@@ -6,9 +6,11 @@ Version de test 0.5 (prototype de l'étape 1). Deux joueurs, chacun sur son ordi
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
 
-Nouveau dans la 0.5 :
-- Correctif : si on relance le jeu (ou Azahar) pendant que coop tourne, le héros de l'ami
-  pouvait ne plus réapparaître, voire figer le jeu. C'est corrigé.
+Nouveau dans la 0.5 (n'utilisez plus les versions 0.3 et 0.4) :
+- Correctif important : si votre héros est une fille, l'apparition de l'ami figeait très
+  probablement le jeu. L'ami prend maintenant l'apparence de votre propre héros (voir 7).
+- Correctif : après avoir relancé le jeu (ou rechargé la partie) pendant que coop tourne,
+  le héros de l'ami restait bloqué et ne suivait plus. C'est corrigé.
 - Avec le plugin (étape 2c), le panneau du bas montre l'équipe de l'ami (nom, niveau, PV,
   « KO »), mise à jour toutes les 3 secondes, même pendant un combat.
 
@@ -174,7 +176,12 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
 - Allez tous les deux sur la même carte (par exemple Bourg Croquis, la ville de départ,
   ou la même route). Le héros de votre ami apparaît alors et reproduit ses déplacements, avec un
   léger retard (environ 0,2 s plus le réseau). Il marche, court et s'arrête comme lui.
-- C'est le héros garçon dans sa tenue de départ, pas encore la tenue de votre ami.
+- L'ami a l'apparence de VOTRE héros (garçon ou fille), pas encore la sienne : le jeu se
+  fige si on lui demande un personnage qui n'est pas déjà chargé sur la carte, et le vôtre
+  l'est toujours.
+- Héroïne : pas encore essayé avec une partie où l'on joue une fille. Si vous jouez une
+  fille et que le jeu se fige quand l'ami arrive, fermez Azahar et relancez coop avec le
+  choix 4 ou 5 (ancien mode, voir plus bas), et prévenez Thomas.
 - Il traverse les murs et les personnages, et on ne peut pas lui parler. C'est voulu.
 - Ancien mode, si le nouveau pose problème (jeu figé, personnage absent) : relancez coop
   et choisissez 4 (héberger) ou 5 (rejoindre) au lieu de 1 ou 2. Un personnage de la
@@ -239,4 +246,5 @@ Pas encore vérifié :
 - Azahar sous Windows avec le vrai jeu. Sans le jeu, c'est vérifié : sous Windows, le vrai
   Azahar 2127.0.1 charge le plugin, qui se relie au compagnon, et son serveur RPC répond.
 - Ce que devient le héros de l'ami dans une sauvegarde rechargée sans coop.
+- Une partie où l'on joue l'héroïne (fille).
 - Les versions du jeu d'autres régions que l'Europe (probablement identiques, non vérifié).
