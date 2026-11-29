@@ -79,7 +79,7 @@ jobs:
           [ -n "$url" ] && [ "$url" != null ] || url=$(gh api repos/azahar-emu/azahar/releases/latest --jq '[.assets[] | select(.name|test("windows";"i")) | select(.name|test("\\.zip$"))][0].browser_download_url')
           echo "Azahar : $url"
           curl -sSL -o azahar.zip "$url"
-          mkdir az && unzip -q azahar.zip -d az
+          7z x -y -oaz azahar.zip > /dev/null
           exe=$(find az -iname azahar.exe | head -1)
           echo "exe : $exe"; test -n "$exe"
           echo "AZ_EXE=$exe" >> "$GITHUB_ENV"
