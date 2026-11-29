@@ -1,0 +1,24 @@
+Author: pokemon-xy-coop
+
+Version:
+    Major: 0
+    Minor: 1
+    Revision: 0
+
+Targets: # Low TitleId des jeux compatibles
+    - 0x00055D00 # Pokemon X
+    - 0x00055E00 # Pokemon Y
+
+Title: Coop XY
+
+Summary: Mod coop Pokemon X/Y (prototype)
+
+Description: |
+  Prototype : dessin par-dessus le jeu sur les deux ecrans
+  et lien local avec le compagnon (TCP 127.0.0.1:47810).
+
+Compatibility: Any
+
+MemorySize: 2MiB
+
+UsePrivateMemory: false

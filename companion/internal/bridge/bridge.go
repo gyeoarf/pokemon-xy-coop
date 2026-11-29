@@ -1,0 +1,144 @@
+// Package bridge : lien local avec le plugin 3GX qui tourne dans Azahar.
+//
+// Le plugin se connecte en TCP à 127.0.0.1:47810 (soc:U d'Azahar = sockets de l'ordinateur).
+// Protocole texte, une commande par ligne, voir docs/PROTOCOLE.md.
+package bridge
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"log"
+	"net"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+const DefaultAddr = "127.0.0.1:47810"
+
+// PluginHello : informations envoyées par le plugin à la connexion.
+type PluginHello struct {
+	Version int
+	TitleID uint64
+	GameVer int
+}
+
+// Game renvoie "X", "Y" ou "" d'après l'identifiant du titre.
+func (h PluginHello) Game() string {
+	switch h.TitleID {
+	case 0x0004000000055D00:
+		return "X"
+	case 0x0004000000055E00:
+		return "Y"
+	}
+	return ""
+}
+
+type Bridge struct {
+	Log          *log.Logger
+	OnHello      func(h PluginHello)
+	OnLine       func(cmd string, args []string) // commandes autres que HELLO/PING
+	OnDisconnect func()
+
+	mu   sync.Mutex
+	conn net.Conn
+}
+
+func (b *Bridge) Listen(ctx context.Context, addr string) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("port du plugin %s occupé (un autre compagnon tourne ?) : %w", addr, err)
+	}
+	go func() {
+		<-ctx.Done()
+		ln.Close()
+	}()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go b.serve(c)
+		}
+	}()
+	return nil
+}
+
+func (b *Bridge) Connected() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.conn != nil
+}
+
+// Send envoie une ligne au plugin (ignoré si absent). Les sauts de ligne sont retirés.
+func (b *Bridge) Send(line string) {
+	line = strings.NewReplacer("\n", " ", "\r", " ").Replace(line)
+	if len(line) > 200 {
+		line = line[:200]
+	}
+	b.mu.Lock()
+	c := b.conn
+	b.mu.Unlock()
+	if c != nil {
+		c.Write([]byte(line + "\n"))
+	}
+}
+
+func (b *Bridge) serve(c net.Conn) {
+	b.mu.Lock()
+	if b.conn != nil {
+		b.conn.Close() // un seul plugin à la fois : le plus récent gagne
+	}
+	b.conn = c
+	b.mu.Unlock()
+	defer func() {
+		b.mu.Lock()
+		if b.conn == c {
+			b.conn = nil
+		}
+		b.mu.Unlock()
+		c.Close()
+		if b.OnDisconnect != nil {
+			b.OnDisconnect()
+		}
+	}()
+
+	sc := bufio.NewScanner(c)
+	for sc.Scan() {
+		fields := strings.Fields(sc.Text())
+		if len(fields) == 0 {
+			continue
+		}
+		cmd, args := fields[0], fields[1:]
+		switch cmd {
+		case "PING":
+			if len(args) > 0 {
+				c.Write([]byte("PONG " + args[0] + "\n"))
+			}
+		case "HELLO":
+			var h PluginHello
+			if len(args) >= 3 {
+				h.Version, _ = strconv.Atoi(args[0])
+				h.TitleID, _ = strconv.ParseUint(args[1], 16, 64)
+				h.GameVer, _ = strconv.Atoi(args[2])
+			}
+			b.Log.Printf("plugin connecté : protocole %d, titre %016X (%s), version %d", h.Version, h.TitleID, orQ(h.Game()), h.GameVer)
+			if b.OnHello != nil {
+				b.OnHello(h)
+			}
+		default:
+			if b.OnLine != nil {
+				b.OnLine(cmd, args)
+			}
+		}
+	}
+}
+
+func orQ(s string) string {
+	if s == "" {
+		return "jeu inconnu"
+	}
+	return "Pokémon " + s
+}

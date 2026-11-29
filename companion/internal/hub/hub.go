@@ -1,0 +1,240 @@
+// Package hub : serveur embarqué dans le compagnon de l'hôte.
+// Il accepte les joueurs en WebSocket sur /ws, relaie états et événements,
+// répond aux pings, et garde sa propre copie du journal d'événements.
+package hub
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
+)
+
+const MaxPlayers = 4 // 2 pour le Soul Link, un peu de marge pour les tests
+
+type conn struct {
+	ws   *websocket.Conn
+	info proto.PeerInfo
+	out  chan []byte // file d'envoi ; un état est jeté si la file est pleine
+	done chan struct{}
+}
+
+type Hub struct {
+	HostPeerID string
+	Journal    *journal.Journal
+	Log        *log.Logger
+
+	mu    sync.Mutex
+	conns map[string]*conn
+}
+
+func New(hostPeerID string, j *journal.Journal, logger *log.Logger) *Hub {
+	return &Hub{HostPeerID: hostPeerID, Journal: j, Log: logger, conns: map[string]*conn{}}
+}
+
+func (h *Hub) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "pokemon-xy-coop hub ok, proto %d\n", proto.Version)
+	})
+	mux.HandleFunc("/ws", h.serveWS)
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, "Serveur du mod coop Pokemon X/Y. Collez ce lien dans le compagnon (coop join).\n")
+	})
+	return mux
+}
+
+// Listen démarre le serveur HTTP sur addr (ex. 127.0.0.1:47800). Renvoie l'adresse réelle.
+func (h *Hub) Listen(ctx context.Context, addr string) (string, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return "", err
+	}
+	srv := &http.Server{Handler: h.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		srv.Close()
+	}()
+	go srv.Serve(ln)
+	return ln.Addr().String(), nil
+}
+
+func (h *Hub) peers() []proto.PeerInfo {
+	var out []proto.PeerInfo
+	for _, c := range h.conns {
+		out = append(out, c.info)
+	}
+	return out
+}
+
+func (h *Hub) broadcast(msg []byte, except string, reliable bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for id, c := range h.conns {
+		if id == except {
+			continue
+		}
+		select {
+		case c.out <- msg:
+		default:
+			if reliable {
+				// File pleine sur un message fiable : on coupe, le client se resynchronisera.
+				c.ws.Close(websocket.StatusPolicyViolation, "file d'envoi pleine")
+			}
+		}
+	}
+}
+
+func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
+	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	if err != nil {
+		return
+	}
+	ws.SetReadLimit(256 * 1024)
+	ctx := r.Context()
+
+	// 1) hello obligatoire en premier, sous 10 s
+	hctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	_, data, err := ws.Read(hctx)
+	cancel()
+	if err != nil {
+		ws.Close(websocket.StatusProtocolError, "hello attendu")
+		return
+	}
+	env, err := proto.Decode(data)
+	var hello proto.Hello
+	if err == nil && env.Type == proto.THello {
+		err = json.Unmarshal(env.Body, &hello)
+	}
+	if err != nil || env.Type != proto.THello || hello.PeerID == "" {
+		ws.Close(websocket.StatusProtocolError, "hello invalide")
+		return
+	}
+	if env.V != proto.Version || hello.Proto != proto.Version {
+		msg := proto.MustEncode(proto.TReject, "", proto.Reject{Code: "version",
+			Message: fmt.Sprintf("Versions différentes : hôte en protocole %d, vous en %d. Mettez les deux compagnons à jour.", proto.Version, hello.Proto)})
+		ws.Write(ctx, websocket.MessageText, msg)
+		ws.Close(websocket.StatusNormalClosure, "version")
+		return
+	}
+
+	c := &conn{ws: ws, info: proto.PeerInfo{PeerID: hello.PeerID, Name: hello.Name, Game: hello.Game},
+		out: make(chan []byte, 256), done: make(chan struct{})}
+
+	h.mu.Lock()
+	if old, ok := h.conns[hello.PeerID]; ok {
+		// Même joueur qui revient (reconnexion) : on remplace l'ancienne connexion.
+		old.ws.Close(websocket.StatusNormalClosure, "remplacé par une nouvelle connexion")
+		delete(h.conns, hello.PeerID)
+	}
+	if len(h.conns) >= MaxPlayers {
+		h.mu.Unlock()
+		ws.Write(ctx, websocket.MessageText, proto.MustEncode(proto.TReject, "", proto.Reject{Code: "full", Message: "Partie pleine."}))
+		ws.Close(websocket.StatusNormalClosure, "plein")
+		return
+	}
+	h.conns[hello.PeerID] = c
+	peers := h.peers()
+	h.mu.Unlock()
+	h.Log.Printf("joueur connecté : %s (%s, jeu %s)", hello.Name, short(hello.PeerID), orUnknown(hello.Game))
+
+	// Écrivain dédié
+	go func() {
+		defer close(c.done)
+		for msg := range c.out {
+			wctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			err := ws.Write(wctx, websocket.MessageText, msg)
+			cancel()
+			if err != nil {
+				return
+			}
+		}
+	}()
+
+	welcome := struct {
+		proto.Welcome
+		Known map[string]uint64 `json:"known"`
+	}{proto.Welcome{Proto: proto.Version, Peers: peers, Host: h.HostPeerID}, h.Journal.Known()}
+	c.out <- proto.MustEncode(proto.TWelcome, "", welcome)
+	// Resynchronisation : on renvoie au joueur ce qu'il n'a pas.
+	for _, ev := range h.Journal.Missing(hello.Known) {
+		c.out <- proto.MustEncode(proto.TEvent, ev.Origin, ev)
+	}
+	h.broadcast(proto.MustEncode(proto.TPeerJoin, hello.PeerID, c.info), hello.PeerID, true)
+
+	defer func() {
+		h.mu.Lock()
+		if h.conns[hello.PeerID] == c {
+			delete(h.conns, hello.PeerID)
+			h.mu.Unlock()
+			h.broadcast(proto.MustEncode(proto.TPeerLeave, hello.PeerID, c.info), hello.PeerID, true)
+			h.Log.Printf("joueur parti : %s", hello.Name)
+		} else {
+			h.mu.Unlock()
+		}
+		close(c.out)
+		ws.CloseNow()
+	}()
+
+	for {
+		_, data, err := ws.Read(ctx)
+		if err != nil {
+			return
+		}
+		env, err := proto.Decode(data)
+		if err != nil || env.V != proto.Version {
+			continue
+		}
+		switch env.Type {
+		case proto.TPing:
+			var p proto.Ping
+			json.Unmarshal(env.Body, &p)
+			select {
+			case c.out <- proto.MustEncode(proto.TPong, "", proto.Pong{T0: p.T0}):
+			default:
+			}
+		case proto.TState:
+			env.From = hello.PeerID
+			b, _ := json.Marshal(env)
+			h.broadcast(b, hello.PeerID, false)
+		case proto.TEvent:
+			var ev proto.Event
+			if json.Unmarshal(env.Body, &ev) != nil || ev.Origin == "" {
+				continue
+			}
+			if h.Journal.Add(ev) {
+				h.broadcast(proto.MustEncode(proto.TEvent, ev.Origin, ev), hello.PeerID, true)
+			}
+		case proto.TSyncReq:
+			var s proto.SyncReq
+			json.Unmarshal(env.Body, &s)
+			for _, ev := range h.Journal.Missing(s.Known) {
+				c.out <- proto.MustEncode(proto.TEvent, ev.Origin, ev)
+			}
+		default:
+			// type inconnu : ignoré (compatibilité ascendante)
+		}
+	}
+}
+
+func short(id string) string {
+	if len(id) > 8 {
+		return id[:8]
+	}
+	return id
+}
+
+func orUnknown(s string) string {
+	if s == "" {
+		return "?"
+	}
+	return s
+}

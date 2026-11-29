@@ -1,0 +1,81 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  plugin:
+    name: Plugin 3GX (devkitARM + CTRPluginFramework)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Image de compilation (Docker, versions figées)
+        run: docker build -f docker/plugin.Dockerfile -t xycoop-plugin-builder .
+      - name: Compilation du plugin
+        run: docker run --rm -v "$PWD/plugin":/work xycoop-plugin-builder make
+      - name: Empaquetage
+        run: |
+          mkdir -p dist/sdmc/luma/plugins/0004000000055D00 dist/sdmc/luma/plugins/0004000000055E00
+          cp plugin/coop-release.3gx dist/sdmc/luma/plugins/0004000000055D00/coop.3gx
+          cp plugin/coop-release.3gx dist/sdmc/luma/plugins/0004000000055E00/coop.3gx
+          sha256sum plugin/coop-release.3gx
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin-3gx
+          path: dist/
+
+  companion:
+    name: Compagnon (Go, Windows/macOS/Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/go.mod
+          cache-dependency-path: companion/go.sum
+      - name: Tests
+        working-directory: companion
+        run: go vet ./... && go test ./...
+      - name: Compilation croisée
+        working-directory: companion
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          for target in windows/amd64 darwin/arm64 darwin/amd64 linux/amd64; do
+            os="${target%/*}"; arch="${target#*/}"
+            ext=""; [ "$os" = windows ] && ext=".exe"
+            GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "../dist/coop-$os-$arch$ext" ./cmd/coop
+          done
+          ls -la ../dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: companion
+          path: dist/
+
+  release:
+    name: Publication (sur tag v*)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [plugin, companion]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: Archives
+        run: |
+          cd art/plugin-3gx && zip -r ../../coop-plugin-sdmc.zip sdmc && cd ../..
+          cp art/companion/* .
+      - name: Release GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes coop-plugin-sdmc.zip coop-*

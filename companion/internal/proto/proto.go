@@ -1,0 +1,136 @@
+// Package proto définit le protocole réseau entre compagnons (version 1).
+//
+// Transport : WebSocket, une trame texte = un message JSON (enveloppe ci-dessous).
+// Règles de compatibilité :
+//   - Version = Major (champ "v" de l'enveloppe et "proto" du hello). Un Major différent
+//     est refusé avec un message clair ("mettez à jour").
+//   - Un type inconnu est ignoré (on peut ajouter des types sans casser les anciens).
+//   - Un champ inconnu est ignoré (on peut enrichir un type sans casser les anciens).
+//
+// Deux familles de messages :
+//   - « état » (state) : non fiable, seule la dernière valeur compte (position...).
+//   - « événement » (event) : fiable, numéroté par émetteur, journalisé chez chaque joueur
+//     et resynchronisé à la connexion (base du futur registre Soul Link sans serveur central).
+package proto
+
+import (
+	"encoding/json"
+	"time"
+)
+
+const Version = 1
+
+// Types de messages
+const (
+	THello     = "hello"      // client -> hôte : présentation
+	TWelcome   = "welcome"    // hôte -> client : accepté, liste des joueurs
+	TReject    = "reject"     // hôte -> client : refusé (version...)
+	TPeerJoin  = "peer_join"  // hôte -> tous
+	TPeerLeave = "peer_leave" // hôte -> tous
+	TState     = "state"      // joueur -> autres (relayé), non fiable
+	TEvent     = "event"      // joueur -> autres (relayé), fiable, journalisé
+	TSyncReq   = "sync_req"   // demande des événements manquants
+	TPing      = "ping"       // client -> hôte
+	TPong      = "pong"       // hôte -> client
+)
+
+// Envelope : enveloppe commune à tous les messages.
+type Envelope struct {
+	V    int             `json:"v"`
+	Type string          `json:"type"`
+	From string          `json:"from,omitempty"` // identifiant du joueur émetteur (rempli par l'hôte au relais)
+	TS   int64           `json:"ts"`             // horodatage émetteur, ms Unix
+	Body json.RawMessage `json:"body,omitempty"`
+}
+
+type Hello struct {
+	Proto   int    `json:"proto"`
+	App     string `json:"app"`     // ex. "coop/0.1.0"
+	PeerID  string `json:"peer_id"` // identifiant stable du joueur (gardé sur disque)
+	Name    string `json:"name"`
+	Game    string `json:"game"`     // "X", "Y" ou "" si inconnu
+	GameVer int    `json:"game_ver"` // version du jeu (0 = 1.0)
+	// Pour la resynchronisation : dernier numéro d'événement connu, par émetteur.
+	Known map[string]uint64 `json:"known,omitempty"`
+}
+
+type PeerInfo struct {
+	PeerID string `json:"peer_id"`
+	Name   string `json:"name"`
+	Game   string `json:"game"`
+}
+
+type Welcome struct {
+	Proto int        `json:"proto"`
+	Peers []PeerInfo `json:"peers"`
+	Host  string     `json:"host"` // peer_id de l'hôte
+}
+
+type Reject struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// State : état continu d'un joueur. Champs optionnels : seuls ceux présents sont à jour.
+type State struct {
+	Seq uint32 `json:"seq"` // compteur pour jeter les états périmés
+	// Étape 1 (overworld) — rempli quand les adresses mémoire seront connues (spike 2).
+	Zone *uint16     `json:"zone,omitempty"`
+	Pos  *[3]float32 `json:"pos,omitempty"`
+	Dir  *float32    `json:"dir,omitempty"`
+	Anim *uint16     `json:"anim,omitempty"`
+	// Démo du spike 1 : stylet sur l'écran du bas.
+	Touch   *[2]int `json:"touch,omitempty"`
+	TouchUp bool    `json:"touch_up,omitempty"`
+	// Pour mesurer la latence de bout en bout (bench).
+	SentNs int64 `json:"sent_ns,omitempty"`
+}
+
+// Event : événement fiable. ID = (Origin, N), N croissant sans trou par émetteur.
+type Event struct {
+	Origin string          `json:"origin"`
+	N      uint64          `json:"n"`
+	Kind   string          `json:"kind"` // "chat", plus tard "encounter", "catch", "faint", "link"...
+	At     int64           `json:"at"`   // ms Unix chez l'émetteur
+	Data   json.RawMessage `json:"data,omitempty"`
+}
+
+type SyncReq struct {
+	Known map[string]uint64 `json:"known"`
+}
+
+type Ping struct {
+	T0 int64 `json:"t0"` // ns, horloge de l'émetteur
+}
+
+type Pong struct {
+	T0 int64 `json:"t0"`
+}
+
+type Chat struct {
+	Text string `json:"text"`
+}
+
+// Encode construit une enveloppe prête à envoyer.
+func Encode(typ, from string, body any) ([]byte, error) {
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(Envelope{V: Version, Type: typ, From: from, TS: time.Now().UnixMilli(), Body: raw})
+}
+
+// MustEncode : comme Encode mais panique (pour des corps toujours sérialisables).
+func MustEncode(typ, from string, body any) []byte {
+	b, err := Encode(typ, from, body)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+func Decode(b []byte) (Envelope, error) {
+	var e Envelope
+	err := json.Unmarshal(b, &e)
+	return e, err
+}

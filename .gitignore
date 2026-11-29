@@ -1,0 +1,24 @@
+# Build
+plugin/release/
+plugin/debug/
+plugin/*.3gx
+plugin/*.elf
+plugin/*.romfs
+dist/
+/coop
+/coop.exe
+companion/coop
+companion/coop.exe
+*.json.tmp
+report-*.json
+
+# JAMAIS de fichiers du jeu dans ce dépôt
+*.3ds
+*.cci
+*.cia
+*.cxi
+*.app
+*.3dsx.bak
+romfs/
+exefs/
+*.z3ds

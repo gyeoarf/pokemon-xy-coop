@@ -1,0 +1,169 @@
+name: tunnel-test
+
+# Test réel du transport retenu : WebSocket à travers un quick tunnel Cloudflare (trycloudflare),
+# sur de vraies machines Windows, macOS et Linux (runners GitHub).
+#  - « meme-machine » : hôte + 2 joueurs sur la même machine, trafic qui sort vers Cloudflare et revient.
+#    Mesure l'aller simple joueur A -> joueur B avec une seule horloge.
+#  - « croise » : hôte sur un OS, invité sur un autre OS (lien transmis par un artefact).
+#  - « endurance » : 30 min sur Linux pour voir si le tunnel tient (coupures, reconnexions).
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "Durée de chaque mesure (ex. 5m)"
+        default: "5m"
+      soak:
+        description: "Durée du test d'endurance (ex. 30m)"
+        default: "30m"
+  push:
+    branches: [tunnel-test]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  DURATION: ${{ inputs.duration || '5m' }}
+  SOAK: ${{ inputs.soak || '30m' }}
+
+jobs:
+  meme-machine:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/go.mod
+          cache-dependency-path: companion/go.sum
+      - name: Compilation
+        working-directory: companion
+        shell: bash
+        run: go build -o ../coop$([ "$RUNNER_OS" = Windows ] && echo .exe) ./cmd/coop
+      - name: Mesure à travers le tunnel
+        shell: bash
+        run: ./coop bench -tunnel -duration "$DURATION" -json report-${{ runner.os }}.json | tee bench.txt
+      - name: Résumé
+        if: always()
+        shell: bash
+        run: |
+          { echo "### Même machine : ${{ runner.os }}"; echo '```'; tail -12 bench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-meme-machine-${{ runner.os }}
+          path: report-*.json
+
+  croise-hote:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pair: windows-vers-macos
+            os: windows-latest
+          - pair: macos-vers-windows
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/go.mod
+          cache-dependency-path: companion/go.sum
+      - name: Compilation
+        working-directory: companion
+        shell: bash
+        run: go build -o ../coop$([ "$RUNNER_OS" = Windows ] && echo .exe) ./cmd/coop
+      - name: Lancer l'hôte (serveur + tunnel) en arrière-plan
+        shell: bash
+        run: |
+          nohup ./coop host -no-bridge -name "hote-${{ runner.os }}" -link-file link.txt -duration 14m > host.log 2>&1 &
+          for i in $(seq 1 90); do [ -s link.txt ] && break; sleep 2; done
+          cat host.log; cat link.txt
+          test -s link.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: link-${{ matrix.pair }}
+          path: link.txt
+      - name: Attendre la fin de l'invité
+        shell: bash
+        run: |
+          sleep 600
+          cat host.log
+
+  croise-invite:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pair: windows-vers-macos
+            os: macos-latest
+          - pair: macos-vers-windows
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/go.mod
+          cache-dependency-path: companion/go.sum
+      - name: Compilation
+        working-directory: companion
+        shell: bash
+        run: go build -o ../coop$([ "$RUNNER_OS" = Windows ] && echo .exe) ./cmd/coop
+      - name: Récupérer le lien de l'hôte (artefact publié pendant que l'hôte tourne)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 120); do
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name=="link-${{ matrix.pair }}") | .id' || true)
+            [ -n "$id" ] && break
+            sleep 5
+          done
+          test -n "$id"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > link.zip
+          unzip -o link.zip && cat link.txt
+      - name: Mesure vers l'hôte distant
+        shell: bash
+        run: ./coop bench -join "$(tr -d '\r\n' < link.txt)" -duration "$DURATION" -json report-${{ matrix.pair }}.json | tee bench.txt
+      - name: Résumé
+        if: always()
+        shell: bash
+        run: |
+          { echo "### Croisé : ${{ matrix.pair }} (invité sur ${{ runner.os }})"; echo '```'; tail -8 bench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-croise-${{ matrix.pair }}
+          path: report-*.json
+
+  endurance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/go.mod
+          cache-dependency-path: companion/go.sum
+      - name: Compilation
+        working-directory: companion
+        run: go build -o ../coop ./cmd/coop
+      - name: Endurance à travers le tunnel
+        run: ./coop bench -tunnel -duration "$SOAK" -rate 10 -json report-endurance.json | tee bench.txt
+      - name: Résumé
+        if: always()
+        run: |
+          { echo "### Endurance ($SOAK, Linux)"; echo '```'; tail -12 bench.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-endurance
+          path: report-*.json

@@ -1,0 +1,6 @@
+[submodule "third_party/ctrpf"]
+	path = third_party/ctrpf
+	url = https://gitlab.com/thepixellizeross/ctrpluginframework.git
+[submodule "third_party/3gxtool"]
+	path = third_party/3gxtool
+	url = https://gitlab.com/thepixellizeross/3gxtool.git
