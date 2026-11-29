@@ -25,6 +25,10 @@ var AppVersion = "0.1.0"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
+	if d := os.Getenv("COOP_DATA_DIR"); d != "" { // deux compagnons sur une même machine (tests)
+		os.MkdirAll(d, 0o755)
+		return d
+	}
 	d, err := os.UserConfigDir()
 	if err != nil {
 		d = "."
@@ -35,8 +39,10 @@ func DataDir() string {
 }
 
 // PeerID : identifiant stable du joueur, créé au premier lancement.
-func PeerID() string {
-	p := filepath.Join(DataDir(), "peer_id.txt")
+func PeerID() string { return peerIDIn(DataDir()) }
+
+func peerIDIn(dir string) string {
+	p := filepath.Join(dir, "peer_id.txt")
 	if b, err := os.ReadFile(p); err == nil && len(strings.TrimSpace(string(b))) >= 8 {
 		return strings.TrimSpace(string(b))
 	}
@@ -53,6 +59,7 @@ type Player struct {
 	UseBridge  bool
 	BridgeAddr string // défaut 127.0.0.1:47810
 	Log        *log.Logger
+	Dir        string // dossier de données (défaut DataDir()), pour plusieurs joueurs dans un même processus
 
 	client *peer.Client
 	br     *bridge.Bridge
@@ -95,13 +102,17 @@ func (p *Player) status() {
 }
 
 func (p *Player) Run(ctx context.Context) error {
-	j, err := journal.Open(filepath.Join(DataDir(), "journal.jsonl"))
+	dir := p.Dir
+	if dir == "" {
+		dir = DataDir()
+	}
+	j, err := journal.Open(filepath.Join(dir, "journal.jsonl"))
 	if err != nil {
 		return err
 	}
 	defer j.Close()
 	p.names = map[string]string{}
-	id := PeerID()
+	id := peerIDIn(dir)
 	p.client = &peer.Client{URL: p.URL, Journal: j, Log: p.Log,
 		Hello: proto.Hello{App: "coop/" + AppVersion, PeerID: id, Name: p.Name}}
 

@@ -1,0 +1,103 @@
+name: partie-test
+
+# Test de la chaîne complète du prototype de l'étape 1, sans le jeu, entre deux vraies machines :
+# faux Azahar (mémoire simulée de X/Y 1.0) -> pilote RPC -> compagnon -> tunnel Cloudflare rapide
+# -> compagnon de l'ami -> pilote -> PNJ fantôme du faux Azahar de l'ami. Chaque côté vérifie que
+# son fantôme a bien suivi le joueur simulé de l'autre (qui tourne en rond autour d'un point connu).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["companion/**", ".github/workflows/partie-test.yml"]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  hote:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pair: windows-vers-macos
+            os: windows-latest
+          - pair: macos-vers-windows
+            os: macos-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/go.mod
+          cache-dependency-path: companion/go.sum
+      - name: Compilation
+        working-directory: companion
+        shell: bash
+        run: go build -o ../coop$([ "$RUNNER_OS" = Windows ] && echo .exe) ./cmd/coop
+      - name: Faux Azahar + hôte (serveur, tunnel, pilote) en arrière-plan
+        shell: bash
+        run: |
+          ( ./coop faux-azahar -centre 200 -ami-centre 500 -duree 9m > fa.log 2>&1; echo $? > fa.code ) &
+          sleep 2
+          nohup ./coop host -name "hote-${{ runner.os }}" -link-file link.txt -duration 11m > host.log 2>&1 &
+          for i in $(seq 1 90); do [ -s link.txt ] && break; sleep 2; done
+          cat host.log; cat link.txt
+          test -s link.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: partie-link-${{ matrix.pair }}
+          path: link.txt
+      - name: Vérifier le fantôme de l'hôte
+        shell: bash
+        run: |
+          for i in $(seq 1 120); do [ -s fa.code ] && break; sleep 5; done
+          cat host.log; tail -n 15 fa.log
+          { echo "### Hôte ${{ runner.os }} (${{ matrix.pair }})"; echo '```'; tail -n 4 fa.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          test "$(cat fa.code)" = 0
+
+  invite:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - pair: windows-vers-macos
+            os: macos-latest
+          - pair: macos-vers-windows
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/go.mod
+          cache-dependency-path: companion/go.sum
+      - name: Compilation
+        working-directory: companion
+        shell: bash
+        run: go build -o ../coop$([ "$RUNNER_OS" = Windows ] && echo .exe) ./cmd/coop
+      - name: Récupérer le lien de l'hôte
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 120); do
+            id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[] | select(.name=="partie-link-${{ matrix.pair }}") | .id' || true)
+            [ -n "$id" ] && break
+            sleep 5
+          done
+          test -n "$id"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > link.zip
+          unzip -o link.zip && cat link.txt
+      - name: Faux Azahar + invité, 3 minutes
+        shell: bash
+        run: |
+          ( ./coop faux-azahar -centre 500 -ami-centre 200 -duree 3m > fa.log 2>&1; echo $? > fa.code ) &
+          sleep 2
+          nohup ./coop join -name "invite-${{ runner.os }}" -duration 200s "$(tr -d '\r\n' < link.txt)" > join.log 2>&1 &
+          for i in $(seq 1 60); do [ -s fa.code ] && break; sleep 5; done
+          cat join.log; tail -n 15 fa.log
+          { echo "### Invité ${{ runner.os }} (${{ matrix.pair }})"; echo '```'; tail -n 4 fa.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          test "$(cat fa.code)" = 0

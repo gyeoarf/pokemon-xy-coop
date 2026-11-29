@@ -1,0 +1,311 @@
+// Package pilot : « pilote RPC ». Il tient le rôle du plugin sur le lien local, en passant par le
+// serveur RPC d'Azahar :
+//
+//   - lit zone, position, orientation et animation du joueur et les envoie au compagnon (POS) ;
+//   - reçoit la position de l'ami (GHOST) et la fait jouer par un personnage de la carte.
+//
+// Prototype de l'étape 1. Limites connues : le fantôme glisse (pas d'animation de marche) et
+// emprunte un PNJ de la carte (de préférence un PNJ au modèle du héros, sinon un passant).
+// Écrit par le fil « Lire la position et afficher un fantôme » (cmd/rpcpilot), déplacé ici pour
+// être lancé aussi par « coop host » et « coop join ».
+package pilot
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"log"
+	"net"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azrpc"
+)
+
+type Options struct {
+	RPCAddr   string        // serveur RPC d'Azahar (défaut azrpc.DefaultAddr)
+	Link      string        // lien local du compagnon (défaut 127.0.0.1:47810)
+	Hz        int           // positions envoyées par seconde (défaut 20)
+	Delay     time.Duration // retard d'affichage du fantôme (défaut 150 ms)
+	GhostMode string        // "auto", "aucun", ou numéro d'emplacement du PNJ à emprunter
+	Log       *log.Logger
+}
+
+type sample struct {
+	t    time.Time
+	zone uint16
+	pos  [3]float32
+	yaw  float32
+}
+
+func (o *Options) defaults() {
+	if o.RPCAddr == "" {
+		o.RPCAddr = azrpc.DefaultAddr
+	}
+	if o.Link == "" {
+		o.Link = "127.0.0.1:47810"
+	}
+	if o.Hz <= 0 {
+		o.Hz = 20
+	}
+	if o.Delay == 0 {
+		o.Delay = 150 * time.Millisecond
+	}
+	if o.GhostMode == "" {
+		o.GhostMode = "auto"
+	}
+	if o.Log == nil {
+		o.Log = log.Default()
+	}
+}
+
+// waitGame attend qu'Azahar réponde avec Pokémon X ou Y lancé, puis sélectionne son processus.
+func waitGame(ctx context.Context, rd, wr *azrpc.Client, lg *log.Logger) (uint64, error) {
+	said := ""
+	for {
+		tid, err := rd.SelectGame()
+		if err == nil {
+			if _, err = wr.SelectGame(); err == nil {
+				return tid, nil
+			}
+		}
+		if err.Error() != said {
+			said = err.Error()
+			lg.Printf("en attente du jeu : %v", err)
+		}
+		select {
+		case <-ctx.Done():
+			return 0, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+// Run tourne jusqu'à l'annulation du contexte. Il attend Azahar et le compagnon s'ils ne sont pas prêts.
+func Run(ctx context.Context, o Options) error {
+	o.defaults()
+	lg := o.Log
+	rd, err := azrpc.Dial(o.RPCAddr) // lectures
+	if err != nil {
+		return err
+	}
+	defer rd.Close()
+	wr, err := azrpc.Dial(o.RPCAddr) // écritures du fantôme
+	if err != nil {
+		return err
+	}
+	defer wr.Close()
+	tid, err := waitGame(ctx, rd, wr, lg)
+	if err != nil {
+		return err
+	}
+	lg.Printf("jeu %016X trouvé dans Azahar", tid)
+
+	var mu sync.Mutex
+	var buf []sample
+	hidden := true
+	var conn net.Conn
+	send := func(s string) {
+		mu.Lock()
+		c := conn
+		mu.Unlock()
+		if c != nil {
+			c.Write([]byte(s + "\n"))
+		}
+	}
+	go func() {
+		<-ctx.Done()
+		mu.Lock()
+		if conn != nil {
+			conn.Close()
+		}
+		mu.Unlock()
+	}()
+
+	// Lien local : connexion (et reconnexion) au compagnon, réception des lignes.
+	go func() {
+		for ctx.Err() == nil {
+			c, err := net.Dial("tcp", o.Link)
+			if err != nil {
+				time.Sleep(2 * time.Second)
+				continue
+			}
+			mu.Lock()
+			conn = c
+			mu.Unlock()
+			fmt.Fprintf(c, "HELLO 1 %016X 0\n", tid)
+			lg.Printf("relié au compagnon %s", o.Link)
+			sc := bufio.NewScanner(c)
+			for sc.Scan() {
+				f := strings.Fields(sc.Text())
+				if len(f) == 0 || f[0] != "GHOST" {
+					continue
+				}
+				mu.Lock()
+				if len(f) >= 6 {
+					var s sample
+					z, _ := strconv.ParseUint(f[1], 10, 16)
+					s.zone = uint16(z)
+					for i := 0; i < 3; i++ {
+						v, _ := strconv.ParseFloat(f[2+i], 32)
+						s.pos[i] = float32(v)
+					}
+					y, _ := strconv.ParseFloat(f[5], 32)
+					s.yaw = float32(y)
+					s.t = time.Now()
+					buf = append(buf, s)
+					if len(buf) > 64 {
+						buf = buf[len(buf)-64:]
+					}
+					hidden = false
+				} else {
+					hidden = true
+					buf = nil
+				}
+				mu.Unlock()
+			}
+			c.Close()
+			mu.Lock()
+			conn = nil
+			hidden = true
+			buf = nil
+			mu.Unlock()
+			if ctx.Err() != nil {
+				return
+			}
+			lg.Printf("compagnon déconnecté, nouvelle tentative...")
+			time.Sleep(2 * time.Second)
+		}
+	}()
+
+	var player, ghost azrpc.Slot
+	havePlayer, haveGhost := false, false
+	var ghostWrites, failures int
+	var noPlayerSince time.Time
+	warned := false
+	lastPos := time.Time{}
+	lastInfo := time.Now()
+	for ctx.Err() == nil {
+		// Azahar fermé ou jeu relancé : on attend de nouveau le jeu.
+		if failures > 50 {
+			lg.Printf("plus de réponse du jeu dans Azahar")
+			havePlayer, haveGhost, failures = false, false, 0
+			if tid, err = waitGame(ctx, rd, wr, lg); err != nil {
+				return nil
+			}
+			lg.Printf("jeu %016X retrouvé", tid)
+		}
+		// (Re)trouver le joueur et le fantôme après un changement de carte.
+		if !havePlayer || !rd.Alive(player) || (haveGhost && !rd.Alive(ghost)) {
+			havePlayer, haveGhost = false, false
+			sl, err := rd.Slots()
+			if err != nil {
+				failures++
+				time.Sleep(100 * time.Millisecond)
+				continue
+			}
+			for _, s := range sl {
+				if s.EventID == 0xFF {
+					player, havePlayer = s, true
+				}
+			}
+			if !havePlayer {
+				// Carte en cours de chargement, menu… ou adresses qui ne correspondent pas (jeu en 1.5).
+				if noPlayerSince.IsZero() {
+					noPlayerSince = time.Now()
+				} else if !warned && time.Since(noPlayerSince) > 20*time.Second {
+					warned = true
+					lg.Printf("joueur introuvable depuis 20 s : êtes-vous bien dans le jeu (pas au menu) ? Seule la version 1.0 est prise en charge (pas la mise à jour 1.5)")
+				}
+				time.Sleep(50 * time.Millisecond)
+				continue
+			}
+			if warned {
+				lg.Printf("joueur retrouvé")
+			}
+			noPlayerSince, warned = time.Time{}, false
+			if n, err := strconv.Atoi(o.GhostMode); err == nil {
+				for _, s := range sl {
+					if s.Index == n && s.EventID != 0xFF {
+						ghost, haveGhost = s, true
+					}
+				}
+			} else if o.GhostMode == "auto" {
+				for _, s := range sl { // 1er choix : un PNJ au modèle du héros
+					if s.EventID != 0xFF && s.Model == 2 && !haveGhost {
+						ghost, haveGhost = s, true
+					}
+				}
+				for _, s := range sl { // sinon un passant
+					if s.EventID != 0xFF && s.MoveCode == 0x2F && !haveGhost {
+						ghost, haveGhost = s, true
+					}
+				}
+			}
+			if haveGhost {
+				lg.Printf("carte chargée : joueur en %d, fantôme = emplacement %d (modèle %d)", player.Index, ghost.Index, ghost.Model)
+			} else {
+				lg.Printf("carte chargée : joueur en %d, aucun personnage à emprunter ici", player.Index)
+			}
+		}
+
+		st, err := rd.Player(player)
+		if err != nil {
+			failures++
+			time.Sleep(100 * time.Millisecond)
+			continue
+		}
+		failures = 0
+		if time.Since(lastPos) >= time.Second/time.Duration(o.Hz) {
+			lastPos = time.Now()
+			send(fmt.Sprintf("POS %d %.2f %.2f %.2f %.4f %d", st.Zone, st.Pos[0], st.Pos[1], st.Pos[2], st.Yaw, st.Anim))
+		}
+
+		// Fantôme : position de l'ami il y a « retard », interpolée entre deux messages.
+		if haveGhost {
+			mu.Lock()
+			target := time.Now().Add(-o.Delay)
+			var a, b *sample
+			for i := range buf {
+				if buf[i].t.After(target) {
+					b = &buf[i]
+					break
+				}
+				a = &buf[i]
+			}
+			show := !hidden && (a != nil || b != nil)
+			var pos [3]float32
+			var yaw float32
+			var zone uint16
+			if show {
+				switch {
+				case a != nil && b != nil && a.zone == b.zone && b.t.Sub(a.t) < 500*time.Millisecond:
+					w := float32(target.Sub(a.t)) / float32(b.t.Sub(a.t))
+					for i := 0; i < 3; i++ {
+						pos[i] = a.pos[i] + (b.pos[i]-a.pos[i])*w
+					}
+					yaw, zone = a.yaw, a.zone
+				case a != nil:
+					pos, yaw, zone = a.pos, a.yaw, a.zone
+				default:
+					pos, yaw, zone = b.pos, b.yaw, b.zone
+				}
+			}
+			mu.Unlock()
+			// L'ami n'apparaît que s'il est sur la même carte ; sinon on laisse le PNJ tranquille.
+			if show && zone == st.Zone {
+				if err := wr.MoveGhost(ghost, pos, yaw); err == nil {
+					ghostWrites++
+				}
+			}
+		}
+		if time.Since(lastInfo) > 10*time.Second {
+			lastInfo = time.Now()
+			lg.Printf("zone %d pos (%.0f, %.0f, %.0f) anim %d, %d écritures du fantôme", st.Zone, st.Pos[0], st.Pos[1], st.Pos[2], st.Anim, ghostWrites)
+		}
+		time.Sleep(4 * time.Millisecond)
+	}
+	return nil
+}

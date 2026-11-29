@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -22,10 +23,12 @@ import (
 	"time"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/app"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azrpc"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/bench"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/hub"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/peer"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/pilot"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/tunnel"
 )
@@ -48,6 +51,8 @@ func main() {
 		err = cmdJoin(ctx, os.Args[2:])
 	case "bench":
 		err = cmdBench(ctx, os.Args[2:])
+	case "faux-azahar":
+		err = cmdFakeAzahar(ctx, os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Printf("coop %s (protocole %d, %s/%s)\n", app.AppVersion, proto.Version, runtime.GOOS, runtime.GOARCH)
 	default:
@@ -83,6 +88,7 @@ func cmdHost(ctx context.Context, args []string) error {
 	noBridge := fs.Bool("no-bridge", false, "ne pas attendre le plugin (tests sans jeu)")
 	pluginAddr := fs.String("plugin-addr", "127.0.0.1:47810", "adresse locale où le plugin se connecte")
 	dur := fs.Duration("duration", 0, "s'arrêter après cette durée (tests)")
+	pf := pilotFlags(fs)
 	fs.Parse(args)
 	ctx, cancel := withDuration(ctx, *dur)
 	defer cancel()
@@ -125,6 +131,7 @@ func cmdHost(ctx context.Context, args []string) error {
 	}
 	// L'hôte joue aussi : il se connecte à son propre serveur, en local.
 	p := &app.Player{Name: *name, URL: fmt.Sprintf("ws://127.0.0.1:%d/ws", *port), UseBridge: !*noBridge, BridgeAddr: *pluginAddr, Log: logger}
+	pf.start(ctx, !*noBridge, *pluginAddr)
 	logger.Printf("tapez un message + Entrée pour discuter avec l'ami ; Ctrl+C pour quitter")
 	return p.Run(ctx)
 }
@@ -135,6 +142,7 @@ func cmdJoin(ctx context.Context, args []string) error {
 	noBridge := fs.Bool("no-bridge", false, "ne pas attendre le plugin (tests sans jeu)")
 	pluginAddr := fs.String("plugin-addr", "127.0.0.1:47810", "adresse locale où le plugin se connecte")
 	dur := fs.Duration("duration", 0, "s'arrêter après cette durée (tests)")
+	pf := pilotFlags(fs)
 	fs.Parse(args)
 	if fs.NArg() < 1 {
 		return fmt.Errorf("usage : coop join <lien reçu de l'hôte>")
@@ -147,8 +155,36 @@ func cmdJoin(ctx context.Context, args []string) error {
 	defer cancel()
 	logger.Printf("connexion à %s", url)
 	p := &app.Player{Name: *name, URL: url, UseBridge: !*noBridge, BridgeAddr: *pluginAddr, Log: logger}
+	pf.start(ctx, !*noBridge, *pluginAddr)
 	logger.Printf("tapez un message + Entrée pour discuter avec l'ami ; Ctrl+C pour quitter")
 	return p.Run(ctx)
+}
+
+// Pilote RPC intégré : lit la position du joueur dans Azahar et y fait jouer l'ami (internal/pilot).
+type pilotOpts struct {
+	on   *bool
+	rpc  *string
+	slot *string
+}
+
+func pilotFlags(fs *flag.FlagSet) pilotOpts {
+	return pilotOpts{
+		on:   fs.Bool("pilote", true, "lire et piloter le jeu par le serveur RPC d'Azahar (désactiver si le plugin 3GX s'en charge)"),
+		rpc:  fs.String("rpc", "127.0.0.1:45987", "serveur RPC d'Azahar"),
+		slot: fs.String("fantome", "auto", "PNJ emprunté pour l'ami : auto, aucun, ou numéro d'emplacement"),
+	}
+}
+
+func (o pilotOpts) start(ctx context.Context, bridge bool, link string) {
+	if !*o.on || !bridge {
+		return
+	}
+	lg := log.New(os.Stderr, "[jeu] ", log.Ltime)
+	go func() {
+		if err := pilot.Run(ctx, pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, Log: lg}); err != nil && ctx.Err() == nil {
+			lg.Printf("pilote arrêté : %v", err)
+		}
+	}()
 }
 
 func cmdBench(ctx context.Context, args []string) error {
@@ -183,6 +219,9 @@ func interactive(ctx context.Context) {
 		return strings.TrimSpace(s)
 	}
 	fmt.Printf("Mod coop Pokémon X/Y — compagnon %s\n\n", app.AppVersion)
+	fmt.Println("Avant de commencer : Azahar ouvert, option « Enable RPC server » cochée")
+	fmt.Println("(Émulation > Configurer > Débogage), Pokémon X ou Y 1.0 lancé. Détails : LISEZMOI.txt")
+	fmt.Println()
 	fmt.Println("  1) Héberger la partie (je crée le lien)")
 	fmt.Println("  2) Rejoindre une partie (j'ai reçu un lien)")
 	fmt.Println("  3) Tester ma connexion (1 minute, via Cloudflare)")
@@ -208,4 +247,59 @@ func interactive(ctx context.Context) {
 		fmt.Println("Erreur :", err)
 	}
 	ask("\nAppuyez sur Entrée pour fermer.")
+}
+
+// faux-azahar : simule Azahar et le jeu (serveur RPC + mémoire de X/Y 1.0) pour tester la chaîne
+// complète sans le jeu, y compris entre deux machines. Le joueur simulé tourne autour de -centre.
+// Avec -ami-centre, vérifie à la fin que le fantôme a suivi l'ami (qui tourne autour de ce point).
+func cmdFakeAzahar(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("faux-azahar", flag.ExitOnError)
+	addr := fs.String("addr", "127.0.0.1:45987", "adresse du faux serveur RPC")
+	cx := fs.Float64("centre", 200, "centre (x) du cercle parcouru par le joueur simulé")
+	fx := fs.Float64("ami-centre", math.NaN(), "centre (x) du cercle de l'ami, pour vérifier le fantôme")
+	dur := fs.Duration("duree", 0, "durée (0 = sans fin)")
+	fs.Parse(args)
+	ctx, cancel := withDuration(ctx, *dur)
+	defer cancel()
+	f := &azrpc.Fake{Zone: 7, Center: [3]float32{float32(*cx), 0, 300}}
+	a, err := azrpc.StartFake(*addr, f)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	logger.Printf("faux Azahar sur %s (joueur simulé autour de x=%.0f)", a, *cx)
+	var samples, onCircle, writes int
+	minA, maxA := math.Inf(1), math.Inf(-1)
+	tk := time.NewTicker(time.Second)
+	defer tk.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			if math.IsNaN(*fx) {
+				return nil
+			}
+			logger.Printf("bilan : %d écritures du fantôme, %d/%d relevés sur le cercle de l'ami, angle parcouru %.0f°",
+				writes, onCircle, samples, (maxA-minA)*180/math.Pi)
+			if writes < 100 || samples == 0 || onCircle*10 < samples*8 || maxA-minA < math.Pi/2 {
+				return fmt.Errorf("le fantôme n'a pas suivi l'ami")
+			}
+			logger.Printf("OK : le fantôme a suivi l'ami")
+			return nil
+		case <-tk.C:
+			g, w := f.Ghost()
+			writes = w
+			if math.IsNaN(*fx) || w == 0 {
+				continue
+			}
+			samples++
+			dx, dz := float64(g[0])-*fx, float64(g[2])-300
+			r := math.Hypot(dx, dz)
+			if math.Abs(r-float64(f.Radius)) < 3 {
+				onCircle++
+				ang := math.Atan2(dz, dx)
+				minA, maxA = math.Min(minA, ang), math.Max(maxA, ang)
+			}
+			logger.Printf("fantôme en (%.1f, %.1f), à %.1f du centre de l'ami, %d écritures", g[0], g[2], r, w)
+		}
+	}
 }

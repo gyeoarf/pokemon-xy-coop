@@ -45,22 +45,35 @@ jobs:
       - name: Tests
         working-directory: companion
         run: go vet ./... && go test ./...
-      - name: Compilation croisée
+      - name: Compilation croisée et paquets pour les joueurs
         working-directory: companion
         env:
           CGO_ENABLED: "0"
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
-          for target in windows/amd64 darwin/arm64 darwin/amd64 linux/amd64; do
-            os="${target%/*}"; arch="${target#*/}"
+          LDF="-s -w"
+          case "$GITHUB_REF" in refs/tags/v*) LDF="$LDF -X github.com/gyeoarf/pokemon-xy-coop/companion/internal/app.AppVersion=$VERSION";; esac
+          mkdir -p ../dist ../paquets
+          for t in windows/amd64/windows darwin/arm64/macos-apple darwin/amd64/macos-intel linux/amd64/linux; do
+            os="${t%%/*}"; rest="${t#*/}"; arch="${rest%%/*}"; label="${rest#*/}"
             ext=""; [ "$os" = windows ] && ext=".exe"
-            GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w" -o "../dist/coop-$os-$arch$ext" ./cmd/coop
+            GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$LDF" -o "../dist/coop-$os-$arch$ext" ./cmd/coop
+            d="../paquets/coop-xy-$label"
+            mkdir -p "$d"
+            cp "../dist/coop-$os-$arch$ext" "$d/coop$ext"
+            chmod +x "$d/coop$ext"
+            cp ../docs/GUIDE-TEST-AMI.md "$d/LISEZMOI.txt"
+            (cd ../paquets && zip -qr "coop-xy-$label.zip" "coop-xy-$label")
           done
-          ls -la ../dist
+          ls -la ../dist ../paquets
       - uses: actions/upload-artifact@v4
         with:
           name: companion
           path: dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquets-joueurs
+          path: paquets/*.zip
 
   release:
     name: Publication (sur tag v*)
@@ -74,8 +87,8 @@ jobs:
       - name: Archives
         run: |
           cd art/plugin-3gx && zip -r ../../coop-plugin-sdmc.zip sdmc && cd ../..
-          cp art/companion/* .
+          cp art/paquets-joueurs/*.zip .
       - name: Release GitHub
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes coop-plugin-sdmc.zip coop-*
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --prerelease --generate-notes coop-plugin-sdmc.zip coop-xy-*.zip

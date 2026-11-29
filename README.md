@@ -27,6 +27,13 @@ La lecture de la position du joueur dans le jeu (spike 2) n'est pas encore branc
   Pas de serveur à louer, pas de port à ouvrir sur la box.
 - Secours si le tunnel ne marche pas : `coop host --direct` avec Tailscale ou ZeroTier.
 
+## Essayer avec un ami (prototype de l'étape 1)
+
+Guide pas à pas : [docs/GUIDE-TEST-AMI.md](docs/GUIDE-TEST-AMI.md). Les paquets prêts à lancer
+(`coop-xy-windows.zip`, `coop-xy-macos-apple.zip`, `coop-xy-macos-intel.zip`) sont produits par
+le workflow `build` (artefact `paquets-joueurs`) et publiés sur chaque tag `v*`. Ce prototype
+passe par le serveur RPC d'Azahar (`coop` lance le pilote tout seul) ; le plugin 3GX n'est pas requis.
+
 ## Installation (joueurs)
 
 1. Télécharger depuis la page *Releases* (ou les artefacts de la dernière compilation) :

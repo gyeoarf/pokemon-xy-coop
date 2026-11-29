@@ -180,7 +180,8 @@ func Start(ctx context.Context, logger *log.Logger, localURL string) (*Tunnel, e
 		sc := bufio.NewScanner(stderr)
 		for sc.Scan() {
 			line := sc.Text()
-			if m := urlRe.FindString(line); m != "" {
+			// « api.trycloudflare.com » apparaît dans les messages d'erreur : ce n'est pas un lien.
+			if m := urlRe.FindString(line); m != "" && m != "https://api.trycloudflare.com" {
 				select {
 				case found <- m:
 				default:
