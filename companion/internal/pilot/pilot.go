@@ -13,6 +13,7 @@ package pilot
 import (
 	"bufio"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -110,6 +111,7 @@ func Run(ctx context.Context, o Options) error {
 	var buf []sample
 	hidden := true
 	var friendModel uint16 // modèle du héros de l'ami (GHOSTLOOK), 0 = inconnu
+	var friendLook []byte  // apparence complète de l'ami (en-tête + pièces), si connue
 	var conn net.Conn
 	send := func(s string) {
 		mu.Lock()
@@ -151,6 +153,11 @@ func Run(ctx context.Context, o Options) error {
 						lg.Printf("apparence de l'ami : modèle %d", m)
 					}
 					friendModel = uint16(m)
+					if len(f) >= 3 {
+						if b, err := hex.DecodeString(f[2]); err == nil && len(b) == azrpc.LookSize {
+							friendLook = b
+						}
+					}
 					mu.Unlock()
 					continue
 				}
@@ -214,6 +221,7 @@ func Run(ctx context.Context, o Options) error {
 	var lastTeamLine string
 	var lastTeamSent time.Time
 	var lastLook string
+	lookRefused := false // remis à faux à chaque changement de carte
 	var lastLookSent time.Time
 	var mapSince, lastSpawnTry time.Time // création du fantôme : carte stable depuis 700 ms, un essai toutes les 2 s
 	var friendHereSince time.Time
@@ -273,6 +281,10 @@ func Run(ctx context.Context, o Options) error {
 			}
 			noPlayerSince, warned = time.Time{}, false
 			mapSince = time.Now()
+			lookRefused = false
+			if n := wr.DropForeignGhostSlots(player); n > 0 {
+				lg.Printf("%d emplacement(s) de fantôme inutilisable(s) libéré(s)", n)
+			}
 			loaded = map[uint16]bool{}
 			for _, s := range sl {
 				loaded[s.Model] = true
@@ -287,7 +299,7 @@ func Run(ctx context.Context, o Options) error {
 					gateRefused = true
 				}
 				for _, s := range sl { // déjà créé (pilote relancé, ou revenu avec la sauvegarde) ?
-					if s.EventID == azrpc.GhostID && !gateRefused {
+					if (s.EventID == azrpc.GhostID || s.EventID == azrpc.GhostIDLook) && !gateRefused {
 						ghost, haveGhost, created = s, true, true
 					}
 				}
@@ -331,15 +343,25 @@ func Run(ctx context.Context, o Options) error {
 			continue
 		}
 		failures = 0
-		if look := fmt.Sprintf("LOOK %d", player.Model); look != lastLook || time.Since(lastLookSent) > 15*time.Second {
+		look := fmt.Sprintf("LOOK %d", player.Model)
+		if lb, err := rd.ReadLook(player); err == nil {
+			look += " - " + hex.EncodeToString(lb) // tenue, coiffure... telles que le jeu les décrit
+		}
+		if look != lastLook || time.Since(lastLookSent) > 5*time.Second { // court : le premier envoi part souvent avant la connexion
 			lastLook, lastLookSent = look, time.Now()
 			send(look)
 		}
 		// Fantôme créé : seulement quand l'ami est sur la même carte (son apparence est alors connue).
-		if !haveGhost && o.GhostMode == "cree" && !gateRefused && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
+		// Un fantôme « simple » déjà là (revenu avec la sauvegarde, ou créé avant de connaître la tenue
+		// de l'ami) est remplacé par le vrai personnage dès que son apparence est connue.
+		mu.Lock()
+		upgrade := haveGhost && created && ghost.EventID == azrpc.GhostID && !lookRefused && len(friendLook) == azrpc.LookSize
+		mu.Unlock()
+		if (!haveGhost || upgrade) && o.GhostMode == "cree" && !gateRefused && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
 			mu.Lock()
 			here := !hidden && len(buf) > 0 && buf[len(buf)-1].zone == st.Zone
 			fm := friendModel
+			fl := friendLook
 			mu.Unlock()
 			if !here {
 				friendHereSince = time.Time{}
@@ -349,12 +371,28 @@ func Run(ctx context.Context, o Options) error {
 			// On laisse 2 s à l'apparence de l'ami pour arriver (elle suit de peu la première position).
 			if here && (fm != 0 || time.Since(friendHereSince) > 2*time.Second) {
 				lastSpawnTry = time.Now()
-				model := player.Model // toujours chargé
-				if fm != 0 && loaded[fm] {
-					model = fm
-				} else if fm != 0 && fm != player.Model {
-					lg.Printf("modèle de l'ami (%d) absent de cette carte : le fantôme prend le vôtre (%d)", fm, player.Model)
+				// D'abord le vrai personnage de l'ami (garçon ou fille, tenue, coiffure).
+				if (fm == 1 || fm == 2) && len(fl) == azrpc.LookSize && !lookRefused {
+					if g, err := wr.SpawnGhostLook(player, st.Zone, fm, fl); err == nil {
+						if upgrade { // l'ancien fantôme simple est rangé sous le sol
+							wr.PlaceGhost(ghost, [3]float32{st.Pos[0], st.Pos[1] - 3000, st.Pos[2]}, 0)
+						}
+						ghost, haveGhost, created = g, true, true
+						ghostAnim = 0
+						lg.Printf("fantôme créé avec la vraie apparence de l'ami (emplacement %d, modèle %d)", g.Index, fm)
+						continue
+					} else {
+						lookRefused = true // on n'insiste pas sur cette carte : repli sur l'apparence locale
+						lg.Printf("vraie apparence de l'ami indisponible (%v) : repli sur la vôtre", err)
+					}
 				}
+				if upgrade {
+					continue // on garde le fantôme simple déjà en place
+				}
+				// Toujours le modèle du joueur local, même si celui de l'ami est présent sur la carte (PNJ) :
+				// un fantôme d'un autre modèle partirait dans la sauvegarde et figerait le jeu au
+				// rechargement sur une carte où ce modèle n'est pas chargé (vu sur le Mac).
+				model := player.Model
 				if g, err := wr.SpawnGhost(player, st.Zone, model); err != nil {
 					lg.Printf("création du fantôme : %v", err)
 				} else {

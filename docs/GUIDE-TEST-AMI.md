@@ -17,8 +17,9 @@ Nouveau dans la 0.6 :
   Entrée seule pour passer (les lieux s'affichent alors « zone N »).
 - Après une coupure d'internet, tout revient seul : le héros de l'ami réapparaît et les
   messages envoyés pendant la coupure arrivent.
-- Le héros de l'ami prend son vrai modèle (garçon ou fille) quand ce modèle est déjà présent
-  sur la carte, sinon il garde l'apparence du vôtre, par sécurité.
+- Vrai personnage de l'ami (sa tenue, sa coiffure) si vous jouez tous les deux le même sexe
+  (vérifié entre deux garçons). Entre un garçon et une fille, le jeu ne sait pas encore
+  afficher l'autre héros : l'ami garde alors l'apparence du vôtre.
 
 Déjà dans la 0.5 (n'utilisez plus les versions 0.3 et 0.4) :
 - Correctif important : si votre héros est une fille, l'apparition de l'ami figeait très
@@ -192,12 +193,13 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
 - Allez tous les deux sur la même carte (par exemple Bourg Croquis, la ville de départ,
   ou la même route). Le héros de votre ami apparaît alors et reproduit ses déplacements, avec un
   léger retard (environ 0,2 s plus le réseau). Il marche, court et s'arrête comme lui.
-- L'ami a le plus souvent l'apparence de VOTRE héros (garçon ou fille) : le jeu se fige si
-  on lui demande un personnage qui n'est pas déjà chargé sur la carte. Si vous jouez tous
-  les deux le même sexe, c'est donc bien son modèle. La tenue n'est pas encore copiée.
-- Héroïne : pas encore essayé avec une partie où l'on joue une fille. Si vous jouez une
-  fille et que le jeu se fige quand l'ami arrive, fermez Azahar et relancez coop avec le
-  choix 4 ou 5 (ancien mode, voir plus bas), et prévenez Thomas.
+- Même sexe tous les deux : l'ami apparaît avec son vrai personnage (tenue, coiffure).
+  Garçon et fille : l'ami a l'apparence de VOTRE héros, par sécurité (un personnage de
+  l'autre sexe pourrait abîmer la sauvegarde au rechargement). Tenue changée en boutique et
+  deux héroïnes : pas encore vérifiés.
+- Héroïne : essayé sur le Mac avec une partie fille face à un garçon, sans blocage. Si le
+  jeu se fige quand l'ami arrive, fermez Azahar, relancez coop avec le choix 4 ou 5 (ancien
+  mode, voir plus bas) et prévenez Thomas.
 - Il traverse les murs et les personnages. C'est voulu.
 - Menu de l'ami (plugin seulement) : arrêtez-vous sur la case juste à côté de lui, tournez-
   vous vers lui ; « A : <nom> » apparaît en bas à droite de l'écran du haut. Appuyez sur A :

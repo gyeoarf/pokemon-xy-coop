@@ -118,3 +118,19 @@ lieu → nom ; c'est l'indice « lieu de rencontre » enregistré dans chaque Po
 `zones.json` au démarrage ; sans lui, la ligne `TOP` affiche « zone N ».
 Sources dans le jeu : en-têtes de zone = dernier fichier de `a/0/1/2` (0x38 octets par zone, indice du nom
 en +0x1C sur 10 bits) ; noms = fichier de texte 72 de `a/0/7/<langue>` (2 ja, 4 en, 5 fr, 6 it, 7 de, 8 es, 9 ko).
+
+## Apparence réelle de l'ami (tenue, coiffure, garçon ou fille)
+
+- `LOOK <modèle> - <hex>` (pilote → compagnon) : `<hex>` = 56 octets lus dans le jeu du joueur, soit 8 octets
+  d'en-tête (emplacement du joueur +0x998) suivis de 0x30 octets de pièces (u16, +0x9A4). Le compagnon le met
+  dans `state.look.outfit` ; chez l'ami il arrive par `GHOSTLOOK <modèle> <hex>`.
+- Le pilote crée alors le personnage avec cette description (4e argument de la fonction de création du jeu).
+  Si le modèle (1 héroïne, 2 héros) n'est pas chargé sur la carte, il l'ajoute à la table des modèles et
+  demande son chargement. Si le jeu ne construit pas le personnage en 4 s, repli sur l'apparence locale.
+- Un fantôme simple déjà présent est remplacé dès que l'apparence de l'ami est connue.
+- Vérifié à deux jeux avec deux héros garçons.
+- Garçon et fille ensemble (essayé avec une vraie partie fille) : le jeu ne construit PAS le personnage de
+  l'autre sexe, ses pièces n'étant pas chargées. Le pilote le refuse donc d'emblée et garde l'apparence
+  locale. Raison de sécurité : un emplacement portant un modèle absent de la carte fige le jeu au
+  rechargement d'une sauvegarde ; `DropForeignGhostSlots` libère tout emplacement de ce genre.
+- Pas encore vérifié : une tenue modifiée en boutique, deux héroïnes.
