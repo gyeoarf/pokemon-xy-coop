@@ -19,6 +19,6 @@ Description: |
 
 Compatibility: Any
 
-MemorySize: 2MiB
+MemorySize: 5MiB
 
 UsePrivateMemory: false

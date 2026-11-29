@@ -2,6 +2,7 @@
 // Écran du haut : bandeau d'état. Écran du bas : panneau + repère de l'ami + écho du stylet.
 #include "Hud.hpp"
 #include "LocalLink.hpp"
+#include "Log.hpp"
 #include <CTRPluginFramework.hpp>
 #include <cstdio>
 
@@ -55,6 +56,9 @@ namespace Hud
 
     bool Draw(const Screen &screen)
     {
+        static int calls = 0;
+        if (calls < 2) COOP_LOG("hud: premier dessin, ecran %s", screen.IsTop ? "haut" : "bas");
+        calls++;
         if (!enabled)
             return false;
         LocalLink::Snapshot st = LocalLink::Get();

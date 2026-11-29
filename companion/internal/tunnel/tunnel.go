@@ -23,6 +23,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/netx"
 )
 
 var urlRe = regexp.MustCompile(`https://[a-z0-9-]+\.trycloudflare\.com`)
@@ -215,7 +217,13 @@ func Start(ctx context.Context, logger *log.Logger, localURL string) (*Tunnel, e
 // WaitReachable attend que le lien public réponde (le nom DNS met parfois quelques secondes).
 func WaitReachable(ctx context.Context, publicURL string, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout)
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := netx.HTTPClient(5 * time.Second)
+	// Laisser le temps au nom DNS d'exister avant la première question (cache négatif).
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(3 * time.Second):
+	}
 	var last error
 	for time.Now().Before(deadline) {
 		resp, err := client.Get(publicURL + "/healthz")

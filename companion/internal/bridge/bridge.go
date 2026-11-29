@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -106,7 +107,17 @@ func (b *Bridge) serve(c net.Conn) {
 	}()
 
 	sc := bufio.NewScanner(c)
+	lines := 0
+	defer func() {
+		if os.Getenv("COOP_DEBUG_BRIDGE") != "" {
+			b.Log.Printf("plugin déconnecté après %d lignes (erreur : %v)", lines, sc.Err())
+		}
+	}()
 	for sc.Scan() {
+		lines++
+		if os.Getenv("COOP_DEBUG_BRIDGE") != "" {
+			b.Log.Printf("plugin -> %q", sc.Text())
+		}
 		fields := strings.Fields(sc.Text())
 		if len(fields) == 0 {
 			continue

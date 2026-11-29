@@ -7,6 +7,7 @@
 #include <cstdio>
 #include "Hud.hpp"
 #include "LocalLink.hpp"
+#include "Log.hpp"
 
 namespace CTRPluginFramework
 {
@@ -14,6 +15,11 @@ namespace CTRPluginFramework
     {
         // Laisse le jeu démarrer avant d'afficher quoi que ce soit.
         settings.WaitTimeToBoot = Seconds(3);
+        // Par défaut, CTRPF s'accroche à svcMapMemoryBlock pour réutiliser la mémoire HID du jeu
+        // et s'arrête (abort) si ce crochet n'a pas pu être posé : constaté sous Azahar avec
+        // l'appli de test. On utilise donc notre propre accès HID. [H] à revoir si les touches
+        // posent problème dans Pokémon.
+        settings.UseGameHidMemory = false;
     }
 
     void OnExitProcess(void)
@@ -63,6 +69,7 @@ namespace CTRPluginFramework
         *menu += hud;
         *menu += touch;
 
+        COOP_LOG("plugin demarre, titre %016llX", Process::GetTitleID());
         LocalLink::Start();
         OSD::Run(Hud::Draw);
         OSD::Notify("Coop XY charge");

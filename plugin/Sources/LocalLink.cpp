@@ -1,5 +1,6 @@
 #include "LocalLink.hpp"
 #include "MiniSoc.hpp"
+#include "Log.hpp"
 #include <CTRPluginFramework.hpp>
 #include <cstdio>
 #include <cstdlib>
@@ -38,6 +39,7 @@ namespace LocalLink
     {
         char buf[64];
         snprintf(buf, sizeof(buf), "%s (%d)", what, code);
+        COOP_LOG("lien: %s", buf);
         LightLock_Lock(&s_lock);
         s_state.lastError = buf;
         s_state.connected = false;
@@ -85,6 +87,8 @@ namespace LocalLink
         if (fd < 0) { SetError("socket", fd); return; }
 
         int r = MiniSoc::Connect(fd, 0x7F000001, kPort);
+        static int lastR = 12345;
+        if (r != lastR) { COOP_LOG("lien: socket %d connect %d", fd, r); lastR = r; }
         if (r < 0) { SetError("compagnon absent", r); MiniSoc::Close(fd); return; }
         MiniSoc::SetNonBlocking(fd, true);
 

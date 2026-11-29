@@ -1,4 +1,5 @@
 #include "MiniSoc.hpp"
+#include "Log.hpp"
 #include <cstring>
 #include <malloc.h>
 
@@ -27,7 +28,16 @@ namespace MiniSoc
         // Le bloc mémoire n'est pas lu par Azahar (paramètre ignoré), mais on le fournit
         // pour rester conforme au vrai service.
         s_ctx = (u32 *)memalign(0x1000, kCtxSize);
-        if (s_ctx && R_SUCCEEDED(svcCreateMemoryBlock(&s_mem, (u32)s_ctx, kCtxSize, (MemPerm)0, MEMPERM_READWRITE)))
+        Result cr = s_ctx ? svcCreateMemoryBlock(&s_mem, (u32)s_ctx, kCtxSize, (MemPerm)0, MEMPERM_READWRITE) : -1;
+        if (R_FAILED(cr))
+        {
+            // Vérifié sous Azahar (2026-11-29) : le tas du plugin (0x06xxxxxx) est refusé par
+            // svcCreateMemoryBlock (0xE0A01BF5). Adresse 0 = le noyau fournit la mémoire.
+            // Azahar n'utilise pas ce bloc ; sans lui, pas d'InitializeSockets et Connect échoue.
+            cr = svcCreateMemoryBlock(&s_mem, 0, kCtxSize, (MemPerm)0, MEMPERM_READWRITE);
+        }
+        COOP_LOG("soc: bloc memoire %08lx", (unsigned long)cr);
+        if (R_SUCCEEDED(cr))
         {
             u32 *cmd = getThreadCommandBuffer();
             cmd[0] = IPC_MakeHeader(0x1, 1, 4);
@@ -37,6 +47,7 @@ namespace MiniSoc
             cmd[5] = s_mem;
             res = svcSendSyncRequest(s_soc);
             // cmd[1] != 0 : très probablement « déjà initialisé » par le jeu. Pas grave dans Azahar.
+            COOP_LOG("soc: InitializeSockets ipc=%08lx res=%08lx", (unsigned long)res, (unsigned long)cmd[1]);
             (void)kAlreadyInitialized;
         }
         return 0;

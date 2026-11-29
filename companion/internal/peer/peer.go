@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/netx"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 )
 
@@ -146,7 +146,7 @@ func (c *Client) Run(ctx context.Context) {
 
 func (c *Client) session(ctx context.Context) error {
 	dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	ws, _, err := websocket.Dial(dctx, c.URL, &websocket.DialOptions{HTTPClient: &http.Client{Timeout: 15 * time.Second}})
+	ws, _, err := websocket.Dial(dctx, c.URL, &websocket.DialOptions{HTTPClient: netx.HTTPClient(0)})
 	cancel()
 	if err != nil {
 		return err
