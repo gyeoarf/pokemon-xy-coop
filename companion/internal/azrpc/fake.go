@@ -25,6 +25,8 @@ type Fake struct {
 	Center  [3]float32 // centre du cercle parcouru par le joueur
 	Radius  float32
 	Period  time.Duration
+	// NoGate : simule une version du jeu sans la porte d'appel (le pilote emprunte alors un PNJ).
+	NoGate bool
 
 	mu    sync.Mutex
 	pages map[uint32][]byte
@@ -33,7 +35,11 @@ type Fake struct {
 	start time.Time
 	// Écritures reçues sur le fantôme
 	ghostWrites int
+	created     uint32 // adresse de l'emplacement créé par la porte d'appel (0 = aucun)
+	anims       map[uint16]int
 }
+
+const fakeCreatedAct = 0x09002000
 
 func (f *Fake) page(a uint32) []byte {
 	p := f.pages[a&^0xFFF]
@@ -110,6 +116,10 @@ func StartFake(addr string, f *Fake) (string, error) {
 		f.w32(s.act, actorVT)
 	}
 	f.w32(fakeGhostAct+0x4C, 2) // fantôme à l'arrêt
+	f.anims = map[uint16]int{}
+	if !f.NoGate {
+		f.w32(gateSite, gateOrigBL) // code d'origine de X/Y 1.0 à l'endroit de la porte
+	}
 	f.mu.Unlock()
 	go f.walk()
 	go f.serve()
@@ -124,11 +134,57 @@ func (f *Fake) PlayerAt(t time.Time) [3]float32 {
 	return [3]float32{f.Center[0] + f.Radius*float32(math.Cos(a)), f.Center[1], f.Center[2] + f.Radius*float32(math.Sin(a))}
 }
 
+// Created indique si le fantôme a été créé par la porte d'appel, et les animations demandées.
+func (f *Fake) Created() (bool, map[uint16]int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	m := map[uint16]int{}
+	for k, v := range f.anims {
+		m[k] = v
+	}
+	return f.created != 0, m
+}
+
+// frame simule la boucle principale du jeu : si la porte est posée, exécute l'appel demandé.
+func (f *Fake) frame() {
+	le := binary.LittleEndian
+	if le.Uint32(f.read(gateSite, 4)) != gateNewBL || le.Uint32(f.read(gateMbox, 4)) != 1 {
+		return
+	}
+	mb := f.read(gateMbox, 24)
+	fn, r0, r1 := le.Uint32(mb[4:]), le.Uint32(mb[8:]), le.Uint32(mb[12:])
+	var ret uint32
+	switch fn {
+	case fnAddNPC:
+		if r0 == npcMgr && f.created == 0 {
+			e := f.read(r1, 0x30)
+			a := uint32(pool + 2*slotSize)
+			f.w32(a, moveVT)
+			f.w16(a+0x0C, le.Uint16(e[0:]))
+			f.w16(a+0x10, le.Uint16(e[2:]))
+			f.w32(a+0x97C, fakeCreatedAct)
+			f.w32(fakeCreatedAct, actorVT)
+			f.created, ret = a, a
+		}
+	case fnSetAnim:
+		if r0 == fakeCreatedAct {
+			f.write(fakeCreatedAct+0x4E, []byte{byte(r1)})
+			f.anims[uint16(r1)]++
+		}
+	}
+	f.w32(gateMbox+24, ret)
+	f.w32(gateMbox, 0)
+}
+
 // Ghost renvoie la position actuelle du PNJ fantôme et le nombre d'écritures reçues.
 func (f *Fake) Ghost() ([3]float32, int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	d := f.read(uint32(pool+fakeGhostIndex*slotSize)+0xEC, 12)
+	a := uint32(pool+fakeGhostIndex*slotSize) + 0xEC
+	if f.created != 0 {
+		a = f.created + 0xEC
+	}
+	d := f.read(a, 12)
 	var p [3]float32
 	for i := range p {
 		p[i] = f32(d[4*i:])
@@ -153,6 +209,7 @@ func (f *Fake) walk() {
 			f.wf(a+0xEC+uint32(4*i), p[i])
 		}
 		f.write(fakePlayerAct+0x4C, []byte{0, 0, 4}) // marche
+		f.frame()
 		f.wf(fakePlayerAct+0x164, float32(math.Mod(2*math.Pi*float64(now.Sub(f.start))/float64(f.Period)+math.Pi/2, 2*math.Pi)))
 		f.mu.Unlock()
 	}
@@ -183,7 +240,7 @@ func (f *Fake) serve() {
 				a, sz := le.Uint32(data), le.Uint32(data[4:])
 				if int(sz) <= len(data)-8 {
 					f.write(a, data[8:8+sz])
-					if a == uint32(pool+fakeGhostIndex*slotSize)+0xEC {
+					if a == uint32(pool+fakeGhostIndex*slotSize)+0xEC || (f.created != 0 && a == f.created+0xEC) {
 						f.ghostWrites++
 					}
 				}

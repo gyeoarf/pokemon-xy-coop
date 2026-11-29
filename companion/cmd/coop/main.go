@@ -219,27 +219,34 @@ func interactive(ctx context.Context) {
 		return strings.TrimSpace(s)
 	}
 	fmt.Printf("Mod coop Pokémon X/Y — compagnon %s\n\n", app.AppVersion)
-	fmt.Println("Avant de commencer : Azahar ouvert, option « Enable RPC server » cochée")
-	fmt.Println("(Émulation > Configurer > Débogage), Pokémon X ou Y 1.0 lancé. Détails : LISEZMOI.txt")
+	fmt.Println("Avant de commencer : dans Azahar, « Enable RPC server » coché (onglet Debug des réglages),")
+	fmt.Println("puis Pokémon X ou Y 1.0 lancé. Détails pas à pas : LISEZMOI.txt")
 	fmt.Println()
 	fmt.Println("  1) Héberger la partie (je crée le lien)")
 	fmt.Println("  2) Rejoindre une partie (j'ai reçu un lien)")
 	fmt.Println("  3) Tester ma connexion (1 minute, via Cloudflare)")
+	fmt.Println("  4) Héberger, ancien mode du fantôme (PNJ de la carte emprunté)")
+	fmt.Println("  5) Rejoindre, ancien mode du fantôme (PNJ de la carte emprunté)")
 	var err error
-	switch ask("\nVotre choix : ") {
-	case "1":
+	choice := ask("\nVotre choix : ")
+	mode := "cree"
+	if choice == "4" || choice == "5" {
+		mode = "auto"
+	}
+	switch choice {
+	case "1", "4":
 		name := ask("Votre nom : ")
 		if name == "" {
 			name = defaultName()
 		}
-		err = cmdHost(ctx, []string{"-name", name})
-	case "2":
+		err = cmdHost(ctx, []string{"-name", name, "-fantome", mode})
+	case "2", "5":
 		link := ask("Collez le lien reçu : ")
 		name := ask("Votre nom : ")
 		if name == "" {
 			name = defaultName()
 		}
-		err = cmdJoin(ctx, []string{"-name", name, link})
+		err = cmdJoin(ctx, []string{"-name", name, "-fantome", mode, link})
 	case "3":
 		err = cmdBench(ctx, []string{"-tunnel", "-duration", "60s"})
 	}
@@ -258,10 +265,11 @@ func cmdFakeAzahar(ctx context.Context, args []string) error {
 	cx := fs.Float64("centre", 200, "centre (x) du cercle parcouru par le joueur simulé")
 	fx := fs.Float64("ami-centre", math.NaN(), "centre (x) du cercle de l'ami, pour vérifier le fantôme")
 	dur := fs.Duration("duree", 0, "durée (0 = sans fin)")
+	noGate := fs.Bool("sans-porte", false, "simuler un jeu sans porte d'appel (repli sur le PNJ emprunté)")
 	fs.Parse(args)
 	ctx, cancel := withDuration(ctx, *dur)
 	defer cancel()
-	f := &azrpc.Fake{Zone: 7, Center: [3]float32{float32(*cx), 0, 300}}
+	f := &azrpc.Fake{Zone: 7, Center: [3]float32{float32(*cx), 0, 300}, NoGate: *noGate}
 	a, err := azrpc.StartFake(*addr, f)
 	if err != nil {
 		return err
@@ -278,17 +286,21 @@ func cmdFakeAzahar(ctx context.Context, args []string) error {
 			if math.IsNaN(*fx) {
 				return nil
 			}
-			logger.Printf("bilan : %d écritures du fantôme, %d/%d relevés sur le cercle de l'ami, angle parcouru %.0f°",
-				writes, onCircle, samples, (maxA-minA)*180/math.Pi)
+			created, anims := f.Created()
+			logger.Printf("bilan : %d écritures du fantôme, %d/%d relevés sur le cercle de l'ami, angle parcouru %.0f°, créé par le jeu %v, animations %v",
+				writes, onCircle, samples, (maxA-minA)*180/math.Pi, created, anims)
 			if writes < 100 || samples == 0 || onCircle*10 < samples*8 || maxA-minA < math.Pi/2 {
 				return fmt.Errorf("le fantôme n'a pas suivi l'ami")
+			}
+			if created == *noGate || (created && anims[4] == 0) {
+				return fmt.Errorf("mode du fantôme inattendu (créé %v, animations %v)", created, anims)
 			}
 			logger.Printf("OK : le fantôme a suivi l'ami")
 			return nil
 		case <-tk.C:
 			g, w := f.Ghost()
 			writes = w
-			if math.IsNaN(*fx) || w == 0 {
+			if math.IsNaN(*fx) || w == 0 || g[1] < -1000 { // fantôme rangé sous le sol : ami absent
 				continue
 			}
 			samples++

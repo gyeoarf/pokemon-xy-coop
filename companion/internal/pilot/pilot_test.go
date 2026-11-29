@@ -38,6 +38,11 @@ func dist(a, b [3]float32) float64 {
 // Chaîne complète sans le jeu : faux Azahar A → pilote A → compagnon A → hub → compagnon B →
 // pilote B → PNJ fantôme du faux Azahar B, et l'inverse.
 func TestGhostFollowsFriendEndToEnd(t *testing.T) {
+	t.Run("fantome-cree", func(t *testing.T) { runEndToEnd(t, false) })
+	t.Run("pnj-emprunte", func(t *testing.T) { runEndToEnd(t, true) })
+}
+
+func runEndToEnd(t *testing.T, noGate bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	quiet := log.New(io.Discard, "", 0)
@@ -61,7 +66,7 @@ func TestGhostFollowsFriendEndToEnd(t *testing.T) {
 	}
 	var sides [2]side
 	for i := range sides {
-		f := &azrpc.Fake{Zone: 7, Center: [3]float32{float32(200 + 300*i), 0, 300}}
+		f := &azrpc.Fake{Zone: 7, Center: [3]float32{float32(200 + 300*i), 0, 300}, NoGate: noGate}
 		raddr, err := azrpc.StartFake("127.0.0.1:0", f)
 		if err != nil {
 			t.Fatal(err)
@@ -92,6 +97,14 @@ func TestGhostFollowsFriendEndToEnd(t *testing.T) {
 		t.Logf("côté %d : fantôme en %.1f %.1f %.1f, écart %.2f unités, %d écritures", i, g[0], g[1], g[2], best, writes)
 		if best > 3 {
 			t.Fatalf("côté %d : le fantôme ne suit pas l'ami (écart %.1f unités)", i, best)
+		}
+		created, anims := s.fake.Created()
+		t.Logf("côté %d : fantôme créé par le jeu %v, animations demandées %v", i, created, anims)
+		if created == noGate {
+			t.Fatalf("côté %d : fantôme créé = %v, attendu %v", i, created, !noGate)
+		}
+		if !noGate && anims[4] == 0 {
+			t.Fatalf("côté %d : l'animation de marche n'a jamais été demandée", i)
 		}
 	}
 }

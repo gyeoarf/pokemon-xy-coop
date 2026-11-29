@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.2 (prototype de l'étape 1). Deux joueurs, chacun sur son ordinateur
+Version de test 0.3 (prototype de l'étape 1). Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, un personnage de
 la carte reproduit les déplacements de l'autre joueur.
@@ -93,7 +93,7 @@ de Cloudflare, environ 40 Mo) pour créer le lien. Ça ne se fait qu'une fois.
 
 Vous devez voir, dans la fenêtre :
        [jeu] jeu 0004000000055D00 trouvé dans Azahar     (55E00 pour Y)
-       [jeu] carte chargée : joueur en 0, fantôme = emplacement 3 (modèle …)
+       [jeu] carte chargée : joueur en 0, fantôme = emplacement 5 (modèle 2)
    puis, quand l'ami arrive :  « … a rejoint la partie ».
 
 Le lien change à chaque lancement : renvoyez le nouveau lien à chaque partie.
@@ -114,23 +114,30 @@ Le lien change à chaque lancement : renvoyez le nouveau lien à chaque partie.
 
 Ce que fait le mod :
 - Il ne touche jamais au fichier de sauvegarde, ni à vos états de sauvegarde (« Save
-  State ») d'Azahar. Il ne modifie aucun fichier du jeu.
-- Pendant la partie, il lit votre position dans la mémoire du jeu, et il écrit dans cette
-  mémoire la position, la case et l'orientation d'un seul personnage de la carte (celui
-  qui joue l'ami). Rien d'autre : pas votre équipe, pas vos objets, pas votre argent.
+  State ») d'Azahar. Il ne modifie aucun fichier du jeu sur le disque.
+- Pendant la partie, il lit votre position dans la mémoire du jeu.
+- Pour afficher l'ami (mode normal, choix 1 et 2 du menu), il ajoute en mémoire un petit
+  « crochet » d'une trentaine d'instructions dans le code du jeu, qui permet de demander au jeu de
+  créer un personnage et de l'animer. Il vérifie d'abord que c'est bien X ou Y 1.0, sinon
+  il passe tout seul à l'ancien mode. Ce crochet n'existe qu'en mémoire : il disparaît
+  dès que vous fermez le jeu.
+- Il déplace ensuite ce personnage, qui n'a pas de case réelle sur la carte : il ne bloque
+  pas le passage et on ne peut pas lui parler. Rien d'autre n'est modifié : pas votre
+  équipe, pas vos objets, pas votre argent.
 - Le compagnon garde ses propres fichiers à part (nom, journal de la partie), dans
   %APPDATA%\pokemon-xy-coop sous Windows et ~/Library/Application Support/pokemon-xy-coop
   sur Mac. Rien ne se mélange avec la sauvegarde du jeu.
 
-Le seul risque connu :
-- Si vous sauvegardez dans le jeu pendant que l'ami est affiché, le jeu enregistre aussi la
-  place du personnage emprunté (c'est vérifié : au rechargement, il est toujours là où
-  l'ami l'avait laissé). Au pire, un passant se retrouve à un endroit inhabituel, par
-  exemple devant une porte. Normalement il reprend sa place quand vous quittez la carte et
-  revenez (probable, pas encore vérifié).
+Les risques connus :
+- Si vous sauvegardez dans le jeu pendant que l'ami est affiché, le jeu peut enregistrer
+  aussi le personnage de l'ami. C'est vérifié avec l'ancien mode (un passant emprunté reste
+  là où l'ami l'avait laissé). Avec le personnage créé, ce n'est pas encore vérifié : il
+  pourrait réapparaître immobile au rechargement. Ne sauvegardez pas pendant le test.
+- Si le jeu se fige ou plante, fermez Azahar et relancez : votre dernière sauvegarde est
+  intacte, puisque le mod n'y touche pas. Puis essayez l'ancien mode (choix 4 ou 5).
 - Pas de conflit entre vous deux : chacun joue avec sa propre sauvegarde, sur son
   ordinateur. Rien n'est envoyé ni copié chez l'autre, à part la position.
-Conseil : ne sauvegardez pas pendant le test, ou gardez une copie.
+Conseil : ne sauvegardez pas pendant le test, et gardez une copie.
 
 Faire une copie de la sauvegarde (avant le test) :
 1. Fermez le jeu dans Azahar (« Emulation > Stop »).
@@ -145,12 +152,15 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
 -------------------------------------------------
 
 - Allez tous les deux sur la même carte (par exemple Vaniville, la ville de départ, ou la
-  même route). Un personnage de la carte (souvent un passant) se met alors à suivre les
-  déplacements de votre ami, avec un léger retard (environ 0,2 s plus le réseau).
-- Il « glisse » : il n'a pas encore d'animation de marche.
-- C'est un personnage emprunté à la carte, pas encore le héros de votre ami. Sur une carte
-  sans personnage (certaines maisons), l'ami n'apparaît pas. La fenêtre dit alors
-  « aucun personnage à emprunter ici ».
+  même route). Le héros de votre ami apparaît alors et reproduit ses déplacements, avec un
+  léger retard (environ 0,2 s plus le réseau). Il marche, court et s'arrête comme lui.
+- C'est le héros garçon dans sa tenue de départ, pas encore la tenue de votre ami.
+- Il traverse les murs et les personnages, et on ne peut pas lui parler. C'est voulu.
+- Ancien mode, si le nouveau pose problème (jeu figé, personnage absent) : relancez coop
+  et choisissez 4 (héberger) ou 5 (rejoindre) au lieu de 1 ou 2. Un personnage de la
+  carte est alors emprunté pour jouer l'ami : il glisse sans animation, et sur une carte
+  sans personnage l'ami n'apparaît pas (« aucun personnage à emprunter ici »). Chacun peut
+  choisir son mode, l'autre n'a rien à changer.
 - Si vous n'êtes pas sur la même carte, rien ne s'affiche. C'est voulu.
 - Pas encore de repère ni de texte dans le jeu : ils viendront avec le plugin.
 - Discussion : tapez un message dans la fenêtre coop puis Entrée, il s'affiche chez l'ami.
@@ -190,11 +200,13 @@ Vérifié :
 - Le transport : le lien Cloudflare entre Windows et macOS, 30 minutes sans perte ni
   coupure, 56 à 60 ms d'aller-retour.
 - Toute la chaîne avec un jeu simulé (même mémoire que X/Y 1.0, sans le vrai jeu), à
-  travers le vrai tunnel entre Windows et macOS : le fantôme suit l'ami.
-- Dans le vrai jeu, sur le Mac de Thomas : lecture de la position et fantôme qui suit des
-  positions reçues par le réseau local (un seul jeu, ami simulé).
+  travers le vrai tunnel entre Windows et macOS : le fantôme suit l'ami, dans les deux
+  modes.
+- Dans le vrai jeu, sur le Mac de Thomas : lecture de la position, et personnage créé et
+  animé qui suit des positions reçues par le réseau local (un seul jeu, ami simulé).
 
 Pas encore vérifié :
 - Deux vrais jeux sur deux ordinateurs en même temps : c'est ce test.
 - Azahar sous Windows avec le vrai jeu.
+- Ce que devient le personnage créé si on sauvegarde pendant qu'il est affiché.
 - Les versions du jeu d'autres régions que l'Europe (probablement identiques, non vérifié).
