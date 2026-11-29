@@ -210,6 +210,21 @@ func Run(ctx context.Context, o Options) error {
 			lg.Printf("jeu %016X retrouvé", tid)
 		}
 		// (Re)trouver le joueur et le fantôme après un changement de carte.
+		// Équipe : lue même quand le joueur n'est pas sur la carte (combat, menu).
+		if time.Since(lastTeam) > 3*time.Second {
+			lastTeam = time.Now()
+			if mons, err := rd.ReadParty(); err == nil {
+				line := fmt.Sprintf("TEAM %d", len(mons))
+				for _, m := range mons {
+					name := strings.NewReplacer(" ", "_", ",", "_").Replace(m.Name)
+					line += fmt.Sprintf(" %d,%d,%d,%d,%d,%d,%s", m.Species, m.Level, m.HP, m.HPMax, m.Status, m.Item, name)
+				}
+				if line != lastTeamLine || time.Since(lastTeamSent) > 15*time.Second {
+					lastTeamLine, lastTeamSent = line, time.Now()
+					send(line)
+				}
+			}
+		}
 		if !havePlayer || !rd.Alive(player) || (haveGhost && !rd.Alive(ghost)) {
 			havePlayer, haveGhost = false, false
 			sl, err := rd.Slots()
@@ -357,20 +372,6 @@ func Run(ctx context.Context, o Options) error {
 			} else if visible {
 				if err := wr.MoveGhost(ghost, pos, yaw); err == nil {
 					ghostWrites++
-				}
-			}
-		}
-		if time.Since(lastTeam) > 3*time.Second {
-			lastTeam = time.Now()
-			if mons, err := rd.ReadParty(); err == nil {
-				line := fmt.Sprintf("TEAM %d", len(mons))
-				for _, m := range mons {
-					name := strings.NewReplacer(" ", "_", ",", "_").Replace(m.Name)
-					line += fmt.Sprintf(" %d,%d,%d,%d,%d,%d,%s", m.Species, m.Level, m.HP, m.HPMax, m.Status, m.Item, name)
-				}
-				if line != lastTeamLine || time.Since(lastTeamSent) > 15*time.Second {
-					lastTeamLine, lastTeamSent = line, time.Now()
-					send(line)
 				}
 			}
 		}
