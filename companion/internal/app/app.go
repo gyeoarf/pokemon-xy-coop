@@ -155,6 +155,10 @@ func (p *Player) Run(ctx context.Context) error {
 				}
 			case "TOUCHUP":
 				p.client.SendState(proto.State{TouchUp: true})
+			case "NEAR": // NEAR 1|0 : le joueur est devant l'ami (pilote -> plugin, relayé tel quel)
+				if len(args) >= 1 {
+					p.br.Send("NEAR " + args[0])
+				}
 			case "TEAM": // TEAM <n> <espèce>,<niveau>,<pv>,<pvmax>,<statut>,<objet>,<nom> ...
 				team := []proto.TeamMon{}
 				for i, a := range args {

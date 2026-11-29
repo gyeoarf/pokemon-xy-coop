@@ -26,7 +26,10 @@ def player_slot(c):
         if best is None or d<best[0]: best=(d,k,s,act)
     return best[1:]
 
-def teleport(c, s, x, y, z):
+def teleport(c, s, x, y, z, layer=None):
+    # layer : valeur du milieu des triplets de case (niveau de collision). La laisser fausse bloque le joueur.
+    if layer is not None:
+        for off in (0x68, 0x94, 0xC0): c.write_memory(s + off + 4, struct.pack('<f', float(layer)))
     tb = struct.pack('<f', round((x - 9) / 18)); tz = struct.pack('<f', round((z - 9) / 18))
     for off in (0x68, 0x94, 0xC0):
         c.write_memory(s + off, tb); c.write_memory(s + off + 8, tz)
