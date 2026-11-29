@@ -19,6 +19,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/peer"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
 var AppVersion = "0.3.0"
@@ -61,13 +62,14 @@ type Player struct {
 	Log        *log.Logger
 	Dir        string // dossier de données (défaut DataDir()), pour plusieurs joueurs dans un même processus
 
-	client *peer.Client
-	br     *bridge.Bridge
-	mu     sync.Mutex
-	names  map[string]string
-	friend string // peer_id de l'ami (le premier autre joueur)
-	rtt    time.Duration
-	game   string
+	client             *peer.Client
+	br                 *bridge.Bridge
+	mu                 sync.Mutex
+	names              map[string]string
+	friend             string // peer_id de l'ami (le premier autre joueur)
+	myZone, friendZone int    // zone courante de chacun, -1 = inconnue
+	rtt                time.Duration
+	game               string
 }
 
 func (p *Player) nameOf(id string) string {
@@ -88,6 +90,7 @@ func (p *Player) status() {
 	}
 	p.mu.Lock()
 	friend, rtt := p.friend, p.rtt
+	myZone, friendZone := p.myZone, p.friendZone
 	p.mu.Unlock()
 	if !p.client.Connected() {
 		p.br.Send("TOP Hors ligne : reconnexion...")
@@ -96,7 +99,14 @@ func (p *Player) status() {
 	if friend == "" {
 		p.br.Send("TOP En ligne, en attente de l'ami")
 	} else {
-		p.br.Send("TOP Ami : " + p.nameOf(friend) + " (en ligne)")
+		switch {
+		case friendZone < 0:
+			p.br.Send("TOP " + p.nameOf(friend) + " : en ligne")
+		case friendZone == myZone:
+			p.br.Send("TOP " + p.nameOf(friend) + " : sur la meme carte")
+		default: // pas sur la même carte : on dit où il est
+			p.br.Send("TOP " + p.nameOf(friend) + " : " + zones.Name(uint16(friendZone)))
+		}
 	}
 	p.br.Send(fmt.Sprintf("BOT Réseau : %d ms aller-retour vers l'hôte", rtt.Milliseconds()))
 }
@@ -112,6 +122,7 @@ func (p *Player) Run(ctx context.Context) error {
 	}
 	defer j.Close()
 	p.names = map[string]string{}
+	p.myZone, p.friendZone = -1, -1
 	id := peerIDIn(dir)
 	p.client = &peer.Client{URL: p.URL, Journal: j, Log: p.Log,
 		Hello: proto.Hello{App: "coop/" + AppVersion, PeerID: id, Name: p.Name}}
@@ -150,6 +161,13 @@ func (p *Player) Run(ctx context.Context) error {
 					fmt.Sscan(args[4], &dir)
 					fmt.Sscan(args[5], &anim)
 					p.client.SendState(proto.State{Zone: &zone, Pos: &pos, Dir: &dir, Anim: &anim})
+					p.mu.Lock()
+					changed := p.myZone != int(zone)
+					p.myZone = int(zone)
+					p.mu.Unlock()
+					if changed {
+						p.status()
+					}
 				}
 			}
 		}
@@ -198,6 +216,7 @@ func (p *Player) Run(ctx context.Context) error {
 		p.mu.Lock()
 		if p.friend == pi.PeerID {
 			p.friend = ""
+			p.friendZone = -1
 		}
 		p.mu.Unlock()
 		if p.br != nil {
@@ -220,6 +239,15 @@ func (p *Player) Run(ctx context.Context) error {
 	cb.OnState = func(from string, s proto.State) {
 		if p.br == nil {
 			return
+		}
+		if s.Zone != nil {
+			p.mu.Lock()
+			changed := p.friendZone != int(*s.Zone)
+			p.friendZone = int(*s.Zone)
+			p.mu.Unlock()
+			if changed {
+				p.status()
+			}
 		}
 		if s.Zone != nil && s.Pos != nil {
 			var dir float32

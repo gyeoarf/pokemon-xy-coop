@@ -42,8 +42,8 @@ type Bridge struct {
 	OnLine       func(cmd string, args []string) // commandes autres que HELLO/PING
 	OnDisconnect func()
 
-	mu   sync.Mutex
-	conn net.Conn
+	mu    sync.Mutex
+	conns map[net.Conn]bool // plusieurs clients locaux à la fois : le plugin 3GX (dessin) et le pilote RPC (position, fantôme)
 }
 
 func (b *Bridge) Listen(ctx context.Context, addr string) error {
@@ -70,7 +70,7 @@ func (b *Bridge) Listen(ctx context.Context, addr string) error {
 func (b *Bridge) Connected() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.conn != nil
+	return len(b.conns) > 0
 }
 
 // Send envoie une ligne au plugin (ignoré si absent). Les sauts de ligne sont retirés.
@@ -80,28 +80,35 @@ func (b *Bridge) Send(line string) {
 		line = line[:200]
 	}
 	b.mu.Lock()
-	c := b.conn
+	cs := make([]net.Conn, 0, len(b.conns))
+	for c := range b.conns {
+		cs = append(cs, c)
+	}
 	b.mu.Unlock()
-	if c != nil {
+	for _, c := range cs { // chaque client ignore les commandes qui ne le concernent pas
 		c.Write([]byte(line + "\n"))
 	}
 }
 
 func (b *Bridge) serve(c net.Conn) {
 	b.mu.Lock()
-	if b.conn != nil {
-		b.conn.Close() // un seul plugin à la fois : le plus récent gagne
+	if b.conns == nil {
+		b.conns = map[net.Conn]bool{}
 	}
-	b.conn = c
+	if len(b.conns) >= 4 { // garde-fou : jamais plus de quelques clients locaux
+		b.mu.Unlock()
+		c.Close()
+		return
+	}
+	b.conns[c] = true
 	b.mu.Unlock()
 	defer func() {
 		b.mu.Lock()
-		if b.conn == c {
-			b.conn = nil
-		}
+		delete(b.conns, c)
+		last := len(b.conns) == 0
 		b.mu.Unlock()
 		c.Close()
-		if b.OnDisconnect != nil {
+		if last && b.OnDisconnect != nil {
 			b.OnDisconnect()
 		}
 	}()

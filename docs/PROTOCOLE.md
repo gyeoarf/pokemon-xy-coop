@@ -12,6 +12,11 @@ Deux liens distincts :
   sockets de l'ordinateur : `127.0.0.1` vu du jeu est la boucle locale de l'ordinateur.
 - Texte UTF-8, une commande par ligne, champs séparés par des espaces, 200 caractères max.
 - Commande inconnue : ignorée (compatibilité).
+- Plusieurs clients locaux peuvent être reliés en même temps (jusqu'à 4) : le plugin 3GX, qui dessine,
+  et le pilote RPC, qui lit la position et anime le fantôme. Le compagnon envoie chaque ligne à tous ;
+  chacun ignore ce qui ne le concerne pas (`GHOST` pour le plugin, `TOP`/`BOT`/`MARK`/`NOTIFY` pour le pilote).
+- Ligne `TOP` : « <ami> : sur la meme carte » ou « <ami> : <nom de zone> » quand les joueurs ne sont pas
+  sur la même carte (table `companion/internal/zones`, « zone N » si le nom n'est pas encore saisi).
 
 Plugin → compagnon
 
