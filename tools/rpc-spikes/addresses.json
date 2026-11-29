@@ -1,0 +1,27 @@
+{
+  "_doc": "Table d'adresses par jeu et version. Vérifié le 29/11/2026 sur Azahar 2127.0.1 (macOS arm64). X 1.0 et Y 1.0 partagent les mêmes adresses (même taille de code 0x43BEDC, mêmes vtables).",
+  "versions": {
+    "X-1.0-EUR": {"title_id": "0004000000055D00", "process": "kujira-1", "code_text_size": "0x43BEDC", "table": "xy10"},
+    "Y-1.0-EUR": {"title_id": "0004000000055E00", "process": "kujira-2", "code_text_size": "0x43BEDC", "table": "xy10"}
+  },
+  "tables": {
+    "xy10": {
+      "save_situation": {"addr": "0x08C67180", "fields": {"zone_u16": "0x00", "dir_u16": "0x02 (0 haut, 1 bas, 2 gauche, 3 droite)", "pos_xyz_f32": "0x10"},
+                         "note": "suit le joueur image par image ; équivalent 1.5 = +0x10 (plugin Gen 6 : 0x8C67192 / 0x8C671A0 / 0x8C671A8)"},
+      "move_pool": {"addr": "0x08D03924", "slot_size": "0xAA8", "slots": 19, "vtable": "0x005996A8",
+        "fields": {"flags": "0x04", "event_id_u16": "0x0C", "model_u16": "0x10", "move_code_u16": "0x12 (0x2F = se promène, 0 = fixe, 1 = joueur)",
+                   "dir_vec3_x4": "0x1C,0x28,0x34,0x40", "tile_xyz_f32_x3": "0x68,0x94,0xC0 (monde = case*18+9)",
+                   "pos_xyz_f32": "0xEC (maître, écriture = téléportation)", "pos_copy": "0x114",
+                   "state_u16": "0x904 (joueur : 1 arrêt, 7 marche, 4 course)", "moving_u8": "0xA18", "actor_ptr": "0x97C"}},
+      "actor": {"vtable": "0x007AB31C", "size": "0x304",
+        "fields": {"anim_state_u8": "0x4E (joueur : 2 arrêt, 4 marche, 5 course)", "matrix_translation": "0x9C,0xAC,0xBC",
+                   "pos_xyz_f32": "0x154 (dérivé, réécrit chaque image)", "rot_xyz_rad_f32": "0x160 (lacet en +4)"}},
+      "actor_table_chain": {"base": "0x0054381C", "offsets": ["0x10", "0x54", "0xA8"], "note": "tableau de pointeurs d'acteurs de la carte courante"},
+      "zone_npc_table": {"addr": "0x08D00650", "entry_size": "0x30", "fields": {"id_u16": "0x00", "model_u16": "0x02", "move_code_u16": "0x04"},
+                         "note": "rechargée depuis le romfs à chaque entrée de carte ; modifiable pendant le chargement (course gagnée en ~0,4 s par RPC)"}
+    }
+  },
+  "hypotheses": ["Valeurs d'état pour rollers et vélo non observées (objets pas encore obtenus dans la sauvegarde de test).",
+                 "Adresses 1.5 non vérifiées (pas de mise à jour disponible) ; le bloc de sauvegarde semble décalé de +0x10.",
+                 "Le modèle 2 est celui du héros garçon en tenue par défaut ; la tenue personnalisée n'est pas reprise."]
+}

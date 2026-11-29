@@ -1,0 +1,252 @@
+// Package azrpc : client du serveur RPC d'Azahar (UDP 45987, protocole version 2) et lecture
+// de l'état de Pokémon X/Y 1.0 (adresses vérifiées le 29/11/2026, voir tools/rpc-spikes/addresses.json).
+//
+// Sert de « pilote RPC » : il tient le rôle du plugin sur le lien local tant que le plugin
+// ne sait pas lire la position ni piloter un personnage. Émulateur seulement.
+package azrpc
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"math"
+	"math/rand"
+	"net"
+	"time"
+)
+
+const (
+	DefaultAddr = "127.0.0.1:45987"
+	version     = 2
+	tRead       = 1
+	tWrite      = 2
+	tProcList   = 3
+	tSetProc    = 4
+)
+
+type Client struct {
+	conn net.Conn
+	buf  []byte
+}
+
+func Dial(addr string) (*Client, error) {
+	c, err := net.Dial("udp", addr)
+	if err != nil {
+		return nil, err
+	}
+	return &Client{conn: c, buf: make([]byte, 33*1024)}, nil
+}
+
+func (c *Client) Close() { c.conn.Close() }
+
+func (c *Client) request(typ uint32, data []byte) ([]byte, error) {
+	id := rand.Uint32()
+	pkt := make([]byte, 16+len(data))
+	le := binary.LittleEndian
+	le.PutUint32(pkt[0:], version)
+	le.PutUint32(pkt[4:], id)
+	le.PutUint32(pkt[8:], typ)
+	le.PutUint32(pkt[12:], uint32(len(data)))
+	copy(pkt[16:], data)
+	for try := 0; try < 3; try++ {
+		if _, err := c.conn.Write(pkt); err != nil {
+			return nil, err
+		}
+		c.conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+		for {
+			n, err := c.conn.Read(c.buf)
+			if err != nil {
+				break // délai dépassé : on renvoie la requête
+			}
+			if n >= 16 && le.Uint32(c.buf[0:]) == version && le.Uint32(c.buf[4:]) == id && le.Uint32(c.buf[8:]) == typ {
+				out := make([]byte, n-16)
+				copy(out, c.buf[16:n])
+				return out, nil
+			}
+		}
+	}
+	return nil, errors.New("pas de réponse du serveur RPC d'Azahar (option « Enable RPC server » cochée ? jeu lancé ?)")
+}
+
+func (c *Client) Read(addr, size uint32) ([]byte, error) {
+	d := make([]byte, 8)
+	binary.LittleEndian.PutUint32(d[0:], addr)
+	binary.LittleEndian.PutUint32(d[4:], size)
+	r, err := c.request(tRead, d)
+	if err == nil && uint32(len(r)) != size {
+		err = fmt.Errorf("lecture incomplète à %08X", addr)
+	}
+	return r, err
+}
+
+func (c *Client) Write(addr uint32, data []byte) error {
+	d := make([]byte, 8+len(data))
+	binary.LittleEndian.PutUint32(d[0:], addr)
+	binary.LittleEndian.PutUint32(d[4:], uint32(len(data)))
+	copy(d[8:], data)
+	_, err := c.request(tWrite, d)
+	return err
+}
+
+// SelectGame choisit le processus du jeu (kujira-1 = X, kujira-2 = Y) et renvoie son identifiant de titre.
+func (c *Client) SelectGame() (uint64, error) {
+	d := make([]byte, 8)
+	binary.LittleEndian.PutUint32(d[4:], 0x7FFFFFFF)
+	r, err := c.request(tProcList, d)
+	if err != nil {
+		return 0, err
+	}
+	if len(r) < 4 {
+		return 0, errors.New("aucun jeu lancé dans Azahar")
+	}
+	n := int(binary.LittleEndian.Uint32(r))
+	for i := 0; i < n && 4+(i+1)*0x14 <= len(r); i++ {
+		e := r[4+i*0x14:]
+		pid := binary.LittleEndian.Uint32(e)
+		tid := binary.LittleEndian.Uint64(e[4:])
+		if tid == 0x0004000000055D00 || tid == 0x0004000000055E00 {
+			s := make([]byte, 8)
+			binary.LittleEndian.PutUint32(s[0:], 1)
+			binary.LittleEndian.PutUint32(s[4:], pid)
+			_, err := c.request(tSetProc, s)
+			return tid, err
+		}
+	}
+	return 0, errors.New("Pokémon X ou Y n'est pas lancé dans Azahar")
+}
+
+// ---- Pokémon X/Y 1.0 ----
+
+const (
+	saveSit   = 0x08C67180 // u16 zone, u16 direction, +0x10 : x, y, z (float32)
+	pool      = 0x08D03924 // réserve des personnages de la carte
+	slotSize  = 0xAA8
+	slotCount = 19
+	moveVT    = 0x005996A8
+	actorVT   = 0x007AB31C
+	heapLo    = 0x08000000
+	heapHi    = 0x0E000000
+)
+
+type Slot struct {
+	Index    int
+	Addr     uint32
+	Actor    uint32
+	EventID  uint16
+	Model    uint16
+	MoveCode uint16
+}
+
+type PlayerState struct {
+	Zone uint16
+	Pos  [3]float32
+	Yaw  float32 // radians : 0 = bas, pi/2 = droite, pi = haut
+	Anim uint16  // 2 arrêt, 4 marche, 5 course
+}
+
+func u32(b []byte) uint32 { return binary.LittleEndian.Uint32(b) }
+func u16(b []byte) uint16 { return binary.LittleEndian.Uint16(b) }
+func f32(b []byte) float32 {
+	return math.Float32frombits(binary.LittleEndian.Uint32(b))
+}
+func putF(b []byte, v float32) { binary.LittleEndian.PutUint32(b, math.Float32bits(v)) }
+
+// Slots liste les personnages vivants de la carte courante.
+func (c *Client) Slots() ([]Slot, error) {
+	var out []Slot
+	for k := 0; k < slotCount; k++ {
+		a := uint32(pool + k*slotSize)
+		h, err := c.Read(a, 0x14)
+		if err != nil {
+			return nil, err
+		}
+		if u32(h) != moveVT {
+			continue
+		}
+		p, err := c.Read(a+0x97C, 4)
+		if err != nil {
+			return nil, err
+		}
+		act := u32(p)
+		if act < heapLo || act >= heapHi {
+			continue
+		}
+		v, err := c.Read(act, 4)
+		if err != nil {
+			return nil, err
+		}
+		if u32(v) != actorVT {
+			continue
+		}
+		out = append(out, Slot{Index: k, Addr: a, Actor: act, EventID: u16(h[0x0C:]), Model: u16(h[0x10:]), MoveCode: u16(h[0x12:])})
+	}
+	return out, nil
+}
+
+// Alive vérifie qu'un emplacement désigne toujours le même personnage (faux après un changement de carte).
+func (c *Client) Alive(s Slot) bool {
+	p, err := c.Read(s.Addr+0x97C, 4)
+	if err != nil || u32(p) != s.Actor {
+		return false
+	}
+	v, err := c.Read(s.Actor, 4)
+	return err == nil && u32(v) == actorVT
+}
+
+func (c *Client) Zone() (uint16, error) {
+	d, err := c.Read(saveSit, 2)
+	if err != nil {
+		return 0, err
+	}
+	return u16(d), nil
+}
+
+// Player lit l'état du joueur (player = emplacement dont l'identifiant vaut 0xFF).
+func (c *Client) Player(player Slot) (PlayerState, error) {
+	var st PlayerState
+	z, err := c.Zone()
+	if err != nil {
+		return st, err
+	}
+	d, err := c.Read(player.Addr+0xEC, 12)
+	if err != nil {
+		return st, err
+	}
+	a, err := c.Read(player.Actor+0x4C, 0x11C)
+	if err != nil {
+		return st, err
+	}
+	st.Zone = z
+	for i := 0; i < 3; i++ {
+		st.Pos[i] = f32(d[4*i:])
+	}
+	st.Anim = uint16(a[2])
+	st.Yaw = f32(a[0x164-0x4C:])
+	return st, nil
+}
+
+// MoveGhost place un personnage : position (maître +0xEC et copie +0x114), cases, direction.
+func (c *Client) MoveGhost(s Slot, pos [3]float32, yaw float32) error {
+	pb := make([]byte, 12)
+	for i := 0; i < 3; i++ {
+		putF(pb[4*i:], pos[i])
+	}
+	if err := c.Write(s.Addr+0xEC, pb); err != nil {
+		return err
+	}
+	c.Write(s.Addr+0x114, pb)
+	tx, tz := make([]byte, 4), make([]byte, 4)
+	putF(tx, float32(math.Round(float64(pos[0]-9)/18)))
+	putF(tz, float32(math.Round(float64(pos[2]-9)/18)))
+	for _, off := range []uint32{0x68, 0x94, 0xC0} {
+		c.Write(s.Addr+off, tx)
+		c.Write(s.Addr+off+8, tz)
+	}
+	dv := make([]byte, 48)
+	sn, cs := float32(math.Sin(float64(yaw))), float32(math.Cos(float64(yaw)))
+	for i := 0; i < 4; i++ {
+		putF(dv[12*i:], sn)
+		putF(dv[12*i+8:], cs)
+	}
+	return c.Write(s.Addr+0x1C, dv)
+}

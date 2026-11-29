@@ -20,7 +20,7 @@ Plugin → compagnon
 | `HELLO <version> <titleid hex 16> <version du jeu>` | à la connexion (X = `0004000000055D00`, Y = `0004000000055E00`) |
 | `PING <n>` | chaque seconde, mesure l'aller-retour local |
 | `TOUCH <x> <y>` / `TOUCHUP` | stylet sur l'écran du bas (démo du spike 1) |
-| *(à venir)* `POS <zone> <x> <y> <z> <dir> <anim>` | position lue dans la mémoire du jeu (spike 2) |
+| `POS <zone> <x> <y> <z> <dir> <anim>` | position du joueur, 20 fois par seconde. `x y z` en unités du jeu (une case = 18), `dir` = lacet en radians (0 bas, π/2 droite, π haut), `anim` : 2 arrêt, 4 marche, 5 course. Envoyé aujourd'hui par `rpcpilot` (RPC d'Azahar), plus tard par le plugin |
 | *(à venir)* `EVT <type> ...` | captures, K.O., changement de zone (étape 3) |
 
 Compagnon → plugin
@@ -32,6 +32,7 @@ Compagnon → plugin
 | `BOT <texte>` | ligne d'état de l'écran du bas |
 | `MARK <x> <y> <nom>` / `MARK -` | repère de l'ami sur l'écran du bas / le masquer |
 | `NOTIFY <texte>` | notification en jeu (5 s) |
+| `GHOST <zone> <x> <y> <z> <dir> <anim>` / `GHOST -` | position de l'ami (mêmes champs que `POS`) / l'ami est parti. Le destinataire n'affiche le personnage que si `zone` est la carte courante |
 
 Pourquoi du texte : facile à déboguer (`nc 127.0.0.1 47810` simule le compagnon côté plugin,
 un script Python simule le plugin côté compagnon), et le débit est minuscule.

@@ -127,6 +127,19 @@ func (p *Player) Run(ctx context.Context) error {
 				}
 			case "TOUCHUP":
 				p.client.SendState(proto.State{TouchUp: true})
+			case "POS": // POS <zone> <x> <y> <z> <dir radians> <anim>
+				if len(args) >= 6 {
+					var zone, anim uint16
+					var pos [3]float32
+					var dir float32
+					fmt.Sscan(args[0], &zone)
+					fmt.Sscan(args[1], &pos[0])
+					fmt.Sscan(args[2], &pos[1])
+					fmt.Sscan(args[3], &pos[2])
+					fmt.Sscan(args[4], &dir)
+					fmt.Sscan(args[5], &anim)
+					p.client.SendState(proto.State{Zone: &zone, Pos: &pos, Dir: &dir, Anim: &anim})
+				}
 			}
 		}
 		if p.BridgeAddr == "" {
@@ -178,6 +191,7 @@ func (p *Player) Run(ctx context.Context) error {
 		p.mu.Unlock()
 		if p.br != nil {
 			p.br.Send("MARK -")
+			p.br.Send("GHOST -")
 			p.br.Send("NOTIFY " + pi.Name + " est parti")
 		}
 		p.status()
@@ -195,6 +209,17 @@ func (p *Player) Run(ctx context.Context) error {
 	cb.OnState = func(from string, s proto.State) {
 		if p.br == nil {
 			return
+		}
+		if s.Zone != nil && s.Pos != nil {
+			var dir float32
+			var anim uint16
+			if s.Dir != nil {
+				dir = *s.Dir
+			}
+			if s.Anim != nil {
+				anim = *s.Anim
+			}
+			p.br.Send(fmt.Sprintf("GHOST %d %.2f %.2f %.2f %.4f %d", *s.Zone, s.Pos[0], s.Pos[1], s.Pos[2], dir, anim))
 		}
 		if s.Touch != nil {
 			p.br.Send(fmt.Sprintf("MARK %d %d %s", s.Touch[0], s.Touch[1], p.nameOf(from)))
