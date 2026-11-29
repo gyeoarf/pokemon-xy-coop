@@ -15,6 +15,8 @@ import (
 	"io"
 	"log"
 	"math"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -30,6 +32,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/peer"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/pilot"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/roomrelay"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/tunnel"
 )
 
@@ -90,6 +93,7 @@ func cmdHost(ctx context.Context, args []string) error {
 	noBridge := fs.Bool("no-bridge", false, "ne pas attendre le plugin (tests sans jeu)")
 	pluginAddr := fs.String("plugin-addr", "127.0.0.1:47810", "adresse locale où le plugin se connecte")
 	dur := fs.Duration("duration", 0, "s'arrêter après cette durée (tests)")
+	salon := fs.String("salon", fmt.Sprintf("127.0.0.1:%d", roomrelay.DefaultPort), "salon Azahar de l'hôte (Multiplayer > Host Room) relayé vers l'ami pour les échanges et combats ; vide = désactivé")
 	pf := pilotFlags(fs)
 	fs.Parse(args)
 	ctx, cancel := withDuration(ctx, *dur)
@@ -101,6 +105,9 @@ func cmdHost(ctx context.Context, args []string) error {
 	}
 	defer hj.Close()
 	h := hub.New(app.PeerID(), hj, logger)
+	if *salon != "" {
+		h.Extra = map[string]http.Handler{"/room": roomrelay.HostHandler(*salon, logger)}
+	}
 	listen := fmt.Sprintf("127.0.0.1:%d", *port)
 	if *direct {
 		listen = fmt.Sprintf("0.0.0.0:%d", *port)
@@ -134,8 +141,18 @@ func cmdHost(ctx context.Context, args []string) error {
 	// L'hôte joue aussi : il se connecte à son propre serveur, en local.
 	p := &app.Player{Name: *name, URL: fmt.Sprintf("ws://127.0.0.1:%d/ws", *port), UseBridge: !*noBridge, BridgeAddr: *pluginAddr, Log: logger}
 	pf.start(ctx, !*noBridge, *pluginAddr)
+	if *salon != "" {
+		logger.Printf("échanges et combats : dans Azahar, Multiplayer > Host Room (port %s), puis l'ami se connecte de son côté", portOf(*salon))
+	}
 	logger.Printf("tapez un message + Entrée pour discuter avec l'ami ; Ctrl+C pour quitter")
 	return p.Run(ctx)
+}
+
+func portOf(addr string) string {
+	if _, p, err := net.SplitHostPort(addr); err == nil {
+		return p
+	}
+	return addr
 }
 
 func cmdJoin(ctx context.Context, args []string) error {
@@ -144,6 +161,7 @@ func cmdJoin(ctx context.Context, args []string) error {
 	noBridge := fs.Bool("no-bridge", false, "ne pas attendre le plugin (tests sans jeu)")
 	pluginAddr := fs.String("plugin-addr", "127.0.0.1:47810", "adresse locale où le plugin se connecte")
 	dur := fs.Duration("duration", 0, "s'arrêter après cette durée (tests)")
+	salon := fs.String("salon", fmt.Sprintf("127.0.0.1:%d", roomrelay.DefaultPort), "adresse locale où votre Azahar rejoint le salon de l'hôte (Direct Connect) ; vide = désactivé")
 	pf := pilotFlags(fs)
 	fs.Parse(args)
 	if fs.NArg() < 1 {
@@ -158,6 +176,16 @@ func cmdJoin(ctx context.Context, args []string) error {
 	logger.Printf("connexion à %s", url)
 	p := &app.Player{Name: *name, URL: url, UseBridge: !*noBridge, BridgeAddr: *pluginAddr, Log: logger}
 	pf.start(ctx, !*noBridge, *pluginAddr)
+	if *salon != "" {
+		g := &roomrelay.Guest{URL: strings.TrimSuffix(url, "/ws") + "/room", Listen: *salon, Log: logger}
+		go func() {
+			if err := g.Run(ctx); err != nil && ctx.Err() == nil {
+				logger.Printf("salon : relais local indisponible (%v)", err)
+			}
+		}()
+		h, pt, _ := net.SplitHostPort(*salon)
+		logger.Printf("échanges et combats : dans Azahar, Multiplayer > Direct Connect to Room, adresse %s, port %s, un pseudo de 4 lettres ou plus (différent de l'ami)", h, pt)
+	}
 	logger.Printf("tapez un message + Entrée pour discuter avec l'ami ; Ctrl+C pour quitter")
 	return p.Run(ctx)
 }

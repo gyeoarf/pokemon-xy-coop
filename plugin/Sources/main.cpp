@@ -106,14 +106,21 @@ namespace CTRPluginFramework
     static void PlayerMenu(void)
     {
         LocalLink::Snapshot st = LocalLink::Get();
-        std::vector<std::string> opts = {"Voir son equipe", "Messages", "Emotes", "Echanger (bientot)", "Fermer"};
+        std::vector<std::string> opts = {"Voir son equipe", "Messages", "Emotes", "Echanger / combattre", "Fermer"};
         Keyboard kb(FriendName(st) + " :", opts);
         switch (kb.Open())
         {
             case 0: ShowTeam(); break;
             case 1: ShowMessages(); break;
             case 2: ChooseEmote(); break;
-            case 3: MessageBox("Echanges", "Bientot : la methode d'echange est en cours de test.")(); break;
+            case 3:
+                MessageBox("Echanger / combattre",
+                    "1. Fenetre Azahar, menu Multiplayer :\n"
+                    "   l'hote : Host Room ; l'ami : Direct Connect\n"
+                    "   to Room (adresse donnee par coop).\n"
+                    "2. Dans le jeu : ecran du bas, Passants,\n"
+                    "   touchez votre ami : Echange ou Combat.")();
+                break;
             default: break;
         }
     }

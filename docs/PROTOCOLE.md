@@ -134,3 +134,22 @@ en +0x1C sur 10 bits) ; noms = fichier de texte 72 de `a/0/7/<langue>` (2 ja, 4 
   locale. Raison de sécurité : un emplacement portant un modèle absent de la carte fige le jeu au
   rechargement d'une sauvegarde ; `DropForeignGhostSlots` libère tout emplacement de ce genre.
 - Pas encore vérifié : une tenue modifiée en boutique, deux héroïnes.
+
+## Échanges et combats natifs : salon Azahar relayé (`/room`)
+
+Le sans-fil local de X/Y passe, sous Azahar, par un salon (`Multiplayer`, protocole ENet sur UDP,
+port 24872). Le tunnel ne transporte que du WebSocket : le compagnon emballe donc chaque datagramme
+UDP dans un message WebSocket binaire (`internal/roomrelay`).
+
+- Hôte : son Azahar ouvre le salon (`Multiplayer > Host Room`, port 24872). `coop host` sert `/room`
+  sur le même serveur que `/ws` : chaque connexion reçoit sa socket UDP vers `127.0.0.1:24872`.
+- Invité : `coop join` écoute en UDP sur `127.0.0.1:24872` et relie chaque source à `/room` de l'hôte.
+  Son Azahar rejoint par `Multiplayer > Direct Connect to Room`, adresse `127.0.0.1`, port 24872.
+- Un message WebSocket = un datagramme. ENet gère pertes, ordre et maintien de la connexion.
+- Contraintes d'Azahar : pseudo de 4 caractères ou plus, différent pour chacun ; identifiant de console
+  différent.
+- Vérifié (local, Linux) : vrai serveur de salon `azahar-room` (2127) et deux vrais membres (bibliothèque
+  réseau d'Azahar), l'un en direct, l'autre par le relais : 300 paquets Wi-Fi de 1200 octets dans chaque
+  sens et un message, sans perte. Pas encore vérifié : à travers le tunnel (60 ms), échange ou combat
+  complet dans le jeu.
+- Options `-salon` de `coop host` / `coop join` (vide = désactivé).

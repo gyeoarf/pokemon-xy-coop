@@ -28,6 +28,8 @@ type conn struct {
 }
 
 type Hub struct {
+	// Extra : autres points d'entrée HTTP servis par le même serveur (ex. "/room" pour le salon Azahar).
+	Extra      map[string]http.Handler
 	HostPeerID string
 	Journal    *journal.Journal
 	Log        *log.Logger
@@ -46,6 +48,9 @@ func (h *Hub) Handler() http.Handler {
 		fmt.Fprintf(w, "pokemon-xy-coop hub ok, proto %d\n", proto.Version)
 	})
 	mux.HandleFunc("/ws", h.serveWS)
+	for path, handler := range h.Extra {
+		mux.Handle(path, handler)
+	}
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "Serveur du mod coop Pokemon X/Y. Collez ce lien dans le compagnon (coop join).\n")
 	})

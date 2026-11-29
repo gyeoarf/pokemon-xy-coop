@@ -222,6 +222,11 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
   (notification en jeu, et page « Messages » du menu). Emotes : /salut, /bravo, /merci, /oui,
   /non, /attends, /suis, /rire, /gg, /aide (liste : /aide). /equipe montre l'équipe de l'ami
   dans la fenêtre coop.
+- Échanges et combats (essai, pas encore vérifié dans le jeu) : l'hôte ouvre dans Azahar
+  « Multiplayer > Host Room » (port 24872, laissez le reste). L'ami ouvre « Multiplayer >
+  Direct Connect to Room », adresse 127.0.0.1, port 24872. Chacun choisit un pseudo de 4
+  lettres ou plus, différent de l'autre. Ensuite, dans le jeu, écran du bas, « Passants » :
+  touchez votre ami, puis Échange ou Combat. Faites une copie de la sauvegarde avant (section 6).
 - Sauvegarde : voir la section 6.
 - Vélo et rollers : pas testés.
 
