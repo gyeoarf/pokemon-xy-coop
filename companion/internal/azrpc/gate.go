@@ -90,6 +90,11 @@ func (c *Client) Call(fn uint32, args ...uint32) (uint32, error) {
 }
 
 // SpawnGhost crée un personnage neuf (modèle donné, immobile) sur la carte courante.
+//
+// ATTENTION : le modèle doit être déjà chargé sur la carte. Demander un modèle absent (essai avec le
+// modèle 1 à Quenelles, joueur garçon) fige le jeu dans la fonction de création. On passe donc toujours
+// le modèle du joueur local (player.Model) : il est chargé partout, quel que soit le sexe du héros.
+// Conséquence : l'ami apparaît avec le modèle du joueur local, pas avec le sien.
 func (c *Client) SpawnGhost(player Slot, zone uint16, model uint16) (Slot, error) {
 	var g Slot
 	t, err := c.Read(player.Addr+0x94, 12)

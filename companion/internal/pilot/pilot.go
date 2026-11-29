@@ -274,7 +274,7 @@ func Run(ctx context.Context, o Options) error {
 						continue
 					}
 					if z, err := rd.Zone(); err == nil {
-						if g, err := wr.SpawnGhost(player, z, 2); err != nil {
+						if g, err := wr.SpawnGhost(player, z, player.Model); err != nil {
 							lg.Printf("création du fantôme : %v", err)
 						} else {
 							ghost, haveGhost, created = g, true, true
