@@ -37,6 +37,16 @@ namespace Hud
         s.DrawRect(x, 2, w, 13, Color(0, 0, 0, 255));
         s.DrawRect(x, 2, 2, 13, st.connected ? Color::LimeGreen : Color::Orange); // témoin d'état
         s.Draw(line, x + 4, 4, Color::White, Color(0, 0, 0, 0));
+
+        // L'ami est juste devant : rappel de la touche A, en bas à droite.
+        if (st.near)
+        {
+            char hint[64];
+            snprintf(hint, sizeof(hint), "A : %s", st.nearName.empty() ? "l'ami" : st.nearName.c_str());
+            int hw = (int)strlen(hint) * kCharW + 6;
+            s.DrawRect(400 - hw - 2, 240 - 17, hw, 13, Color(0, 0, 0, 255));
+            s.Draw(hint, 400 - hw + 1, 240 - 15, Color::Yellow, Color(0, 0, 0, 0));
+        }
     }
 
     static void DrawBottom(const Screen &s, const LocalLink::Snapshot &st)

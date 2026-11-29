@@ -28,6 +28,9 @@ Plugin → compagnon
 | `POS <zone> <x> <y> <z> <dir> <anim>` | position du joueur, 20 fois par seconde. `x y z` en unités du jeu (une case = 18), `dir` = lacet en radians (0 bas, π/2 droite, π haut), `anim` : 2 arrêt, 4 marche, 5 course. Envoyé aujourd'hui par `rpcpilot` (RPC d'Azahar), plus tard par le plugin |
 | `TEAM <n> <espèce>,<niveau>,<pv>,<pvmax>,<statut>,<objet>,<nom> ...` | équipe du joueur (étape 2), relue toutes les 3 s, envoyée si elle change et au moins toutes les 15 s. `nom` = surnom, espaces remplacés par `_` ; par défaut c'est le nom de l'espèce dans la langue du joueur |
 | `NEAR 1` / `NEAR 0` | le joueur est à l'arrêt sur la case voisine de l'ami et tourné vers lui (ou ne l'est plus). Le compagnon renvoie la ligne telle quelle à tous les clients locaux : le plugin peut s'en servir pour ouvrir son menu quand on appuie sur A. Limite connue : ne dit pas si un dialogue du jeu est ouvert |
+| `LOOK <modèle> [sexe] [tenue hex]` | apparence du héros (pilote, à chaque carte et toutes les 15 s). `-` = inconnu. Aujourd'hui seul le modèle est lu (1 fille, 2 garçon) |
+| `TEAMJ <json>` | équipe complète (remplace `TEAM`), même forme que `state.team` : `sp lv hp hpmax st item name ec moves ability nature gender form shiny ball met egg` |
+| `EMOTE <id>` | emote choisie dans le menu du plugin (`salut bravo merci oui non attends suis rire gg aide`) |
 | *(à venir)* `EVT <type> ...` | captures, K.O., changement de zone (étape 3) |
 
 Compagnon → plugin
@@ -39,6 +42,11 @@ Compagnon → plugin
 | `BOT <texte>` | ligne d'état de l'écran du bas |
 | `MARK <x> <y> <nom>` / `MARK -` | repère de l'ami sur l'écran du bas / le masquer |
 | `NOTIFY <texte>` | notification en jeu (5 s) |
+| `GHOSTLOOK <modèle>` | apparence de l'ami (pour le pilote). Le fantôme prend ce modèle seulement s'il est déjà chargé sur la carte (un modèle absent fige le jeu), sinon celui du joueur local |
+| `GHOSTEMOTE <id>` | l'ami a fait une emote (pour une future animation du fantôme) |
+| `NEAR 1 <ami>` / `NEAR 0` | le joueur est devant l'ami (calculé par le pilote) : le plugin ouvre son menu sur A |
+| `FTEAM <n>` puis `FMON <i> <texte>` | équipe de l'ami, une ligne lisible par Pokémon (page « Voir son équipe ») |
+| `CHAT <texte>` | message ou emote, ajouté à l'historique du plugin (6 derniers). Tout l'historique est rejoué quand le plugin se reconnecte |
 | `GHOST <zone> <x> <y> <z> <dir> <anim>` / `GHOST -` | position de l'ami (mêmes champs que `POS`) / l'ami est parti. Le destinataire n'affiche le personnage que si `zone` est la carte courante |
 
 Pourquoi du texte : facile à déboguer (`nc 127.0.0.1 47810` simule le compagnon côté plugin,
@@ -58,13 +66,21 @@ un script Python simule le plugin côté compagnon), et le débit est minuscule.
 | `reject` | hôte → joueur | — | `code` (`version`, `full`), `message` lisible |
 | `peer_join` / `peer_leave` | hôte → tous | — | `peer_id`, `name`, `game` |
 | `state` | joueur → autres (relayé) | **non fiable**, dernière valeur | `seq`, `zone`, `pos`, `dir`, `anim`, `touch`… (champs optionnels) |
-| `state.team` | champ optionnel de `state` | dernière valeur | liste `{sp, lv, hp, hpmax, st, item, name}` ; affichée chez l'ami sur la ligne `BOT` : « Lea : Grenousse N5 19/19 » (« KO » si 0 PV) |
+| `state.look` | champ optionnel de `state` | dernière valeur | `{model, gender?, outfit?}` : apparence choisie |
+| `state.team` | champ optionnel de `state` | dernière valeur | liste `{sp, lv, hp, hpmax, st, item, name}` plus, depuis 0.6, `ec, moves, ability, nature, gender, form, shiny, ball, met, egg` ; affichée chez l'ami sur la ligne `BOT` : « Lea : Grenousse N5 19/19 » (« KO » si 0 PV) |
 | `event` | joueur → autres (relayé) | **fiable**, journalisé | `origin`, `n`, `kind`, `at`, `data` |
 | `sync_req` | joueur → hôte | — | `known` : demande ce qui manque |
 | `ping` / `pong` | joueur ⇄ hôte | — | `t0` (ns, horloge de l'émetteur) |
 
 Règles de version : `v` = version majeure. Différente → `reject` avec un message clair.
-Types et champs inconnus : ignorés. On ajoute donc sans casser ; on n'incrémente `v` que
+Types et champs inconnus : ignorés.
+
+États « dernière valeur » (`look`, `team`) : renvoyés à la connexion, à l'arrivée d'un joueur et
+toutes les 10 s, pour qu'un nouveau venu ou un joueur reconnecté les ait vite. Pendant une coupure,
+le fantôme est masqué (`GHOST -`) et réapparaît avec les premières positions reçues.
+
+Événements de l'étape 2 : `chat` `{text}` et `emote` `{id}`. Rattrapés après une coupure comme les
+autres ; un message de plus de 10 minutes rejoint l'historique sans notification en jeu. On ajoute donc sans casser ; on n'incrémente `v` que
 pour un changement incompatible.
 
 ### Événements et registre partagé (préparation du Soul Link)
@@ -80,6 +96,13 @@ Il n'y a pas de serveur central : **chaque joueur garde une copie du journal**
 - Conséquence : on peut jouer seul, les événements (captures, K.O.) partent à la reconnexion.
 - Test automatique : `companion/internal/peer/peer_test.go` (événements créés hors ligne,
   puis resynchronisés sans doublon).
+
+Registre Soul Link (`companion/internal/soullink`, pas encore relié au jeu) : recalculé à partir du
+journal par une fonction pure, triée par `(at, origin, n)`, donc identique chez les deux joueurs.
+Événements : `sl_run {run, name, players}`, `sl_catch {run, loc, ec, sp, name}` (première rencontre
+du lieu), `sl_miss {run, loc}`, `sl_faint {run, ec}`, `sl_applied {run, ec}`. Un K.O. ou une rencontre
+ratée rompt le lien du lieu ; `ToApply(joueur)` liste ce que le jeu doit rendre inutilisable après le
+combat. Commande `/soullink` (état) et `/soullink nouveau` dans la fenêtre coop.
 
 À trancher plus tard (étape 3) : qui fait autorité en cas de conflit (deux captures « premières »
 sur la même zone à quelques secondes d'écart). Piste : ordre par `(at, origin)` déterministe,

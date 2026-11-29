@@ -5,6 +5,7 @@
 #pragma once
 #include <3ds.h>
 #include <string>
+#include <vector>
 
 namespace LocalLink
 {
@@ -24,6 +25,12 @@ namespace LocalLink
         int         markX = 0, markY = 0;
         std::string markLabel;
         std::string lastError;
+        // Étape 2
+        bool        near = false;       // l'ami est juste devant le joueur (NEAR), A ouvre le menu du joueur
+        std::string nearName;
+        std::vector<std::string> chat;  // derniers messages (CHAT), 6 au plus
+        int         teamCount = -1;     // équipe de l'ami (FTEAM/FMON), -1 = pas reçue
+        std::string team[6];
     };
 
     void        Start(void);

@@ -5,6 +5,8 @@
 #include <3ds.h>
 #include <CTRPluginFramework.hpp>
 #include <cstdio>
+#include <string>
+#include <vector>
 #include "Hud.hpp"
 #include "LocalLink.hpp"
 #include "Log.hpp"
@@ -53,6 +55,85 @@ namespace CTRPluginFramework
         wasDown = down;
     }
 
+    // ---- Étape 2 : menu du joueur (A devant le personnage de l'ami) ----
+
+    struct EmoteDef { const char *id; const char *label; };
+    static const EmoteDef kEmotes[] = {
+        {"salut", "Coucou"}, {"bravo", "Bravo"}, {"merci", "Merci"}, {"oui", "Oui"}, {"non", "Non"},
+        {"attends", "Attends-moi"}, {"suis", "Suis-moi"}, {"rire", "Rire"}, {"gg", "Bien joue"}, {"aide", "A l'aide"},
+    };
+
+    static std::string FriendName(const LocalLink::Snapshot &st)
+    {
+        return st.nearName.empty() ? std::string("l'ami") : st.nearName;
+    }
+
+    static void ShowTeam(void)
+    {
+        LocalLink::Snapshot st = LocalLink::Get();
+        std::string text;
+        if (st.teamCount < 0)
+            text = "Equipe pas encore recue.";
+        else if (st.teamCount == 0)
+            text = "Aucun Pokemon.";
+        for (int i = 0; i < st.teamCount; i++)
+            text += st.team[i] + "\n";
+        MessageBox("Equipe de " + FriendName(st), text)();
+    }
+
+    static void ShowMessages(void)
+    {
+        LocalLink::Snapshot st = LocalLink::Get();
+        std::string text;
+        for (const auto &l : st.chat)
+            text += l + "\n";
+        if (text.empty())
+            text = "Aucun message. Ecrivez dans la fenetre coop sur l'ordinateur.";
+        MessageBox("Messages", text)();
+    }
+
+    static void ChooseEmote(void)
+    {
+        std::vector<std::string> opts;
+        for (const auto &e : kEmotes)
+            opts.push_back(e.label);
+        Keyboard kb("Emote a envoyer :", opts);
+        int r = kb.Open();
+        if (r >= 0 && r < (int)opts.size())
+            LocalLink::SendLine(std::string("EMOTE ") + kEmotes[r].id);
+    }
+
+    static void PlayerMenu(void)
+    {
+        LocalLink::Snapshot st = LocalLink::Get();
+        std::vector<std::string> opts = {"Voir son equipe", "Messages", "Emotes", "Echanger (bientot)", "Fermer"};
+        Keyboard kb(FriendName(st) + " :", opts);
+        switch (kb.Open())
+        {
+            case 0: ShowTeam(); break;
+            case 1: ShowMessages(); break;
+            case 2: ChooseEmote(); break;
+            case 3: MessageBox("Echanges", "Bientot : la methode d'echange est en cours de test.")(); break;
+            default: break;
+        }
+    }
+
+    // Chaque image : si l'ami est juste devant et qu'on appuie sur A, ouvre le menu du joueur.
+    // Le fantôme est hors de la grille du jeu : le jeu n'a rien à faire de cet appui.
+    static void NearWatch(MenuEntry *)
+    {
+        // Après fermeture du menu, l'appui sur A qui l'a fermé ne doit pas le rouvrir.
+        static u64 quietUntil = 0;
+        u64 now = svcGetSystemTick() / CPU_TICKS_PER_MSEC;
+        if (now < quietUntil || !Controller::IsKeyPressed(Key::A))
+            return;
+        if (LocalLink::Get().near)
+        {
+            PlayerMenu();
+            quietUntil = svcGetSystemTick() / CPU_TICKS_PER_MSEC + 500;
+        }
+    }
+
     int main(void)
     {
         PluginMenu *menu = new PluginMenu("Coop XY", 0, 1, 0,
@@ -68,10 +149,20 @@ namespace CTRPluginFramework
         MenuEntry *touch = new MenuEntry("Partager le stylet", TouchRelay,
             "Envoie la position du stylet a l'ami (demo du repere). Desactive par defaut.");
 
+        MenuEntry *nearMenu = new MenuEntry("Menu du joueur (A devant l'ami)", NearWatch,
+            "Touche A devant le personnage de l'ami : equipe, messages, emotes.");
+        MenuFolder *coop = new MenuFolder("Ami", "Acces direct, sans aller voir l'ami.");
+        *coop += new MenuEntry("Voir son equipe", nullptr, [](MenuEntry *) { ShowTeam(); });
+        *coop += new MenuEntry("Messages", nullptr, [](MenuEntry *) { ShowMessages(); });
+        *coop += new MenuEntry("Envoyer une emote", nullptr, [](MenuEntry *) { ChooseEmote(); });
+
+        *menu += nearMenu;
+        *menu += coop;
         *menu += hud;
         *menu += details;
         *menu += touch;
 
+        nearMenu->Enable();
         COOP_LOG("plugin demarre, titre %016llX", Process::GetTitleID());
         LocalLink::Start();
         OSD::Run(Hud::Draw);

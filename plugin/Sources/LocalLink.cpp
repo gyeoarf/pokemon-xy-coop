@@ -43,6 +43,7 @@ namespace LocalLink
         LightLock_Lock(&s_lock);
         s_state.lastError = buf;
         s_state.connected = false;
+        s_state.near = false;
         LightLock_Unlock(&s_lock);
     }
 
@@ -73,6 +74,30 @@ namespace LocalLink
                 s_state.markLabel = end ? end : "";
                 s_state.markVisible = true;
             }
+        }
+        else if (!strncmp(line, "CHAT ", 5))
+        {
+            s_state.chat.push_back(line + 5);
+            if (s_state.chat.size() > 6)
+                s_state.chat.erase(s_state.chat.begin());
+        }
+        else if (!strncmp(line, "NEAR ", 5))
+        {
+            s_state.near = line[5] == '1';
+            s_state.nearName = (s_state.near && strlen(line) > 7) ? line + 7 : "";
+        }
+        else if (!strncmp(line, "FTEAM ", 6))
+        {
+            int n = (int)strtol(line + 6, nullptr, 10);
+            s_state.teamCount = n < 0 ? 0 : (n > 6 ? 6 : n);
+            for (auto &t : s_state.team) t.clear();
+        }
+        else if (!strncmp(line, "FMON ", 5))
+        {
+            char *end = nullptr;
+            int i = (int)strtol(line + 5, &end, 10);
+            if (i >= 0 && i < 6 && end && *end == ' ')
+                s_state.team[i] = end + 1;
         }
         LightLock_Unlock(&s_lock);
 
@@ -156,6 +181,7 @@ namespace LocalLink
         MiniSoc::Close(fd);
         LightLock_Lock(&s_lock);
         s_state.connected = false;
+        s_state.near = false;
         LightLock_Unlock(&s_lock);
     }
 
