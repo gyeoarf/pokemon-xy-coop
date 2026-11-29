@@ -1,0 +1,39 @@
+name: salon-tunnel
+
+# Relais du salon Azahar (échanges et combats) à travers un vrai tunnel Cloudflare rapide :
+# salon simulé (écho UDP) chez l'hôte, client UDP chez l'invité, mesure des pertes et de l'aller-retour.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["companion/internal/roomrelay/**", "tests/salon/**", ".github/workflows/salon-tunnel.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  relais:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/go.mod
+          cache-dependency-path: companion/go.sum
+      - name: Compilation
+        working-directory: companion
+        run: go build -o ../coop ./cmd/coop
+      - name: Salon simulé + hôte (tunnel) + invité
+        run: |
+          python3 tests/salon/udp_echo.py room 24900 &
+          COOP_DATA_DIR=$PWD/dh nohup ./coop host -no-bridge -salon 127.0.0.1:24900 -link-file link.txt -duration 8m > host.log 2>&1 &
+          for i in $(seq 1 90); do [ -s link.txt ] && break; sleep 2; done
+          cat host.log; test -s link.txt
+          COOP_DATA_DIR=$PWD/dj nohup ./coop join -no-bridge -salon 127.0.0.1:24901 -duration 6m "$(cat link.txt)" > join.log 2>&1 &
+          sleep 5
+      - name: Mesure à travers le tunnel
+        run: python3 tests/salon/udp_echo.py client 24901 500
+      - name: Journaux
+        if: always()
+        run: tail -n 30 host.log join.log
