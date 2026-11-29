@@ -28,6 +28,7 @@ et parler à un programme local (le compagnon) sur le même ordinateur ?
 | Dessin à l'écran (OSD) sur les deux écrans | [V] | Vérifié par le fil voisin dans Pokémon X 1.0 sur le Mac (Azahar 2127.0.1, macOS arm64) : bandeau et panneau affichés, aucun scintillement sur 8 captures, jeu à 30 images/s. Pas vérifiable ici (CTRPF s'accroche à du code du SDK absent de l'appli de test). |
 | Mise en page | [V] | Le premier bandeau cachait les bulles de dialogue (haut gauche) et le panneau la croix du menu X : remplacés par une ligne en haut à droite et un panneau replié par défaut (version 0.4, pas encore revue dans le jeu). |
 | Plugin + pilote RPC ensemble | [V] | Le pont local accepte plusieurs clients (branche du fil voisin) ; vérifié ici, plugin et pilote reliés en même temps sans coupure. Accents retirés des lignes envoyées (la police du plugin ne les rend pas). |
+| Azahar sous Windows | [V] | Workflow `azahar-reel` : vrai Azahar 2127.0.1 (Windows, rendu logiciel Mesa), vrai plugin (variante homebrew), appli de test : plugin chargé, relié au compagnon (PING chaque seconde pendant 90 s), serveur RPC joignable. Sans ROM, donc sans dessin. |
 | Menu CTRPF (Select) et entrées | [H] | Même raison, à vérifier dans le jeu. |
 
 ## Pièges rencontrés (et corrigés)

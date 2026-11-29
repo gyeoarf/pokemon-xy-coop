@@ -54,7 +54,8 @@ c) Optionnel : la ligne d'état coop dans le jeu (plugin 3GX)
    Sans le plugin, tout marche : l'ami apparaît quand même. Le plugin ajoute une petite
    ligne en haut à droite de l'écran du haut, par exemple « Thomas : sur la meme carte » ou
    « Thomas : Route 1 » quand vous êtes sur des cartes différentes. Vérifié dans le vrai jeu
-   sur Mac. Pas encore essayé sous Windows : si quelque chose cloche, désactivez-le.
+   sur Mac. Sous Windows, vérifié seulement sans le jeu (le plugin se charge et se relie au
+   compagnon) : si quelque chose cloche, désactivez-le.
    1. Dans Azahar : menu « File > Open Azahar Folder > SDMC Folder ». Un dossier s'ouvre.
    2. Copiez-y le dossier « luma » qui se trouve dans « plugin-optionnel » (dans le zip).
       S'il existe déjà un dossier « luma », acceptez de fusionner.
@@ -219,6 +220,7 @@ Vérifié :
 
 Pas encore vérifié :
 - Deux vrais jeux sur deux ordinateurs en même temps : c'est ce test.
-- Azahar sous Windows avec le vrai jeu.
+- Azahar sous Windows avec le vrai jeu. Sans le jeu, c'est vérifié : sous Windows, le vrai
+  Azahar 2127.0.1 charge le plugin, qui se relie au compagnon, et son serveur RPC répond.
 - Ce que devient le personnage créé si on sauvegarde pendant qu'il est affiché.
 - Les versions du jeu d'autres régions que l'Europe (probablement identiques, non vérifié).
