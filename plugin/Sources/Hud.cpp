@@ -7,6 +7,7 @@
 #include <CTRPluginFramework.hpp>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 using namespace CTRPluginFramework;
 
@@ -53,15 +54,36 @@ namespace Hud
         if (!details)
             return; // replié par défaut : l'écran tactile reste libre (croix du menu X, etc.)
 
-        // Panneau détaillé (menu du plugin) : en haut de l'écran du bas, 26 px.
-        s.DrawRect(0, 0, 320, 26, Color(16, 24, 64, 255));
+        // Panneau détaillé (menu du plugin) : en haut de l'écran du bas. La ligne du compagnon
+        // (équipe de l'ami, « A | B | C ») est coupée aux « | » pour tenir dans 320 px.
+        static constexpr int kMaxChars = (320 - 8) / kCharW; // 52
+        static constexpr int kMaxLines = 4;
+        std::string lines[kMaxLines];
+        int n = 0;
+        const std::string &src = !st.bottom.empty() ? st.bottom
+                               : (!st.connected ? st.lastError : st.bottom);
+        size_t pos = 0;
+        while (pos < src.size() && n < kMaxLines)
+        {
+            size_t sep = src.find(" | ", pos);
+            std::string part = src.substr(pos, sep == std::string::npos ? std::string::npos : sep - pos);
+            pos = sep == std::string::npos ? src.size() : sep + 3;
+            if (n > 0 && lines[n - 1].size() + 3 + part.size() <= (size_t)kMaxChars)
+                lines[n - 1] += " | " + part;
+            else
+            {
+                if (part.size() > (size_t)kMaxChars)
+                    part.resize(kMaxChars);
+                lines[n++] = part;
+            }
+        }
+        s.DrawRect(0, 0, 320, 14 + 12 * n, Color(16, 24, 64, 255));
         char line[64];
         snprintf(line, sizeof(line), "Coop XY | lien local %lu ms", (unsigned long)st.rttMs);
         s.Draw(line, 4, 2, Color::White, Color(0, 0, 0, 0));
-        if (!st.bottom.empty())
-            s.Draw(st.bottom, 4, 14, Color::SkyBlue, Color(0, 0, 0, 0));
-        else if (!st.connected && !st.lastError.empty())
-            s.Draw(st.lastError, 4, 14, Color::Gray, Color(0, 0, 0, 0));
+        Color c = !st.bottom.empty() ? Color::SkyBlue : Color::Gray;
+        for (int i = 0; i < n; i++)
+            s.Draw(lines[i], 4, 14 + 12 * i, c, Color(0, 0, 0, 0));
     }
 
     bool Draw(const Screen &screen)

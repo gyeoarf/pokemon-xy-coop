@@ -1,10 +1,16 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.4 (prototype de l'étape 1). Deux joueurs, chacun sur son ordinateur
+Version de test 0.5 (prototype de l'étape 1). Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
-« rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, un personnage de
-la carte reproduit les déplacements de l'autre joueur.
+« rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
+l'autre joueur apparaît et reproduit ses déplacements.
+
+Nouveau dans la 0.5 :
+- Correctif : si on relance le jeu (ou Azahar) pendant que coop tourne, le héros de l'ami
+  pouvait ne plus réapparaître, voire figer le jeu. C'est corrigé.
+- Avec le plugin (étape 2c), le panneau du bas montre l'équipe de l'ami (nom, niveau, PV,
+  « KO »), mise à jour toutes les 3 secondes, même pendant un combat.
 
 Durée de la préparation : 10 à 15 minutes la première fois, 1 minute ensuite.
 
@@ -143,8 +149,10 @@ Ce que fait le mod :
 Les risques connus :
 - Si vous sauvegardez dans le jeu pendant que l'ami est affiché, le jeu peut enregistrer
   aussi le personnage de l'ami. C'est vérifié avec l'ancien mode (un passant emprunté reste
-  là où l'ami l'avait laissé). Avec le personnage créé, ce n'est pas encore vérifié : il
-  pourrait réapparaître immobile au rechargement. Ne sauvegardez pas pendant le test.
+  là où l'ami l'avait laissé). Avec le héros créé, c'est vu sur le Mac de Thomas : il peut
+  revenir au rechargement de la partie. Coop le reprend alors en main (correctif de la 0.5).
+  Sans coop, il resterait sans doute planté là, immobile (pas vérifié). Ne sauvegardez pas
+  pendant le test.
 - Si le jeu se fige ou plante, fermez Azahar et relancez : votre dernière sauvegarde est
   intacte, puisque le mod n'y touche pas. Puis essayez l'ancien mode (choix 4 ou 5).
 - Pas de conflit entre vous deux : chacun joue avec sa propre sauvegarde, sur son
@@ -176,6 +184,10 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
 - Si vous n'êtes pas sur la même carte, rien ne s'affiche. C'est voulu.
 - Pas encore de repère sur la carte : il viendra avec le plugin. Avec le plugin (étape 2c),
   une ligne en haut à droite dit si l'ami est sur la même carte, ou sur laquelle.
+- Équipe de l'ami (plugin seulement) : ouvrez le menu du plugin (touche Select), cochez
+  « Panneau du bas detaille ». Le haut de l'écran du bas montre alors son équipe. Décochez
+  pour libérer l'écran tactile.
+- Si vous relancez le jeu, inutile de relancer coop : il retrouve le jeu tout seul.
 - Discussion : tapez un message dans la fenêtre coop puis Entrée, il s'affiche chez l'ami.
 - Sauvegarde : voir la section 6.
 - Vélo et rollers : pas testés.
@@ -217,10 +229,14 @@ Vérifié :
   modes.
 - Dans le vrai jeu, sur le Mac de Thomas : lecture de la position, et personnage créé et
   animé qui suit des positions reçues par le réseau local (un seul jeu, ami simulé).
+- Deux vrais jeux en même temps sur le Mac de Thomas (deux Azahar, deux coop reliés) :
+  30 minutes sans blocage, chaque héros suit l'autre, équipe de l'ami lue et affichée.
 
 Pas encore vérifié :
-- Deux vrais jeux sur deux ordinateurs en même temps : c'est ce test.
+- Deux vrais jeux sur deux ordinateurs différents, à travers internet : c'est ce test.
+- Le panneau d'équipe sur plusieurs lignes dans le vrai jeu (vérifié seulement sur le
+  découpage du texte).
 - Azahar sous Windows avec le vrai jeu. Sans le jeu, c'est vérifié : sous Windows, le vrai
   Azahar 2127.0.1 charge le plugin, qui se relie au compagnon, et son serveur RPC répond.
-- Ce que devient le personnage créé si on sauvegarde pendant qu'il est affiché.
+- Ce que devient le héros de l'ami dans une sauvegarde rechargée sans coop.
 - Les versions du jeu d'autres régions que l'Europe (probablement identiques, non vérifié).

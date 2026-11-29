@@ -19,3 +19,11 @@ Le prototype réseau de l'étape 1 est en Go : `companion/cmd/rpcpilot` (voir `d
 
 Limites connues : le fantôme glisse (pas d'animation de marche), emprunte un PNJ de la carte, et n'a le
 modèle du héros que si ce PNJ a été modifié au chargement (peu fiable par RPC, à faire par le plugin ou un patch de zone).
+
+## Deux jeux sur le même Mac
+Le port RPC d'Azahar est fixe (UDP 45987). Pour un vrai test à deux jeux sur une seule machine, on copie
+`Azahar.app`, on remplace dans l'exécutable la constante du port (instruction `movz w?, #0xa3b3`, une seule
+occurrence dans la version 2127.0.1 arm64, à remplacer par `#0xa4b3` pour 45988), on re-signe l'exécutable
+(`codesign -s - --force Azahar.app/Contents/MacOS/azahar`) et on lui donne son propre dossier `user/`.
+Le second compagnon se lance avec `-rpc 127.0.0.1:45988 -plugin-addr 127.0.0.1:47811`.
+`soak.py` fait marcher les deux joueurs au hasard pendant N secondes et signale tout gel.

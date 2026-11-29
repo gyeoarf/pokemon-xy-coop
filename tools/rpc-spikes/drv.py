@@ -10,7 +10,7 @@ SHOTS = os.path.expanduser('~/pokexy-coop/run/shots')
 os.makedirs(SHOTS, exist_ok=True)
 
 def connect():
-    c = AzaharRPC(timeout=2)
+    c = AzaharRPC(port=int(os.environ.get('PORT', '45987')), timeout=2)
     if c.get_process() in (None, 0xFFFFFFFF):
         pl = c.process_list()
         pid = [p for p, (tid, name) in pl.items() if name.startswith('kujira')][0]

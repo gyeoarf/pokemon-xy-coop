@@ -189,12 +189,16 @@ func Run(ctx context.Context, o Options) error {
 	havePlayer, haveGhost := false, false
 	created := false     // fantôme créé par le jeu (porte d'appel) plutôt qu'emprunté
 	var ghostAnim uint16 // dernière animation appliquée au fantôme créé
+	var lastAnimTry time.Time
 	gateRefused := false // version du jeu sans porte d'appel : on emprunte un PNJ
 	var ghostWrites, failures int
 	var noPlayerSince time.Time
 	warned := false
 	lastPos := time.Time{}
 	lastInfo := time.Now()
+	var lastTeam time.Time // équipe relue toutes les 3 s, renvoyée si elle change ou toutes les 15 s
+	var lastTeamLine string
+	var lastTeamSent time.Time
 	for ctx.Err() == nil {
 		// Azahar fermé ou jeu relancé : on attend de nouveau le jeu.
 		if failures > 50 {
@@ -206,6 +210,21 @@ func Run(ctx context.Context, o Options) error {
 			lg.Printf("jeu %016X retrouvé", tid)
 		}
 		// (Re)trouver le joueur et le fantôme après un changement de carte.
+		// Équipe : lue même quand le joueur n'est pas sur la carte (combat, menu).
+		if time.Since(lastTeam) > 3*time.Second {
+			lastTeam = time.Now()
+			if mons, err := rd.ReadParty(); err == nil {
+				line := fmt.Sprintf("TEAM %d", len(mons))
+				for _, m := range mons {
+					name := strings.NewReplacer(" ", "_", ",", "_").Replace(m.Name)
+					line += fmt.Sprintf(" %d,%d,%d,%d,%d,%d,%s", m.Species, m.Level, m.HP, m.HPMax, m.Status, m.Item, name)
+				}
+				if line != lastTeamLine || time.Since(lastTeamSent) > 15*time.Second {
+					lastTeamLine, lastTeamSent = line, time.Now()
+					send(line)
+				}
+			}
+		}
 		if !havePlayer || !rd.Alive(player) || (haveGhost && !rd.Alive(ghost)) {
 			havePlayer, haveGhost = false, false
 			sl, err := rd.Slots()
@@ -237,21 +256,24 @@ func Run(ctx context.Context, o Options) error {
 			mode := o.GhostMode
 			created, ghostAnim = false, 0
 			if mode == "cree" && !gateRefused {
-				for _, s := range sl { // déjà créé (pilote relancé) ?
-					if s.EventID == azrpc.GhostID {
+				// La porte d'appel disparaît quand le jeu est relancé, alors que le fantôme peut
+				// revenir avec la sauvegarde : on la (ré)installe avant toute chose.
+				if err := wr.InstallGate(); err != nil {
+					lg.Printf("fantôme créé indisponible (%v) : un PNJ de la carte sera emprunté", err)
+					gateRefused = true
+				}
+				for _, s := range sl { // déjà créé (pilote relancé, ou revenu avec la sauvegarde) ?
+					if s.EventID == azrpc.GhostID && !gateRefused {
 						ghost, haveGhost, created = s, true, true
 					}
 				}
-				if !haveGhost {
+				if !haveGhost && !gateRefused {
 					time.Sleep(700 * time.Millisecond) // laisser la carte finir de se charger
 					if !rd.Alive(player) {
 						havePlayer = false
 						continue
 					}
-					if err := wr.InstallGate(); err != nil {
-						lg.Printf("fantôme créé indisponible (%v) : un PNJ de la carte sera emprunté", err)
-						gateRefused = true
-					} else if z, err := rd.Zone(); err == nil {
+					if z, err := rd.Zone(); err == nil {
 						if g, err := wr.SpawnGhost(player, z, 2); err != nil {
 							lg.Printf("création du fantôme : %v", err)
 						} else {
@@ -340,7 +362,9 @@ func Run(ctx context.Context, o Options) error {
 				if err := wr.PlaceGhost(ghost, pos, yaw); err == nil {
 					ghostWrites++
 				}
-				if anim != ghostAnim && (anim == 2 || anim == 4 || anim == 5) {
+				// Un appel qui échoue (jeu en pause, chargement) attend 2 s : pas plus d'un essai par seconde.
+				if anim != ghostAnim && (anim == 2 || anim == 4 || anim == 5) && time.Since(lastAnimTry) > time.Second {
+					lastAnimTry = time.Now()
 					if err := wr.SetAnim(ghost, anim); err == nil {
 						ghostAnim = anim
 					}

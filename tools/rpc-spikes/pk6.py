@@ -13,9 +13,7 @@ def decrypt(ek):
     ec,=struct.unpack_from('<I',ek,0); chk,=struct.unpack_from('<H',ek,6)
     body=crypt(ek[8:232],ec); sv=((ec>>13)&31)%24
     blocks=[body[i*56:(i+1)*56] for i in range(4)]
-    un=[None]*4
-    for dst in range(4): un[dst]=blocks[ORDER[sv].index(dst)]
-    plain=b''.join(un)
+    plain=b''.join(blocks[ORDER[sv][b]] for b in range(4))
     if sum(struct.unpack('<112H',plain))&0xFFFF!=chk: return None
     out=ek[:8]+plain
     if len(ek)>=260: out+=crypt(ek[232:260],ec)
