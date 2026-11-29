@@ -27,24 +27,37 @@ Durée de la préparation : 10 à 15 minutes la première fois, 1 minute ensuite
 2. RÉGLER AZAHAR (UNE SEULE FOIS)
 ---------------------------------
 
-a) Ajouter le jeu : ouvrez Azahar, double-cliquez dans la liste vide et choisissez le
-   dossier qui contient votre jeu, ou utilisez « File > Load File… ».
+Les menus d'Azahar sont en anglais. Chemins vérifiés dans le code d'Azahar (novembre 2026,
+même interface que la version 2127).
 
-b) Activer le serveur RPC (c'est par là que le mod lit et déplace les personnages) :
-   - Windows : menu « Emulation > Configure… », onglet « Debug ».
-   - Mac : menu « Azahar > Settings… » (ou « Preferences… »), onglet « Debug ».
-   Cochez « Enable RPC server », puis OK. Redémarrez Azahar si le jeu était lancé.
+a) Ajouter le jeu
+   Ouvrez Azahar. Dans la grande liste vide, double-cliquez sur « Double-click to add a new
+   folder to the application list » et choisissez le dossier où se trouve votre jeu. Il
+   apparaît dans la liste. (Ou bien : menu « File > Load File… » pour ouvrir le fichier
+   directement.)
 
-c) Ne lancez qu'un seul Azahar à la fois sur l'ordinateur.
+b) Activer le serveur RPC (c'est par là que le mod lit votre position et déplace l'ami)
+   Important : la case est grisée tant qu'un jeu tourne. Si un jeu est lancé, arrêtez-le
+   d'abord (menu « Emulation > Stop »).
+   Ouvrez la fenêtre de réglages généraux :
+   - Windows : menu « Emulation » (en haut) > « Configure… ».
+   - Mac : menu « Azahar » (en haut à gauche, à côté de la pomme) > « Settings… »
+     (« Preferences… » sur les anciens macOS). Raccourci : Cmd + virgule.
+   (Pas « Configure Current Game… » : la case n'y figure pas.)
+   Cliquez sur l'onglet « Debug » (le 11e onglet, après « Camera »).
+   Dans le cadre « Miscellaneous », en bas, cochez « Enable RPC server ». Cliquez sur OK.
+   Le réglage est gardé : à faire une seule fois.
+   Le mod ne parle au jeu que sur votre propre ordinateur (port 45987, jamais ouvert vers
+   internet). Ne cochez rien d'autre dans cet onglet.
 
-d) Si vous avez installé le plugin 3GX du mod (dossier « luma/plugins »), décochez
-   « Enable 3GX plugin loader » (onglet « System ») pour ce test : il n'est pas encore prêt
-   et gênerait le compagnon.
+c) Plugin 3GX : laissez-le désactivé pour ce test
+   Même fenêtre, onglet « System », cadre « 3GX Plugin Loader » : « Enable 3GX plugin
+   loader » doit être décoché (c'est le réglage par défaut). Le plugin du mod n'est pas
+   encore prêt et gênerait le compagnon.
 
-e) Conseillé : faites une copie de votre sauvegarde avant le test (clic droit sur le jeu
-   dans la liste > « Open » > « Save Data Location », copiez le dossier ailleurs). Voir la
-   section 6 pour la raison.
+d) Ne lancez qu'un seul Azahar à la fois sur l'ordinateur.
 
+e) Faites une copie de votre sauvegarde (voir la section 6, c'est rapide).
 
 3. PRÉPARER LE PROGRAMME « COOP » (UNE SEULE FOIS)
 --------------------------------------------------
@@ -96,7 +109,39 @@ Le lien change à chaque lancement : renvoyez le nouveau lien à chaque partie.
 3. Vous devez voir « connecté (1 joueur(s) déjà là) » et « [jeu] jeu … trouvé dans Azahar ».
 
 
-6. CE QUI SE PASSE EN JEU, ET LES LIMITES CONNUES
+6. VOTRE SAUVEGARDE : RISQUES ET COPIE
+--------------------------------------
+
+Ce que fait le mod :
+- Il ne touche jamais au fichier de sauvegarde, ni à vos états de sauvegarde (« Save
+  State ») d'Azahar. Il ne modifie aucun fichier du jeu.
+- Pendant la partie, il lit votre position dans la mémoire du jeu, et il écrit dans cette
+  mémoire la position, la case et l'orientation d'un seul personnage de la carte (celui
+  qui joue l'ami). Rien d'autre : pas votre équipe, pas vos objets, pas votre argent.
+- Le compagnon garde ses propres fichiers à part (nom, journal de la partie), dans
+  %APPDATA%\pokemon-xy-coop sous Windows et ~/Library/Application Support/pokemon-xy-coop
+  sur Mac. Rien ne se mélange avec la sauvegarde du jeu.
+
+Le seul risque connu :
+- Si vous sauvegardez dans le jeu pendant que l'ami est affiché, le jeu enregistre aussi la
+  place du personnage emprunté (c'est vérifié : au rechargement, il est toujours là où
+  l'ami l'avait laissé). Au pire, un passant se retrouve à un endroit inhabituel, par
+  exemple devant une porte. Normalement il reprend sa place quand vous quittez la carte et
+  revenez (probable, pas encore vérifié).
+- Pas de conflit entre vous deux : chacun joue avec sa propre sauvegarde, sur son
+  ordinateur. Rien n'est envoyé ni copié chez l'autre, à part la position.
+Conseil : ne sauvegardez pas pendant le test, ou gardez une copie.
+
+Faire une copie de la sauvegarde (avant le test) :
+1. Fermez le jeu dans Azahar (« Emulation > Stop »).
+2. Dans la liste des jeux, clic droit sur Pokémon X (ou Y) > « Open » > « Save Data
+   Location ». Un dossier s'ouvre (il s'appelle « data »).
+3. Revenez d'un niveau (dossier parent, nommé 00055d00 pour X ou 00055e00 pour Y), copiez
+   le dossier « data » et collez-le ailleurs, par exemple sur le Bureau sous le nom
+   « sauvegarde X avant coop ».
+Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre copie.
+
+7. CE QUI SE PASSE EN JEU, ET LES LIMITES CONNUES
 -------------------------------------------------
 
 - Allez tous les deux sur la même carte (par exemple Vaniville, la ville de départ, ou la
@@ -109,12 +154,11 @@ Le lien change à chaque lancement : renvoyez le nouveau lien à chaque partie.
 - Si vous n'êtes pas sur la même carte, rien ne s'affiche. C'est voulu.
 - Pas encore de repère ni de texte dans le jeu : ils viendront avec le plugin.
 - Discussion : tapez un message dans la fenêtre coop puis Entrée, il s'affiche chez l'ami.
-- Sauvegarde : le jeu peut enregistrer le personnage emprunté là où il se trouve. Évitez
-  de sauvegarder pendant le test, ou gardez la copie faite à l'étape 2e.
+- Sauvegarde : voir la section 6.
 - Vélo et rollers : pas testés.
 
 
-7. SI ÇA NE MARCHE PAS
+8. SI ÇA NE MARCHE PAS
 ----------------------
 
 « pas de réponse du serveur RPC d'Azahar »
@@ -139,7 +183,7 @@ La fenêtre se ferme aussitôt
 Pour signaler un problème : envoyez à Thomas une capture de la fenêtre coop.
 
 
-8. CE QUI A ÉTÉ VÉRIFIÉ OU NON (29/11/2026)
+9. CE QUI A ÉTÉ VÉRIFIÉ OU NON (29/11/2026)
 -------------------------------------------
 
 Vérifié :
