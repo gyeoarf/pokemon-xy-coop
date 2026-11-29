@@ -1,20 +1,47 @@
-// Package zones : nom lisible d'une zone (carte) de Pokémon X/Y à partir de son identifiant.
+// Package zones : nom lisible d'une zone (carte) de Pokémon X/Y à partir de son numéro.
 //
-// La table est saisie à la main au fil des vérifications en jeu (aucune donnée extraite du jeu).
-// Une zone inconnue s'affiche « zone N » ; compléter la table quand on la traverse.
+// Les noms viennent du jeu du joueur lui-même : la commande « zonenames <dump> » écrit zones.json
+// dans le dossier de données du compagnon (rien n'est distribué). Sans ce fichier, une zone
+// s'affiche « zone N ».
 package zones
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"strconv"
+	"sync"
+)
 
-var names = map[uint16]string{
-	0:   "Bourg Croquis",
-	2:   "Bourg Croquis (maison)",
-	8:   "Quenelles",
-	258: "Route 1",
+var (
+	mu    sync.RWMutex
+	names = map[uint16]string{}
+)
+
+// Load lit zones.json ({"0":"Bourg Croquis", ...}). Renvoie le nombre de lieux chargés.
+func Load(path string) (int, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return 0, err
+	}
+	var m map[string]string
+	if err := json.Unmarshal(b, &m); err != nil {
+		return 0, err
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for k, v := range m {
+		if n, err := strconv.ParseUint(k, 10, 16); err == nil && v != "" {
+			names[uint16(n)] = v
+		}
+	}
+	return len(names), nil
 }
 
-// Name renvoie le nom de la zone, ou « zone N » si elle n'est pas encore dans la table.
+// Name renvoie le nom de la zone, ou « zone N » si elle est inconnue.
 func Name(id uint16) string {
+	mu.RLock()
+	defer mu.RUnlock()
 	if n, ok := names[id]; ok {
 		return n
 	}

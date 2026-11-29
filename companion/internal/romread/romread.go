@@ -1,0 +1,228 @@
+// Package romread : lecture locale du dump 3DS du joueur (déchiffré) pour en tirer des tables
+// propres à SON jeu, par exemple le nom des lieux dans sa langue. Rien n'est distribué :
+// le résultat reste sur la machine du joueur.
+package romread
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"unicode/utf16"
+)
+
+var le = binary.LittleEndian
+
+type Rom struct {
+	f                 *os.File
+	l3                int64
+	dirMeta, fileMeta []byte
+	fileData          int64
+}
+
+func (r *Rom) at(off int64, n int) ([]byte, error) {
+	b := make([]byte, n)
+	_, err := r.f.ReadAt(b, off)
+	return b, err
+}
+
+// Open ouvre un fichier .3ds/.cci (NCSD) ou .cxi (NCCH) déchiffré.
+func Open(path string) (*Rom, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	r := &Rom{f: f}
+	h, err := r.at(0x100, 0x100)
+	if err != nil {
+		return nil, err
+	}
+	var ncch int64
+	switch string(h[:4]) {
+	case "NCSD":
+		ncch = int64(le.Uint32(h[0x20:])) * 0x200
+	case "NCCH":
+	default:
+		return nil, errors.New("ce fichier n'est pas un dump 3DS (.3ds, .cci ou .cxi)")
+	}
+	nh, err := r.at(ncch+0x100, 0x100)
+	if err != nil || string(nh[:4]) != "NCCH" {
+		return nil, errors.New("partition du jeu introuvable")
+	}
+	romfs := ncch + int64(le.Uint32(nh[0xB0:]))*0x200
+	iv, err := r.at(romfs, 0x60)
+	if err != nil || string(iv[:4]) != "IVFC" {
+		return nil, errors.New("données du jeu illisibles : le dump est-il bien déchiffré ?")
+	}
+	r.l3 = romfs + int64((0x60+le.Uint32(iv[8:])+0xFFF)&^0xFFF)
+	l3, err := r.at(r.l3, 40)
+	if err != nil {
+		return nil, err
+	}
+	if r.dirMeta, err = r.at(r.l3+int64(le.Uint32(l3[12:])), int(le.Uint32(l3[16:]))); err != nil {
+		return nil, err
+	}
+	if r.fileMeta, err = r.at(r.l3+int64(le.Uint32(l3[28:])), int(le.Uint32(l3[32:]))); err != nil {
+		return nil, err
+	}
+	r.fileData = r.l3 + int64(le.Uint32(l3[36:]))
+	return r, nil
+}
+
+func (r *Rom) Close() { r.f.Close() }
+
+func name16(b []byte) string {
+	u := make([]uint16, len(b)/2)
+	for i := range u {
+		u[i] = le.Uint16(b[2*i:])
+	}
+	return string(utf16.Decode(u))
+}
+
+// ReadFile lit un fichier du RomFS, par exemple « a/0/7/5 ».
+func (r *Rom) ReadFile(path string) ([]byte, error) {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	dir := uint32(0)
+	for i, p := range parts {
+		if int(dir)+24 > len(r.dirMeta) {
+			return nil, errors.New("table des dossiers corrompue")
+		}
+		child, file := le.Uint32(r.dirMeta[dir+8:]), le.Uint32(r.dirMeta[dir+12:])
+		if i == len(parts)-1 {
+			for fo := file; fo != 0xFFFFFFFF && int(fo)+32 <= len(r.fileMeta); fo = le.Uint32(r.fileMeta[fo+4:]) {
+				nl := le.Uint32(r.fileMeta[fo+28:])
+				if name16(r.fileMeta[fo+32:fo+32+nl]) == p {
+					off, size := le.Uint64(r.fileMeta[fo+8:]), le.Uint64(r.fileMeta[fo+16:])
+					return r.at(r.fileData+int64(off), int(size))
+				}
+			}
+			return nil, fmt.Errorf("fichier %s introuvable dans le jeu", path)
+		}
+		found := false
+		for c := child; c != 0xFFFFFFFF && int(c)+24 <= len(r.dirMeta); c = le.Uint32(r.dirMeta[c+4:]) {
+			nl := le.Uint32(r.dirMeta[c+20:])
+			if name16(r.dirMeta[c+24:c+24+nl]) == p {
+				dir, found = c, true
+				break
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("dossier %s introuvable dans le jeu", p)
+		}
+	}
+	return nil, errors.New("chemin vide")
+}
+
+// Garc découpe une archive GARC et renvoie le premier sous-fichier de chaque entrée.
+func Garc(d []byte) ([][]byte, error) {
+	if len(d) < 0x1C || string(d[:4]) != "CRAG" {
+		return nil, errors.New("archive GARC attendue")
+	}
+	hl, dataOff := le.Uint32(d[4:]), le.Uint32(d[0x10:])
+	o := hl
+	if string(d[o:o+4]) != "OTAF" {
+		return nil, errors.New("GARC : table OTAF absente")
+	}
+	n := int(le.Uint16(d[o+8:]))
+	b := o + le.Uint32(d[o+4:])
+	out := make([][]byte, n)
+	for i := 0; i < n; i++ {
+		p := b + 12 + le.Uint32(d[o+12+uint32(4*i):])
+		bits := le.Uint32(d[p:])
+		if bits == 0 {
+			continue
+		}
+		st, ln := le.Uint32(d[p+4:]), le.Uint32(d[p+12:])
+		out[i] = d[dataOff+st : dataOff+st+ln]
+	}
+	return out, nil
+}
+
+// Text déchiffre un fichier de texte X/Y (clé de ligne 0x7C89, pas 0x2983).
+func Text(d []byte) []string {
+	if len(d) < 0x10 {
+		return nil
+	}
+	lines := int(le.Uint16(d[2:]))
+	base := le.Uint32(d[12:])
+	key := uint16(0x7C89)
+	out := make([]string, 0, lines)
+	for i := 0; i < lines; i++ {
+		e := base + 4 + uint32(8*i)
+		if int(e)+8 > len(d) {
+			break
+		}
+		off, ln := base+le.Uint32(d[e:]), int(le.Uint16(d[e+4:]))
+		k := key
+		var u []uint16
+		for j := 0; j < ln && int(off)+2*j+2 <= len(d); j++ {
+			c := le.Uint16(d[off+uint32(2*j):]) ^ k
+			k = k<<3 | k>>13
+			if c == 0 {
+				break
+			}
+			u = append(u, c)
+		}
+		out = append(out, string(utf16.Decode(u)))
+		key += 0x2983
+	}
+	return out
+}
+
+// Langues : numéro du fichier de texte dans a/0/7/.
+var Langs = map[string]string{"ja": "2", "en": "4", "fr": "5", "it": "6", "de": "7", "es": "8", "ko": "9"}
+
+// ZoneNames renvoie, pour chaque numéro de zone, le nom du lieu dans la langue demandée.
+// En-têtes de zone : dernier fichier de a/0/1/2, 0x38 octets par zone, indice du nom en +0x1C (10 bits).
+// Noms des lieux : fichier de texte 72 de a/0/7/<langue>.
+func (r *Rom) ZoneNames(lang string) (map[uint16]string, error) {
+	n, ok := Langs[lang]
+	if !ok {
+		return nil, fmt.Errorf("langue inconnue : %s (ja, en, fr, it, de, es, ko)", lang)
+	}
+	td, err := r.ReadFile("a/0/7/" + n)
+	if err != nil {
+		return nil, err
+	}
+	tg, err := Garc(td)
+	if err != nil || len(tg) <= 72 {
+		return nil, errors.New("textes du jeu illisibles")
+	}
+	places := Text(tg[72])
+	zd, err := r.ReadFile("a/0/1/2")
+	if err != nil {
+		return nil, err
+	}
+	zg, err := Garc(zd)
+	if err != nil || len(zg) == 0 {
+		return nil, errors.New("données de zone illisibles")
+	}
+	hdr := zg[len(zg)-1]
+	out := map[uint16]string{}
+	for z := 0; (z+1)*0x38 <= len(hdr); z++ {
+		idx := int(le.Uint16(hdr[z*0x38+0x1C:]) & 0x3FF)
+		if idx < len(places) && places[idx] != "" {
+			out[uint16(z)] = places[idx]
+		}
+	}
+	return out, nil
+}
+
+// PlaceNames renvoie les noms de lieux du jeu par indice. C'est l'indice enregistré dans chaque
+// Pokémon comme « lieu de rencontre » (PK6, +0xDA) : utile pour afficher où une capture a eu lieu.
+func (r *Rom) PlaceNames(lang string) ([]string, error) {
+	n, ok := Langs[lang]
+	if !ok {
+		return nil, fmt.Errorf("langue inconnue : %s", lang)
+	}
+	td, err := r.ReadFile("a/0/7/" + n)
+	if err != nil {
+		return nil, err
+	}
+	tg, err := Garc(td)
+	if err != nil || len(tg) <= 72 {
+		return nil, errors.New("textes du jeu illisibles")
+	}
+	return Text(tg[72]), nil
+}

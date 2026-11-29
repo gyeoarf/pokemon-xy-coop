@@ -134,6 +134,11 @@ func (p *Player) Run(ctx context.Context) error {
 	}
 	defer j.Close()
 	p.names = map[string]string{}
+	if n, err := zones.Load(filepath.Join(DataDir(), "zones.json")); err == nil {
+		p.Log.Printf("noms des lieux : %d zones lues dans zones.json", n)
+	} else {
+		p.Log.Printf("noms des lieux absents : lancez « zonenames <votre dump> » une fois pour afficher « Route 2 » au lieu de « zone 259 »")
+	}
 	p.myZone, p.friendZone = -1, -1
 	id := peerIDIn(dir)
 	p.client = &peer.Client{URL: p.URL, Journal: j, Log: p.Log,

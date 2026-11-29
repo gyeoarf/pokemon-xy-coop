@@ -109,3 +109,12 @@ combat. Commande `/soullink` (état) et `/soullink nouveau` dans la fenêtre coo
 À trancher plus tard (étape 3) : qui fait autorité en cas de conflit (deux captures « premières »
 sur la même zone à quelques secondes d'écart). Piste : ordre par `(at, origin)` déterministe,
 calculé à l'identique chez les deux joueurs à partir du même journal.
+
+## Noms des lieux (aucun fichier du jeu distribué)
+
+`zonenames [-langue fr] <dump du joueur.3ds>` lit le jeu du joueur sur sa machine et écrit, dans le dossier
+de données du compagnon : `zones.json` (numéro de zone → nom du lieu, 360 zones) et `places.json` (indice de
+lieu → nom ; c'est l'indice « lieu de rencontre » enregistré dans chaque Pokémon). Le compagnon charge
+`zones.json` au démarrage ; sans lui, la ligne `TOP` affiche « zone N ».
+Sources dans le jeu : en-têtes de zone = dernier fichier de `a/0/1/2` (0x38 octets par zone, indice du nom
+en +0x1C sur 10 bits) ; noms = fichier de texte 72 de `a/0/7/<langue>` (2 ja, 4 en, 5 fr, 6 it, 7 de, 8 es, 9 ko).
