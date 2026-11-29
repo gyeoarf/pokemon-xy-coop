@@ -75,8 +75,8 @@ b) Activer le serveur RPC (c'est par là que le mod lit votre position et dépla
 
 c) Optionnel : la ligne d'état coop dans le jeu (plugin 3GX)
    Sans le plugin, tout marche : l'ami apparaît quand même. Le plugin ajoute une petite
-   ligne en haut à droite de l'écran du haut, par exemple « Thomas : sur la meme carte » ou
-   « Thomas : Route 1 » quand vous êtes sur des cartes différentes. Vérifié dans le vrai jeu
+   ligne en haut à droite de l'écran du haut, par exemple « Lea : sur la meme carte » ou
+   « Lea : Route 1 » quand vous êtes sur des cartes différentes. Vérifié dans le vrai jeu
    sur Mac. Sous Windows, vérifié seulement sans le jeu (le plugin se charge et se relie au
    compagnon) : si quelque chose cloche, désactivez-le.
    1. Dans Azahar : menu « File > Open Azahar Folder > SDMC Folder ». Un dossier s'ouvre.
@@ -168,7 +168,7 @@ Ce que fait le mod :
 Les risques connus :
 - Si vous sauvegardez dans le jeu pendant que l'ami est affiché, le jeu peut enregistrer
   aussi le personnage de l'ami. C'est vérifié avec l'ancien mode (un passant emprunté reste
-  là où l'ami l'avait laissé). Avec le héros créé, c'est vu sur le Mac de Thomas : il peut
+  là où l'ami l'avait laissé). Avec le héros créé, c'est vu sur le Mac de l'organisateur : il peut
   revenir au rechargement de la partie. Coop le reprend alors en main (correctif de la 0.5).
   Sans coop, il resterait sans doute planté là, immobile (pas vérifié). Ne sauvegardez pas
   pendant le test.
@@ -199,7 +199,7 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
   deux héroïnes : pas encore vérifiés.
 - Héroïne : essayé sur le Mac avec une partie fille face à un garçon, sans blocage. Si le
   jeu se fige quand l'ami arrive, fermez Azahar, relancez coop avec le choix 4 ou 5 (ancien
-  mode, voir plus bas) et prévenez Thomas.
+  mode, voir plus bas) et prévenez l'organisateur.
 - Il traverse les murs et les personnages. C'est voulu.
 - Menu de l'ami (plugin seulement) : arrêtez-vous sur la case juste à côté de lui, tournez-
   vous vers lui ; « A : <nom> » apparaît en bas à droite de l'écran du haut. Appuyez sur A :
@@ -243,12 +243,12 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
     (100.x.y.z), que l'invité colle à la place du lien.
 Azahar refuse d'ouvrir le jeu (« encrypted » / chiffré)
     Votre copie n'est pas décryptée. Refaites-la décryptée avec GodMode9 sur votre 3DS,
-    ou demandez à Thomas.
+    ou demandez à l'organisateur.
 La fenêtre se ferme aussitôt
     Lancez-la depuis un terminal pour lire le message : Windows, tapez cmd dans le menu
     Démarrer, glissez coop.exe dans la fenêtre, Entrée. Mac : glissez coop dans le Terminal.
 
-Pour signaler un problème : envoyez à Thomas une capture de la fenêtre coop.
+Pour signaler un problème : envoyez à l'organisateur une capture de la fenêtre coop.
 
 
 9. CE QUI A ÉTÉ VÉRIFIÉ OU NON (29/11/2026)
@@ -260,9 +260,9 @@ Vérifié :
 - Toute la chaîne avec un jeu simulé (même mémoire que X/Y 1.0, sans le vrai jeu), à
   travers le vrai tunnel entre Windows et macOS : le fantôme suit l'ami, dans les deux
   modes.
-- Dans le vrai jeu, sur le Mac de Thomas : lecture de la position, et personnage créé et
+- Dans le vrai jeu, sur le Mac de l'organisateur : lecture de la position, et personnage créé et
   animé qui suit des positions reçues par le réseau local (un seul jeu, ami simulé).
-- Deux vrais jeux en même temps sur le Mac de Thomas (deux Azahar, deux coop reliés) :
+- Deux vrais jeux en même temps sur le Mac de l'organisateur (deux Azahar, deux coop reliés) :
   30 minutes sans blocage, chaque héros suit l'autre, équipe de l'ami lue et affichée.
 
 Pas encore vérifié :
