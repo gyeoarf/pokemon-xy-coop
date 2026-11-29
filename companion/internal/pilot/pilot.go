@@ -189,6 +189,7 @@ func Run(ctx context.Context, o Options) error {
 	havePlayer, haveGhost := false, false
 	created := false     // fantôme créé par le jeu (porte d'appel) plutôt qu'emprunté
 	var ghostAnim uint16 // dernière animation appliquée au fantôme créé
+	var lastAnimTry time.Time
 	gateRefused := false // version du jeu sans porte d'appel : on emprunte un PNJ
 	var ghostWrites, failures int
 	var noPlayerSince time.Time
@@ -237,21 +238,24 @@ func Run(ctx context.Context, o Options) error {
 			mode := o.GhostMode
 			created, ghostAnim = false, 0
 			if mode == "cree" && !gateRefused {
-				for _, s := range sl { // déjà créé (pilote relancé) ?
-					if s.EventID == azrpc.GhostID {
+				// La porte d'appel disparaît quand le jeu est relancé, alors que le fantôme peut
+				// revenir avec la sauvegarde : on la (ré)installe avant toute chose.
+				if err := wr.InstallGate(); err != nil {
+					lg.Printf("fantôme créé indisponible (%v) : un PNJ de la carte sera emprunté", err)
+					gateRefused = true
+				}
+				for _, s := range sl { // déjà créé (pilote relancé, ou revenu avec la sauvegarde) ?
+					if s.EventID == azrpc.GhostID && !gateRefused {
 						ghost, haveGhost, created = s, true, true
 					}
 				}
-				if !haveGhost {
+				if !haveGhost && !gateRefused {
 					time.Sleep(700 * time.Millisecond) // laisser la carte finir de se charger
 					if !rd.Alive(player) {
 						havePlayer = false
 						continue
 					}
-					if err := wr.InstallGate(); err != nil {
-						lg.Printf("fantôme créé indisponible (%v) : un PNJ de la carte sera emprunté", err)
-						gateRefused = true
-					} else if z, err := rd.Zone(); err == nil {
+					if z, err := rd.Zone(); err == nil {
 						if g, err := wr.SpawnGhost(player, z, 2); err != nil {
 							lg.Printf("création du fantôme : %v", err)
 						} else {
@@ -340,7 +344,9 @@ func Run(ctx context.Context, o Options) error {
 				if err := wr.PlaceGhost(ghost, pos, yaw); err == nil {
 					ghostWrites++
 				}
-				if anim != ghostAnim && (anim == 2 || anim == 4 || anim == 5) {
+				// Un appel qui échoue (jeu en pause, chargement) attend 2 s : pas plus d'un essai par seconde.
+				if anim != ghostAnim && (anim == 2 || anim == 4 || anim == 5) && time.Since(lastAnimTry) > time.Second {
+					lastAnimTry = time.Now()
 					if err := wr.SetAnim(ghost, anim); err == nil {
 						ghostAnim = anim
 					}
