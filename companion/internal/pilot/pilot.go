@@ -282,6 +282,9 @@ func Run(ctx context.Context, o Options) error {
 			noPlayerSince, warned = time.Time{}, false
 			mapSince = time.Now()
 			lookRefused = false
+			if n := wr.DropForeignGhostSlots(player); n > 0 {
+				lg.Printf("%d emplacement(s) de fantôme inutilisable(s) libéré(s)", n)
+			}
 			loaded = map[uint16]bool{}
 			for _, s := range sl {
 				loaded[s.Model] = true

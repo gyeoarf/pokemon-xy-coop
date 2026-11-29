@@ -107,6 +107,12 @@ func (c *Client) SpawnGhostLook(player Slot, zone uint16, model uint16, look []b
 	if _, known := heroEntries[model]; !known {
 		return g, errors.New("modèle de l'ami inconnu")
 	}
+	// Garçon chez l'un, fille chez l'autre : le jeu ne construit pas le personnage de l'autre sexe
+	// (ses pièces ne sont pas chargées), et un emplacement portant un modèle étranger figerait le
+	// jeu au rechargement d'une sauvegarde. On ne crée donc que le modèle du joueur local.
+	if model != player.Model {
+		return g, errors.New("ami de l'autre sexe : son vrai personnage n'est pas encore possible")
+	}
 	ok, err := c.EnsureHeroModel(model)
 	if err != nil || !ok {
 		return g, errors.New("modèle de l'ami impossible à charger ici")
@@ -137,5 +143,32 @@ func (c *Client) SpawnGhostLook(player Slot, zone uint16, model uint16, look []b
 			}
 		}
 	}
+	c.DropForeignGhostSlots(player)
 	return g, errors.New("le jeu n'a pas construit le personnage de l'ami (apparence refusée)")
+}
+
+// DropForeignGhostSlots libère les emplacements de fantôme restés sans personnage affiché et dont le
+// modèle n'est pas celui du joueur local. Un tel emplacement est dangereux : s'il part dans la
+// sauvegarde, le jeu cherchera son modèle au rechargement, ne le trouvera pas et se figera.
+func (c *Client) DropForeignGhostSlots(player Slot) int {
+	n := 0
+	for k := 0; k < slotCount; k++ {
+		a := uint32(pool + k*slotSize)
+		h, err := c.Read(a, 0x14)
+		if err != nil || u32(h) != moveVT || h[4]&1 == 0 {
+			continue
+		}
+		id, model := u16(h[0x0C:]), u16(h[0x10:])
+		if (id != GhostID && id != GhostIDLook) || model == player.Model {
+			continue
+		}
+		if p, err := c.Read(a+0x97C, 4); err != nil || u32(p) != 0 {
+			continue // un personnage affiché existe : on n'y touche pas
+		}
+		f := []byte{h[4] &^ 1, h[5], h[6], h[7]}
+		if c.Write(a+4, f) == nil {
+			n++
+		}
+	}
+	return n
 }

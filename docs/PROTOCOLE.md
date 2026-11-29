@@ -119,4 +119,9 @@ calculé à l'identique chez les deux joueurs à partir du même journal.
   Si le modèle (1 héroïne, 2 héros) n'est pas chargé sur la carte, il l'ajoute à la table des modèles et
   demande son chargement. Si le jeu ne construit pas le personnage en 4 s, repli sur l'apparence locale.
 - Un fantôme simple déjà présent est remplacé dès que l'apparence de l'ami est connue.
-- Vérifié à deux jeux avec deux héros garçons. PAS ENCORE VÉRIFIÉ avec une héroïne ni avec une tenue modifiée.
+- Vérifié à deux jeux avec deux héros garçons.
+- Garçon et fille ensemble (essayé avec une vraie partie fille) : le jeu ne construit PAS le personnage de
+  l'autre sexe, ses pièces n'étant pas chargées. Le pilote le refuse donc d'emblée et garde l'apparence
+  locale. Raison de sécurité : un emplacement portant un modèle absent de la carte fige le jeu au
+  rechargement d'une sauvegarde ; `DropForeignGhostSlots` libère tout emplacement de ce genre.
+- Pas encore vérifié : une tenue modifiée en boutique, deux héroïnes.
