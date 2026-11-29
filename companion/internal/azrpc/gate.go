@@ -1,0 +1,167 @@
+package azrpc
+
+import (
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"math"
+	"time"
+)
+
+// Porte d'appel (X/Y 1.0) : un appel de la boucle principale du jeu (0x10682C) est détourné vers
+// un petit code placé dans le remplissage de fin de .text. À chaque image il regarde une boîte
+// aux lettres {drapeau, fonction, r0..r3} et exécute l'appel demandé sur le fil principal du jeu.
+// Cela permet d'appeler les fonctions du jeu depuis l'extérieur : créer un personnage, changer
+// son animation. Le plugin 3GX fera la même chose nativement.
+const (
+	gateSite   = 0x0010682C
+	gateOrigBL = 0xEB000895 // bl 0x108A88
+	gateTarget = 0x00108A88
+	gateCave   = 0x0053BEE0
+	gateMbox   = 0x0053BF80
+	gateNewBL  = 0xEB10D5AB // bl 0x53BEE0
+
+	fnAddNPC  = 0x003D41D8 // (gestionnaire, entrée de zone 0x30 octets, zone, 0) -> emplacement
+	fnSetAnim = 0x00397524 // (acteur, animation) : 2 arrêt, 4 marche, 5 course
+	npcMgr    = 0x08D01F5C
+	scratch   = 0x08D00650 + 0x30*24 // entrée libre de la table de zone, le temps de l'appel
+	GhostID   = 0xF0
+)
+
+const gateCode = "1f502de974c09fe524e08ce528d08ce51c409ce5034004e204428ce0300084e5341084e5382084e53c3084e500009ce5010050e30b00001a0200a0e300008ce504409ce508009ce50c109ce510209ce514309ce534ff2fe120c09fe518008ce50000a0e300008ce51c009ce5010080e21c008ce51f50bde800c09fe520f09ce580bf5300"
+
+// InstallGate installe la porte si elle n'y est pas. Refuse si le code du jeu n'est pas celui attendu.
+func (c *Client) InstallGate() error {
+	w, err := c.Read(gateSite, 4)
+	if err != nil {
+		return err
+	}
+	switch u32(w) {
+	case gateNewBL:
+		return nil
+	case gateOrigBL:
+	default:
+		return fmt.Errorf("code du jeu inattendu en %08X (%08X) : version non prise en charge", gateSite, u32(w))
+	}
+	code, _ := hex.DecodeString(gateCode)
+	mb := make([]byte, 44)
+	binary.LittleEndian.PutUint32(mb[32:], gateTarget)
+	if err := c.Write(gateMbox, mb); err != nil {
+		return err
+	}
+	if err := c.Write(gateCave, code); err != nil {
+		return err
+	}
+	p := make([]byte, 4)
+	binary.LittleEndian.PutUint32(p, gateNewBL)
+	return c.Write(gateSite, p)
+}
+
+// Call exécute fn(r0, r1, r2, r3) dans le jeu et renvoie r0.
+func (c *Client) Call(fn uint32, args ...uint32) (uint32, error) {
+	d := make([]byte, 20)
+	binary.LittleEndian.PutUint32(d, fn)
+	for i, a := range args {
+		if i < 4 {
+			binary.LittleEndian.PutUint32(d[4+4*i:], a)
+		}
+	}
+	if err := c.Write(gateMbox+4, d); err != nil {
+		return 0, err
+	}
+	one := []byte{1, 0, 0, 0}
+	if err := c.Write(gateMbox, one); err != nil {
+		return 0, err
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		r, err := c.Read(gateMbox, 28)
+		if err != nil {
+			return 0, err
+		}
+		if u32(r) == 0 {
+			return u32(r[24:]), nil
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+	c.Write(gateMbox, []byte{0, 0, 0, 0})
+	return 0, errors.New("appel non exécuté par le jeu (jeu en pause ou en chargement ?)")
+}
+
+// SpawnGhost crée un personnage neuf (modèle donné, immobile) sur la carte courante.
+func (c *Client) SpawnGhost(player Slot, zone uint16, model uint16) (Slot, error) {
+	var g Slot
+	t, err := c.Read(player.Addr+0x94, 12)
+	if err != nil {
+		return g, err
+	}
+	p, err := c.Read(player.Addr+0xEC, 12)
+	if err != nil {
+		return g, err
+	}
+	e := make([]byte, 0x30)
+	le := binary.LittleEndian
+	le.PutUint16(e[0:], GhostID)
+	le.PutUint16(e[2:], model)
+	le.PutUint16(e[0x0C:], 1)
+	le.PutUint16(e[0x18:], 1)
+	le.PutUint16(e[0x1A:], 1)
+	for i := 0x1C; i < 0x22; i++ {
+		e[i] = 0xFF
+	}
+	le.PutUint16(e[0x28:], uint16(f32(t)))
+	le.PutUint16(e[0x2A:], uint16(f32(t[8:])))
+	copy(e[0x2C:], p[4:8])
+	if err := c.Write(scratch, e); err != nil {
+		return g, err
+	}
+	addr, err := c.Call(fnAddNPC, npcMgr, scratch, uint32(zone), 0)
+	c.Write(scratch, make([]byte, 0x30))
+	if err != nil {
+		return g, err
+	}
+	time.Sleep(100 * time.Millisecond)
+	sl, err := c.Slots()
+	if err != nil {
+		return g, err
+	}
+	for _, s := range sl {
+		if s.Addr == addr && s.EventID == GhostID {
+			return s, nil
+		}
+	}
+	return g, errors.New("le jeu n'a pas créé le personnage (plus d'emplacement libre ?)")
+}
+
+// SetAnim change l'animation d'un personnage (2 arrêt, 4 marche, 5 course).
+func (c *Client) SetAnim(s Slot, anim uint16) error {
+	_, err := c.Call(fnSetAnim, s.Actor, uint32(anim))
+	return err
+}
+
+// PlaceGhost n'écrit que la position affichée et la direction. La case logique est tenue hors
+// carte : le fantôme ne bloque pas le passage et on ne peut pas lui parler (lui parler fige le jeu).
+func (c *Client) PlaceGhost(s Slot, pos [3]float32, yaw float32) error {
+	one := make([]byte, 4)
+	putF(one, 1)
+	for _, off := range []uint32{0x68, 0x94, 0xC0} {
+		c.Write(s.Addr+off, one)
+		c.Write(s.Addr+off+8, one)
+	}
+	pb := make([]byte, 12)
+	for i := 0; i < 3; i++ {
+		putF(pb[4*i:], pos[i])
+	}
+	c.Write(s.Addr+0x114, pb)
+	if err := c.Write(s.Addr+0xEC, pb); err != nil {
+		return err
+	}
+	dv := make([]byte, 48)
+	sn, cs := float32(math.Sin(float64(yaw))), float32(math.Cos(float64(yaw)))
+	for i := 0; i < 4; i++ {
+		putF(dv[12*i:], sn)
+		putF(dv[12*i+8:], cs)
+	}
+	return c.Write(s.Addr+0x1C, dv)
+}

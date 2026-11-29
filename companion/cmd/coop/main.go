@@ -171,7 +171,7 @@ func pilotFlags(fs *flag.FlagSet) pilotOpts {
 	return pilotOpts{
 		on:   fs.Bool("pilote", true, "lire et piloter le jeu par le serveur RPC d'Azahar (désactiver si le plugin 3GX s'en charge)"),
 		rpc:  fs.String("rpc", "127.0.0.1:45987", "serveur RPC d'Azahar"),
-		slot: fs.String("fantome", "auto", "PNJ emprunté pour l'ami : auto, aucun, ou numéro d'emplacement"),
+		slot: fs.String("fantome", "cree", "personnage de l'ami : cree (créé par le jeu), auto (emprunte un PNJ), aucun, ou numéro d'emplacement"),
 	}
 }
 

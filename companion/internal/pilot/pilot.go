@@ -29,7 +29,7 @@ type Options struct {
 	Link      string        // lien local du compagnon (défaut 127.0.0.1:47810)
 	Hz        int           // positions envoyées par seconde (défaut 20)
 	Delay     time.Duration // retard d'affichage du fantôme (défaut 150 ms)
-	GhostMode string        // "auto", "aucun", ou numéro d'emplacement du PNJ à emprunter
+	GhostMode string        // "cree" (défaut : personnage créé par le jeu, repli sur "auto"), "auto" (emprunte un PNJ), "aucun", ou numéro d'emplacement
 	Log       *log.Logger
 }
 
@@ -38,6 +38,7 @@ type sample struct {
 	zone uint16
 	pos  [3]float32
 	yaw  float32
+	anim uint16
 }
 
 func (o *Options) defaults() {
@@ -54,7 +55,7 @@ func (o *Options) defaults() {
 		o.Delay = 150 * time.Millisecond
 	}
 	if o.GhostMode == "" {
-		o.GhostMode = "auto"
+		o.GhostMode = "cree"
 	}
 	if o.Log == nil {
 		o.Log = log.Default()
@@ -154,6 +155,10 @@ func Run(ctx context.Context, o Options) error {
 					}
 					y, _ := strconv.ParseFloat(f[5], 32)
 					s.yaw = float32(y)
+					if len(f) >= 7 {
+						an, _ := strconv.ParseUint(f[6], 10, 16)
+						s.anim = uint16(an)
+					}
 					s.t = time.Now()
 					buf = append(buf, s)
 					if len(buf) > 64 {
@@ -182,6 +187,9 @@ func Run(ctx context.Context, o Options) error {
 
 	var player, ghost azrpc.Slot
 	havePlayer, haveGhost := false, false
+	created := false     // fantôme créé par le jeu (porte d'appel) plutôt qu'emprunté
+	var ghostAnim uint16 // dernière animation appliquée au fantôme créé
+	gateRefused := false // version du jeu sans porte d'appel : on emprunte un PNJ
 	var ghostWrites, failures int
 	var noPlayerSince time.Time
 	warned := false
@@ -226,13 +234,42 @@ func Run(ctx context.Context, o Options) error {
 				lg.Printf("joueur retrouvé")
 			}
 			noPlayerSince, warned = time.Time{}, false
-			if n, err := strconv.Atoi(o.GhostMode); err == nil {
+			mode := o.GhostMode
+			created, ghostAnim = false, 0
+			if mode == "cree" && !gateRefused {
+				for _, s := range sl { // déjà créé (pilote relancé) ?
+					if s.EventID == azrpc.GhostID {
+						ghost, haveGhost, created = s, true, true
+					}
+				}
+				if !haveGhost {
+					time.Sleep(700 * time.Millisecond) // laisser la carte finir de se charger
+					if !rd.Alive(player) {
+						havePlayer = false
+						continue
+					}
+					if err := wr.InstallGate(); err != nil {
+						lg.Printf("fantôme créé indisponible (%v) : un PNJ de la carte sera emprunté", err)
+						gateRefused = true
+					} else if z, err := rd.Zone(); err == nil {
+						if g, err := wr.SpawnGhost(player, z, 2); err != nil {
+							lg.Printf("création du fantôme : %v", err)
+						} else {
+							ghost, haveGhost, created = g, true, true
+						}
+					}
+				}
+			}
+			if mode == "cree" && gateRefused {
+				mode = "auto"
+			}
+			if n, err := strconv.Atoi(mode); err == nil {
 				for _, s := range sl {
 					if s.Index == n && s.EventID != 0xFF {
 						ghost, haveGhost = s, true
 					}
 				}
-			} else if o.GhostMode == "auto" {
+			} else if mode == "auto" {
 				for _, s := range sl { // 1er choix : un PNJ au modèle du héros
 					if s.EventID != 0xFF && s.Model == 2 && !haveGhost {
 						ghost, haveGhost = s, true
@@ -278,7 +315,7 @@ func Run(ctx context.Context, o Options) error {
 			show := !hidden && (a != nil || b != nil)
 			var pos [3]float32
 			var yaw float32
-			var zone uint16
+			var zone, anim uint16
 			if show {
 				switch {
 				case a != nil && b != nil && a.zone == b.zone && b.t.Sub(a.t) < 500*time.Millisecond:
@@ -286,16 +323,29 @@ func Run(ctx context.Context, o Options) error {
 					for i := 0; i < 3; i++ {
 						pos[i] = a.pos[i] + (b.pos[i]-a.pos[i])*w
 					}
-					yaw, zone = a.yaw, a.zone
+					yaw, zone, anim = a.yaw, a.zone, b.anim
 				case a != nil:
-					pos, yaw, zone = a.pos, a.yaw, a.zone
+					pos, yaw, zone, anim = a.pos, a.yaw, a.zone, a.anim
 				default:
-					pos, yaw, zone = b.pos, b.yaw, b.zone
+					pos, yaw, zone, anim = b.pos, b.yaw, b.zone, b.anim
 				}
 			}
 			mu.Unlock()
 			// L'ami n'apparaît que s'il est sur la même carte ; sinon on laisse le PNJ tranquille.
-			if show && zone == st.Zone {
+			visible := show && zone == st.Zone
+			if created {
+				if !visible { // ami absent ou sur une autre carte : fantôme rangé sous le sol
+					pos, yaw, anim = [3]float32{st.Pos[0], st.Pos[1] - 3000, st.Pos[2]}, 0, 2
+				}
+				if err := wr.PlaceGhost(ghost, pos, yaw); err == nil {
+					ghostWrites++
+				}
+				if anim != ghostAnim && (anim == 2 || anim == 4 || anim == 5) {
+					if err := wr.SetAnim(ghost, anim); err == nil {
+						ghostAnim = anim
+					}
+				}
+			} else if visible {
 				if err := wr.MoveGhost(ghost, pos, yaw); err == nil {
 					ghostWrites++
 				}

@@ -43,3 +43,22 @@ def patch_npc_on_load(c, orig6, new_model=2, new_move=None, timeout=8):
             if new_move is not None: c.write_memory(ZONE_NPC_TABLE + 4, struct.pack('<H', new_move))
             return time.time() - t0
     return None
+
+MGR=0x8d01f5c; ADDNPC=0x3d41d8; SETANIM=0x397524; SCRATCH=ZONE_NPC_TABLE+0x30*24; GHOST_ID=0xF0
+def spawn_ghost(c, gate, model=2, script=0):
+    """Crée un personnage neuf via la fonction du jeu (porte d'appel installée). Renvoie (k, slot, acteur)."""
+    pk,ps,pa=player_slot(c); tx,ty,tz=f3(c,ps+0x94); py=f3(c,ps+0xEC)[1]
+    e=bytearray(0x30)
+    struct.pack_into('<HHH',e,0,GHOST_ID,model,0); struct.pack_into('<H',e,0x0a,script); struct.pack_into('<H',e,0x0c,1)
+    struct.pack_into('<HH',e,0x18,1,1); e[0x1c:0x22]=b'\xff'*6
+    struct.pack_into('<HHf',e,0x28,int(tx),int(tz),py)
+    c.write_memory(SCRATCH,bytes(e))
+    zone=struct.unpack('<H',c.read_memory(SAVE_SIT,2))[0]
+    s=gate.call(c,ADDNPC,MGR,SCRATCH,zone,0,timeout=3)
+    c.write_memory(SCRATCH,bytes(0x30))
+    for k,sl,act in slots(c):
+        if sl==s: return k,sl,act
+def place_ghost(c, s, x, y, z):
+    """Affichage seulement : la position monde suit l'ami, la case reste hors carte (ni collision ni dialogue)."""
+    for off in (0x68,0x94,0xC0): c.write_memory(s+off,struct.pack('<f',1.0)); c.write_memory(s+off+8,struct.pack('<f',1.0))
+    pb=struct.pack('<3f',x,y,z); c.write_memory(s+0xEC,pb); c.write_memory(s+0x114,pb)
