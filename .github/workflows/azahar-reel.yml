@@ -1,0 +1,138 @@
+name: azahar-reel
+
+# Le vrai Azahar (dernière version publiée) sous Windows, avec le vrai plugin du dépôt et le compagnon,
+# sans ROM : une appli homebrew remplace le jeu. Voir tests/azahar-reel/README.md.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["plugin/**", "companion/**", "tests/azahar-reel/**", ".github/workflows/azahar-reel.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  preparer:
+    name: Plugin de test et appli homebrew
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Image de compilation
+        run: docker build -f docker/plugin.Dockerfile -t xycoop-plugin-builder .
+      - name: Plugin (variante qui accepte les applis homebrew)
+        run: |
+          cp -r plugin /tmp/plug
+          # Pas de liste de jeux (chargé comme default.3gx) et chargement autorisé hors d'un vrai jeu.
+          python3 - <<'PY'
+          import re
+          p = '/tmp/plug/coop.plgInfo'
+          s = open(p).read()
+          s = re.sub(r'Targets:.*?\n(\s+- .*\n)+', '', s)
+          s += '\nAllowHomebrewLoad: true\n'
+          open(p, 'w').write(s)
+          PY
+          cat /tmp/plug/coop.plgInfo
+          docker run --rm -v /tmp/plug:/work xycoop-plugin-builder sh -c "make clean && make"
+          mkdir -p out && cp /tmp/plug/coop-release.3gx out/default.3gx
+      - name: Appli de test
+        run: |
+          docker run --rm -v "$PWD/tests/azahar-reel/appli-test":/work xycoop-plugin-builder make
+          git clone -q https://github.com/3DSGuy/Project_CTR /tmp/Project_CTR
+          git -C /tmp/Project_CTR checkout -q d52c2b0e788c2d085763d7c5dcc4b2edd9ffb7d8
+          make -C /tmp/Project_CTR/makerom deps > /dev/null && make -C /tmp/Project_CTR/makerom > /dev/null
+          cd tests/azahar-reel/appli-test
+          /tmp/Project_CTR/makerom/bin/makerom -f cxi -o ../../../out/appli-test.cxi -rsf app.rsf -target t -elf work.elf -icon work.smdh
+          ls -la ../../../out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: azahar-reel-entrees
+          path: out/
+
+  windows:
+    name: Azahar sous Windows
+    needs: preparer
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/go.mod
+          cache-dependency-path: companion/go.sum
+      - uses: actions/download-artifact@v4
+        with:
+          name: azahar-reel-entrees
+          path: entrees
+      - name: Compagnon
+        working-directory: companion
+        shell: bash
+        run: go build -o ../coop.exe ./cmd/coop
+      - name: Télécharger Azahar et Mesa (OpenGL logiciel, pas de carte graphique sur le runner)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/azahar-emu/azahar/releases/latest --jq '.tag_name, (.assets[].name)'
+          url=$(gh api repos/azahar-emu/azahar/releases/latest --jq '[.assets[] | select(.name|test("windows";"i")) | select(.name|test("\\.zip$")) | select(.name|test("msvc";"i"))][0].browser_download_url')
+          [ -n "$url" ] && [ "$url" != null ] || url=$(gh api repos/azahar-emu/azahar/releases/latest --jq '[.assets[] | select(.name|test("windows";"i")) | select(.name|test("\\.zip$"))][0].browser_download_url')
+          echo "Azahar : $url"
+          curl -sSL -o azahar.zip "$url"
+          mkdir az && unzip -q azahar.zip -d az
+          exe=$(find az -iname azahar.exe | head -1)
+          echo "exe : $exe"; test -n "$exe"
+          echo "AZ_EXE=$exe" >> "$GITHUB_ENV"
+          murl=$(gh api repos/pal1000/mesa-dist-win/releases/latest --jq '[.assets[] | select(.name|test("release-msvc\\.7z$"))][0].browser_download_url')
+          echo "Mesa : $murl"
+          curl -sSL -o mesa.7z "$murl"
+          7z x -y -omesa mesa.7z > /dev/null
+          cp mesa/x64/*.dll "$(dirname "$exe")/"
+      - name: Réglages portables, plugin
+        shell: bash
+        run: |
+          d="$(dirname "$AZ_EXE")/user"
+          mkdir -p "$d/config" "$d/sdmc/luma/plugins"
+          cp tests/azahar-reel/qt-config.ini "$d/config/qt-config.ini"
+          cp entrees/default.3gx "$d/sdmc/luma/plugins/default.3gx"
+          echo "AZ_USER=$d" >> "$GITHUB_ENV"
+      - name: Lancer compagnon et Azahar, observer 90 s
+        shell: bash
+        env:
+          COOP_DEBUG_BRIDGE: "1"
+          COOP_DATA_DIR: ${{ runner.temp }}/coop
+        run: |
+          ./coop.exe host -direct -name ci -duration 150s > host.log 2>&1 &
+          sleep 3
+          "$AZ_EXE" "$PWD/entrees/appli-test.cxi" > azahar.out 2>&1 &
+          sleep 90
+          powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms,System.Drawing; \$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; \$i=New-Object System.Drawing.Bitmap \$b.Width,\$b.Height; [System.Drawing.Graphics]::FromImage(\$i).CopyFromScreen(\$b.Location,[System.Drawing.Point]::Empty,\$b.Size); \$i.Save('capture.png')" || true
+          taskkill //IM azahar.exe //F || true
+          sleep 2
+          cp "$AZ_USER/log/azahar_log.txt" . 2>/dev/null || true
+          echo "--- compagnon"; cat host.log | grep -v '"PING\|PONG' | head -60
+          echo "--- journal Azahar (plugin, COOP, erreurs)"; grep -E "PLGLDR|COOP|Error|Critical" azahar_log.txt | head -40 || true
+      - name: Vérifications
+        shell: bash
+        run: |
+          pings=$(grep -c 'plugin -> "PING' host.log || true)
+          hello=$(grep -c 'plugin connecté : protocole 1' host.log || true)
+          rpc=$(grep -c "n'est pas lancé dans Azahar" host.log || true)
+          norpc=$(grep -c "pas de réponse du serveur RPC" host.log || true)
+          {
+            echo "### Azahar sous Windows (vrai émulateur, appli homebrew, vrai plugin)"
+            echo "- plugin relié au compagnon : $hello fois ; PING reçus : $pings"
+            echo "- serveur RPC d'Azahar joignable par le pilote : $rpc réponse(s), $norpc absence(s)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$hello" -ge 1
+          test "$pings" -ge 30
+          test "$rpc" -ge 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: azahar-windows-journaux
+          path: |
+            host.log
+            azahar_log.txt
+            azahar.out
+            capture.png

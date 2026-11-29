@@ -22,3 +22,9 @@ report-*.json
 romfs/
 exefs/
 *.z3ds
+
+# Appli de test (tests/azahar-reel)
+tests/azahar-reel/appli-test/build/
+tests/azahar-reel/appli-test/*.elf
+tests/azahar-reel/appli-test/*.3dsx
+tests/azahar-reel/appli-test/*.smdh
