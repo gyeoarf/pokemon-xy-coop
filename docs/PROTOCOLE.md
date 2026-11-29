@@ -109,3 +109,14 @@ combat. Commande `/soullink` (état) et `/soullink nouveau` dans la fenêtre coo
 À trancher plus tard (étape 3) : qui fait autorité en cas de conflit (deux captures « premières »
 sur la même zone à quelques secondes d'écart). Piste : ordre par `(at, origin)` déterministe,
 calculé à l'identique chez les deux joueurs à partir du même journal.
+
+## Apparence réelle de l'ami (tenue, coiffure, garçon ou fille)
+
+- `LOOK <modèle> - <hex>` (pilote → compagnon) : `<hex>` = 56 octets lus dans le jeu du joueur, soit 8 octets
+  d'en-tête (emplacement du joueur +0x998) suivis de 0x30 octets de pièces (u16, +0x9A4). Le compagnon le met
+  dans `state.look.outfit` ; chez l'ami il arrive par `GHOSTLOOK <modèle> <hex>`.
+- Le pilote crée alors le personnage avec cette description (4e argument de la fonction de création du jeu).
+  Si le modèle (1 héroïne, 2 héros) n'est pas chargé sur la carte, il l'ajoute à la table des modèles et
+  demande son chargement. Si le jeu ne construit pas le personnage en 4 s, repli sur l'apparence locale.
+- Un fantôme simple déjà présent est remplacé dès que l'apparence de l'ami est connue.
+- Vérifié à deux jeux avec deux héros garçons. PAS ENCORE VÉRIFIÉ avec une héroïne ni avec une tenue modifiée.

@@ -97,32 +97,7 @@ func (c *Client) Call(fn uint32, args ...uint32) (uint32, error) {
 // Conséquence : l'ami apparaît avec le modèle du joueur local, pas avec le sien.
 func (c *Client) SpawnGhost(player Slot, zone uint16, model uint16) (Slot, error) {
 	var g Slot
-	t, err := c.Read(player.Addr+0x94, 12)
-	if err != nil {
-		return g, err
-	}
-	p, err := c.Read(player.Addr+0xEC, 12)
-	if err != nil {
-		return g, err
-	}
-	e := make([]byte, 0x30)
-	le := binary.LittleEndian
-	le.PutUint16(e[0:], GhostID)
-	le.PutUint16(e[2:], model)
-	le.PutUint16(e[0x0C:], 1)
-	le.PutUint16(e[0x18:], 1)
-	le.PutUint16(e[0x1A:], 1)
-	for i := 0x1C; i < 0x22; i++ {
-		e[i] = 0xFF
-	}
-	le.PutUint16(e[0x28:], uint16(f32(t)))
-	le.PutUint16(e[0x2A:], uint16(f32(t[8:])))
-	copy(e[0x2C:], p[4:8])
-	if err := c.Write(scratch, e); err != nil {
-		return g, err
-	}
-	addr, err := c.Call(fnAddNPC, npcMgr, scratch, uint32(zone), 0)
-	c.Write(scratch, make([]byte, 0x30))
+	addr, err := c.spawn(player, zone, model, GhostID, 0)
 	if err != nil {
 		return g, err
 	}
@@ -137,6 +112,37 @@ func (c *Client) SpawnGhost(player Slot, zone uint16, model uint16) (Slot, error
 		}
 	}
 	return g, errors.New("le jeu n'a pas créé le personnage (plus d'emplacement libre ?)")
+}
+
+// spawn appelle la fonction de création du jeu ; look = 0 ou pointeur vers l'apparence (4e argument).
+func (c *Client) spawn(player Slot, zone, model, id uint16, look uint32) (uint32, error) {
+	t, err := c.Read(player.Addr+0x94, 12)
+	if err != nil {
+		return 0, err
+	}
+	p, err := c.Read(player.Addr+0xEC, 12)
+	if err != nil {
+		return 0, err
+	}
+	e := make([]byte, 0x30)
+	le := binary.LittleEndian
+	le.PutUint16(e[0:], id)
+	le.PutUint16(e[2:], model)
+	le.PutUint16(e[0x0C:], 1)
+	le.PutUint16(e[0x18:], 1)
+	le.PutUint16(e[0x1A:], 1)
+	for i := 0x1C; i < 0x22; i++ {
+		e[i] = 0xFF
+	}
+	le.PutUint16(e[0x28:], uint16(f32(t)))
+	le.PutUint16(e[0x2A:], uint16(f32(t[8:])))
+	copy(e[0x2C:], p[4:8])
+	if err := c.Write(scratch, e); err != nil {
+		return 0, err
+	}
+	addr, err := c.Call(fnAddNPC, npcMgr, scratch, uint32(zone), look)
+	c.Write(scratch, make([]byte, 0x30))
+	return addr, err
 }
 
 // SetAnim change l'animation d'un personnage (2 arrêt, 4 marche, 5 course).

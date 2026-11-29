@@ -322,7 +322,11 @@ func (p *Player) Run(ctx context.Context) error {
 			p.mu.Lock()
 			p.friendLook = s.Look
 			p.mu.Unlock()
-			p.br.Send(fmt.Sprintf("GHOSTLOOK %d", s.Look.Model))
+			if s.Look.Outfit != "" {
+				p.br.Send(fmt.Sprintf("GHOSTLOOK %d %s", s.Look.Model, s.Look.Outfit))
+			} else {
+				p.br.Send(fmt.Sprintf("GHOSTLOOK %d", s.Look.Model))
+			}
 		}
 		if s.NoTeam && s.Team == nil {
 			s.Team = []proto.TeamMon{}
@@ -442,7 +446,11 @@ func (p *Player) replayToLocal() {
 	friend := p.friend
 	p.mu.Unlock()
 	if look != nil {
-		p.br.Send(fmt.Sprintf("GHOSTLOOK %d", look.Model))
+		if look.Outfit != "" {
+			p.br.Send(fmt.Sprintf("GHOSTLOOK %d %s", look.Model, look.Outfit))
+		} else {
+			p.br.Send(fmt.Sprintf("GHOSTLOOK %d", look.Model))
+		}
 	}
 	if mons != nil {
 		for _, l := range teamLines(mons) {

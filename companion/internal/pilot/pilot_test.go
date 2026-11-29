@@ -154,7 +154,7 @@ func TestPilotSendsLookAndTeam(t *testing.T) {
 	gotLook, gotTeam := false, false
 	for sc.Scan() && !(gotLook && gotTeam) {
 		l := sc.Text()
-		if l == "LOOK 2" {
+		if l == "LOOK 2" || strings.HasPrefix(l, "LOOK 2 ") {
 			gotLook = true
 		}
 		if strings.HasPrefix(l, "TEAMJ ") {
