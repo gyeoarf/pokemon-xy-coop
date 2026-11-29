@@ -82,6 +82,8 @@ type State struct {
 	// Démo du spike 1 : stylet sur l'écran du bas.
 	Touch   *[2]int `json:"touch,omitempty"`
 	TouchUp bool    `json:"touch_up,omitempty"`
+	// Étape 2 : équipe du joueur (dernière valeur connue, renvoyée régulièrement).
+	Team []TeamMon `json:"team,omitempty"`
 	// Pour mesurer la latence de bout en bout (bench).
 	SentNs int64 `json:"sent_ns,omitempty"`
 }
@@ -133,4 +135,15 @@ func Decode(b []byte) (Envelope, error) {
 	var e Envelope
 	err := json.Unmarshal(b, &e)
 	return e, err
+}
+
+// TeamMon : un Pokémon de l'équipe, tel que montré à l'ami.
+type TeamMon struct {
+	Species uint16 `json:"sp"`
+	Level   uint8  `json:"lv"`
+	HP      uint16 `json:"hp"`
+	HPMax   uint16 `json:"hpmax"`
+	Status  uint32 `json:"st,omitempty"`
+	Item    uint16 `json:"item,omitempty"`
+	Name    string `json:"name"`
 }

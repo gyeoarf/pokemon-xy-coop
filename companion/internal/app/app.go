@@ -68,6 +68,7 @@ type Player struct {
 	names              map[string]string
 	friend             string // peer_id de l'ami (le premier autre joueur)
 	myZone, friendZone int    // zone courante de chacun, -1 = inconnue
+	friendTeam         string // équipe de l'ami, déjà mise en texte
 	rtt                time.Duration
 	game               string
 }
@@ -91,6 +92,7 @@ func (p *Player) status() {
 	p.mu.Lock()
 	friend, rtt := p.friend, p.rtt
 	myZone, friendZone := p.myZone, p.friendZone
+	friendTeam := p.friendTeam
 	p.mu.Unlock()
 	if !p.client.Connected() {
 		p.br.Send("TOP Hors ligne : reconnexion...")
@@ -108,7 +110,11 @@ func (p *Player) status() {
 			p.br.Send("TOP " + p.nameOf(friend) + " : " + zones.Name(uint16(friendZone)))
 		}
 	}
-	p.br.Send(fmt.Sprintf("BOT Réseau : %d ms aller-retour vers l'hôte", rtt.Milliseconds()))
+	if friend != "" && friendTeam != "" {
+		p.br.Send("BOT " + p.nameOf(friend) + " : " + friendTeam)
+	} else {
+		p.br.Send(fmt.Sprintf("BOT Réseau : %d ms aller-retour vers l'hôte", rtt.Milliseconds()))
+	}
 }
 
 func (p *Player) Run(ctx context.Context) error {
@@ -149,6 +155,24 @@ func (p *Player) Run(ctx context.Context) error {
 				}
 			case "TOUCHUP":
 				p.client.SendState(proto.State{TouchUp: true})
+			case "TEAM": // TEAM <n> <espèce>,<niveau>,<pv>,<pvmax>,<statut>,<objet>,<nom> ...
+				team := []proto.TeamMon{}
+				for i, a := range args {
+					f := strings.SplitN(a, ",", 7)
+					if i == 0 || len(f) < 7 {
+						continue
+					}
+					var m proto.TeamMon
+					fmt.Sscan(f[0], &m.Species)
+					fmt.Sscan(f[1], &m.Level)
+					fmt.Sscan(f[2], &m.HP)
+					fmt.Sscan(f[3], &m.HPMax)
+					fmt.Sscan(f[4], &m.Status)
+					fmt.Sscan(f[5], &m.Item)
+					m.Name = strings.ReplaceAll(f[6], "_", " ")
+					team = append(team, m)
+				}
+				p.client.SendState(proto.State{Team: team})
 			case "POS": // POS <zone> <x> <y> <z> <dir radians> <anim>
 				if len(args) >= 6 {
 					var zone, anim uint16
@@ -217,6 +241,7 @@ func (p *Player) Run(ctx context.Context) error {
 		if p.friend == pi.PeerID {
 			p.friend = ""
 			p.friendZone = -1
+			p.friendTeam = ""
 		}
 		p.mu.Unlock()
 		if p.br != nil {
@@ -239,6 +264,25 @@ func (p *Player) Run(ctx context.Context) error {
 	cb.OnState = func(from string, s proto.State) {
 		if p.br == nil {
 			return
+		}
+		if s.Team != nil {
+			line := ""
+			for _, m := range s.Team {
+				if line != "" {
+					line += " | "
+				}
+				line += fmt.Sprintf("%s N%d %d/%d", m.Name, m.Level, m.HP, m.HPMax)
+				if m.HP == 0 {
+					line += " KO"
+				}
+			}
+			p.mu.Lock()
+			changed := p.friendTeam != line
+			p.friendTeam = line
+			p.mu.Unlock()
+			if changed {
+				p.status()
+			}
 		}
 		if s.Zone != nil {
 			p.mu.Lock()

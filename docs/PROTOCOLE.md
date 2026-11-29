@@ -26,6 +26,7 @@ Plugin → compagnon
 | `PING <n>` | chaque seconde, mesure l'aller-retour local |
 | `TOUCH <x> <y>` / `TOUCHUP` | stylet sur l'écran du bas (démo du spike 1) |
 | `POS <zone> <x> <y> <z> <dir> <anim>` | position du joueur, 20 fois par seconde. `x y z` en unités du jeu (une case = 18), `dir` = lacet en radians (0 bas, π/2 droite, π haut), `anim` : 2 arrêt, 4 marche, 5 course. Envoyé aujourd'hui par `rpcpilot` (RPC d'Azahar), plus tard par le plugin |
+| `TEAM <n> <espèce>,<niveau>,<pv>,<pvmax>,<statut>,<objet>,<nom> ...` | équipe du joueur (étape 2), relue toutes les 3 s, envoyée si elle change et au moins toutes les 15 s. `nom` = surnom, espaces remplacés par `_` ; par défaut c'est le nom de l'espèce dans la langue du joueur |
 | *(à venir)* `EVT <type> ...` | captures, K.O., changement de zone (étape 3) |
 
 Compagnon → plugin
@@ -56,6 +57,7 @@ un script Python simule le plugin côté compagnon), et le débit est minuscule.
 | `reject` | hôte → joueur | — | `code` (`version`, `full`), `message` lisible |
 | `peer_join` / `peer_leave` | hôte → tous | — | `peer_id`, `name`, `game` |
 | `state` | joueur → autres (relayé) | **non fiable**, dernière valeur | `seq`, `zone`, `pos`, `dir`, `anim`, `touch`… (champs optionnels) |
+| `state.team` | champ optionnel de `state` | dernière valeur | liste `{sp, lv, hp, hpmax, st, item, name}` ; affichée chez l'ami sur la ligne `BOT` : « Lea : Grenousse N5 19/19 » (« KO » si 0 PV) |
 | `event` | joueur → autres (relayé) | **fiable**, journalisé | `origin`, `n`, `kind`, `at`, `data` |
 | `sync_req` | joueur → hôte | — | `known` : demande ce qui manque |
 | `ping` / `pong` | joueur ⇄ hôte | — | `t0` (ns, horloge de l'émetteur) |
