@@ -7,8 +7,10 @@ package zones
 import "fmt"
 
 var names = map[uint16]string{
-	0: "Bourg Croquis",
-	2: "Bourg Croquis (maison)",
+	0:   "Bourg Croquis",
+	2:   "Bourg Croquis (maison)",
+	8:   "Quenelles",
+	258: "Route 1",
 }
 
 // Name renvoie le nom de la zone, ou « zone N » si elle n'est pas encore dans la table.
