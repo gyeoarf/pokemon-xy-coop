@@ -45,7 +45,7 @@ jobs:
       - name: Tests
         working-directory: companion
         run: go vet ./... && go test ./...
-      - name: Compilation croisée et paquets pour les joueurs
+      - name: Compilation croisée
         working-directory: companion
         env:
           CGO_ENABLED: "0"
@@ -53,23 +53,28 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           LDF="-s -w"
           case "$GITHUB_REF" in refs/tags/v*) LDF="$LDF -X github.com/gyeoarf/pokemon-xy-coop/companion/internal/app.AppVersion=$VERSION";; esac
-          mkdir -p ../dist ../paquets
-          for t in windows/amd64/windows darwin/arm64/macos-apple darwin/amd64/macos-intel linux/amd64/linux; do
-            os="${t%%/*}"; rest="${t#*/}"; arch="${rest%%/*}"; label="${rest#*/}"
+          for target in windows/amd64 darwin/arm64 darwin/amd64 linux/amd64; do
+            os="${target%/*}"; arch="${target#*/}"
             ext=""; [ "$os" = windows ] && ext=".exe"
             GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$LDF" -o "../dist/coop-$os-$arch$ext" ./cmd/coop
-            d="../paquets/coop-xy-$label"
-            mkdir -p "$d"
-            cp "../dist/coop-$os-$arch$ext" "$d/coop$ext"
-            chmod +x "$d/coop$ext"
-            cp ../docs/GUIDE-TEST-AMI.md "$d/LISEZMOI.txt"
-            (cd ../paquets && zip -qr "coop-xy-$label.zip" "coop-xy-$label")
           done
-          ls -la ../dist ../paquets
+          ls -la ../dist
       - uses: actions/upload-artifact@v4
         with:
           name: companion
           path: dist/
+
+  paquets:
+    name: Paquets pour les joueurs (compagnon + plugin + guide)
+    needs: [plugin, companion]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: Zips
+        run: scripts/package.sh art/companion art/plugin-3gx/sdmc/luma paquets
       - uses: actions/upload-artifact@v4
         with:
           name: paquets-joueurs
@@ -78,7 +83,7 @@ jobs:
   release:
     name: Publication (sur tag v*)
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [plugin, companion]
+    needs: [plugin, companion, paquets]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

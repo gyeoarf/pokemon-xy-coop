@@ -25,7 +25,9 @@ et parler à un programme local (le compagnon) sur le même ordinateur ?
 | Chargement du plugin par Azahar | [V] | Testé ici avec Azahar compilé depuis les sources et une petite appli de test (pas de fichier du jeu). Fichier `luma/plugins/default.3gx` ou `luma/plugins/<TitleID>/`. |
 | `soc:U` depuis le plugin atteint le loopback de l'ordinateur | [V] | Azahar émule `soc:U` avec les sockets de l'hôte : `127.0.0.1` dans le plugin = l'ordinateur. |
 | Échanges plugin ↔ compagnon | [V] | HELLO, PING/PONG chaque seconde, lignes TOP/BOT/MARK/NOTIFY reçues. Une seule connexion tenue 40 à 60 s sans coupure (44 et 69 PING reçus). |
-| Dessin à l'écran (OSD) sur les deux écrans | [H] | Pas vérifiable ici : CTRPF s'accroche à des motifs de code du SDK Nintendo présents dans les vrais jeux, absents de l'appli de test. À vérifier dans Pokémon X/Y sur le Mac. |
+| Dessin à l'écran (OSD) sur les deux écrans | [V] | Vérifié par le fil voisin dans Pokémon X 1.0 sur le Mac (Azahar 2127.0.1, macOS arm64) : bandeau et panneau affichés, aucun scintillement sur 8 captures, jeu à 30 images/s. Pas vérifiable ici (CTRPF s'accroche à du code du SDK absent de l'appli de test). |
+| Mise en page | [V] | Le premier bandeau cachait les bulles de dialogue (haut gauche) et le panneau la croix du menu X : remplacés par une ligne en haut à droite et un panneau replié par défaut (version 0.4, pas encore revue dans le jeu). |
+| Plugin + pilote RPC ensemble | [V] | Le pont local accepte plusieurs clients (branche du fil voisin) ; vérifié ici, plugin et pilote reliés en même temps sans coupure. Accents retirés des lignes envoyées (la police du plugin ne les rend pas). |
 | Menu CTRPF (Select) et entrées | [H] | Même raison, à vérifier dans le jeu. |
 
 ## Pièges rencontrés (et corrigés)

@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.3 (prototype de l'étape 1). Deux joueurs, chacun sur son ordinateur
+Version de test 0.4 (prototype de l'étape 1). Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, un personnage de
 la carte reproduit les déplacements de l'autre joueur.
@@ -43,17 +43,28 @@ b) Activer le serveur RPC (c'est par là que le mod lit votre position et dépla
    - Windows : menu « Emulation » (en haut) > « Configure… ».
    - Mac : menu « Azahar » (en haut à gauche, à côté de la pomme) > « Settings… »
      (« Preferences… » sur les anciens macOS). Raccourci : Cmd + virgule.
-   (Pas « Configure Current Game… » : la case n'y figure pas.)
+   (Pas « Configure Current Application… » : la case n'y figure pas.)
    Cliquez sur l'onglet « Debug » (le 11e onglet, après « Camera »).
    Dans le cadre « Miscellaneous », en bas, cochez « Enable RPC server ». Cliquez sur OK.
    Le réglage est gardé : à faire une seule fois.
    Le mod ne parle au jeu que sur votre propre ordinateur (port 45987, jamais ouvert vers
    internet). Ne cochez rien d'autre dans cet onglet.
 
-c) Plugin 3GX : laissez-le désactivé pour ce test
-   Même fenêtre, onglet « System », cadre « 3GX Plugin Loader » : « Enable 3GX plugin
-   loader » doit être décoché (c'est le réglage par défaut). Le plugin du mod n'est pas
-   encore prêt et gênerait le compagnon.
+c) Optionnel : la ligne d'état coop dans le jeu (plugin 3GX)
+   Sans le plugin, tout marche : l'ami apparaît quand même. Le plugin ajoute une petite
+   ligne en haut à droite de l'écran du haut, par exemple « Thomas : sur la meme carte » ou
+   « Thomas : Route 1 » quand vous êtes sur des cartes différentes. Vérifié dans le vrai jeu
+   sur Mac. Pas encore essayé sous Windows : si quelque chose cloche, désactivez-le.
+   1. Dans Azahar : menu « File > Open Azahar Folder > SDMC Folder ». Un dossier s'ouvre.
+   2. Copiez-y le dossier « luma » qui se trouve dans « plugin-optionnel » (dans le zip).
+      S'il existe déjà un dossier « luma », acceptez de fusionner.
+   3. Réglages d'Azahar (comme en b), onglet « System », cadre « 3GX Plugin Loader » :
+      cochez « Enable 3GX plugin loader ». OK, puis relancez le jeu.
+   Au lancement, une notification « Coop XY charge » s'affiche. La touche Select devrait
+   ouvrir le menu du plugin (pas encore vérifié dans le jeu) : masquer la ligne d'état,
+   afficher un panneau détaillé en haut de l'écran du bas (replié par défaut pour laisser
+   l'écran tactile libre).
+   Pour l'enlever : décochez « Enable 3GX plugin loader ».
 
 d) Ne lancez qu'un seul Azahar à la fois sur l'ordinateur.
 
@@ -151,8 +162,8 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
 7. CE QUI SE PASSE EN JEU, ET LES LIMITES CONNUES
 -------------------------------------------------
 
-- Allez tous les deux sur la même carte (par exemple Vaniville, la ville de départ, ou la
-  même route). Le héros de votre ami apparaît alors et reproduit ses déplacements, avec un
+- Allez tous les deux sur la même carte (par exemple Bourg Croquis, la ville de départ,
+  ou la même route). Le héros de votre ami apparaît alors et reproduit ses déplacements, avec un
   léger retard (environ 0,2 s plus le réseau). Il marche, court et s'arrête comme lui.
 - C'est le héros garçon dans sa tenue de départ, pas encore la tenue de votre ami.
 - Il traverse les murs et les personnages, et on ne peut pas lui parler. C'est voulu.
@@ -162,7 +173,8 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
   sans personnage l'ami n'apparaît pas (« aucun personnage à emprunter ici »). Chacun peut
   choisir son mode, l'autre n'a rien à changer.
 - Si vous n'êtes pas sur la même carte, rien ne s'affiche. C'est voulu.
-- Pas encore de repère ni de texte dans le jeu : ils viendront avec le plugin.
+- Pas encore de repère sur la carte : il viendra avec le plugin. Avec le plugin (étape 2c),
+  une ligne en haut à droite dit si l'ami est sur la même carte, ou sur laquelle.
 - Discussion : tapez un message dans la fenêtre coop puis Entrée, il s'affiche chez l'ami.
 - Sauvegarde : voir la section 6.
 - Vélo et rollers : pas testés.

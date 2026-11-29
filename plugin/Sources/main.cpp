@@ -62,11 +62,14 @@ namespace CTRPluginFramework
         MenuEntry *hud = new MenuEntry("Afficher le HUD coop", nullptr,
             [](MenuEntry *) { Hud::enabled = !Hud::enabled; },
             "Active ou masque le dessin par-dessus le jeu.");
+        MenuEntry *details = new MenuEntry("Panneau du bas detaille", nullptr,
+            [](MenuEntry *) { Hud::details = !Hud::details; },
+            "Affiche l'etat du reseau en haut de l'ecran du bas. Replie par defaut.");
         MenuEntry *touch = new MenuEntry("Partager le stylet", TouchRelay,
-            "Envoie la position du stylet a l'ami (demo du repere).");
-        touch->Enable();
+            "Envoie la position du stylet a l'ami (demo du repere). Desactive par defaut.");
 
         *menu += hud;
+        *menu += details;
         *menu += touch;
 
         COOP_LOG("plugin demarre, titre %016llX", Process::GetTitleID());

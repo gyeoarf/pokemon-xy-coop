@@ -74,7 +74,18 @@ func (b *Bridge) Connected() bool {
 }
 
 // Send envoie une ligne au plugin (ignoré si absent). Les sauts de ligne sont retirés.
+// La police du plugin ne rend pas les accents : on les retire (é -> e, ç -> c…) pour tous les clients.
+var asciiFold = strings.NewReplacer(
+	"à", "a", "â", "a", "ä", "a", "é", "e", "è", "e", "ê", "e", "ë", "e", "î", "i", "ï", "i",
+	"ô", "o", "ö", "o", "ù", "u", "û", "u", "ü", "u", "ç", "c", "ÿ", "y", "œ", "oe", "æ", "ae",
+	"À", "A", "Â", "A", "É", "E", "È", "E", "Ê", "E", "Î", "I", "Ô", "O", "Ù", "U", "Û", "U", "Ç", "C",
+	"’", "'", "«", "\"", "»", "\"", "…", "...", "\u00a0", " ", "\u202f", " ")
+
+// Fold renvoie la ligne sans accents (exportée pour les tests).
+func Fold(line string) string { return asciiFold.Replace(line) }
+
 func (b *Bridge) Send(line string) {
+	line = Fold(line)
 	line = strings.NewReplacer("\n", " ", "\r", " ").Replace(line)
 	if len(line) > 200 {
 		line = line[:200]
