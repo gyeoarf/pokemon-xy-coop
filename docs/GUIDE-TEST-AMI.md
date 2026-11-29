@@ -11,6 +11,10 @@ Nouveau dans la 0.6 :
   et appuyez sur A. Un menu s'ouvre : voir son équipe (niveau, PV, nature, attaques),
   messages, emotes (Coucou, Bravo, Merci...), échanges (bientôt). Voir section 7.
 - Emotes depuis la fenêtre coop : /salut, /bravo, /merci... (/aide donne la liste).
+- Nom du lieu où est l'ami (« Lea : Route 2 »), dans la langue de VOTRE jeu. Au premier
+  lancement, coop vous demande une seule fois votre fichier du jeu (.3ds) : glissez-le dans
+  la fenêtre puis Entrée. Il y lit seulement les noms des lieux ; rien n'est copié ni envoyé.
+  Entrée seule pour passer (les lieux s'affichent alors « zone N »).
 - Après une coupure d'internet, tout revient seul : le héros de l'ami réapparaît et les
   messages envoyés pendant la coupure arrivent.
 - Le héros de l'ami prend son vrai modèle (garçon ou fille) quand ce modèle est déjà présent
@@ -113,7 +117,9 @@ de Cloudflare, environ 40 Mo) pour créer le lien. Ça ne se fait qu'une fois.
 ------------------------------------------
 
 1. Lancez Azahar, lancez Pokémon X ou Y, chargez votre partie et marchez dans le jeu.
-2. Double-cliquez sur coop. Tapez 1 (Héberger) puis Entrée, puis votre nom et Entrée.
+2. Double-cliquez sur coop. Tapez 1 (Héberger) puis Entrée. La première fois seulement,
+   glissez votre fichier .3ds dans la fenêtre et Entrée (noms des lieux, voir plus haut).
+   Puis votre nom et Entrée.
 3. Après 10 à 30 secondes, une ligne apparaît :
        ===> Lien à envoyer à votre ami :  https://quelque-chose.trycloudflare.com
    Copiez ce lien et envoyez-le à votre ami (Discord, SMS…).

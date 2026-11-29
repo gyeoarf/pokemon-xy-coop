@@ -51,12 +51,14 @@ func main() {
 		err = cmdJoin(ctx, os.Args[2:])
 	case "bench":
 		err = cmdBench(ctx, os.Args[2:])
+	case "lieux":
+		err = cmdPlaceNames(os.Args[2:])
 	case "faux-azahar":
 		err = cmdFakeAzahar(ctx, os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Printf("coop %s (protocole %d, %s/%s)\n", app.AppVersion, proto.Version, runtime.GOOS, runtime.GOARCH)
 	default:
-		fmt.Println("Commandes : host, join <lien>, bench, version. Sans argument : menu.")
+		fmt.Println("Commandes : host, join <lien>, bench, lieux <jeu.3ds>, version. Sans argument : menu.")
 		os.Exit(2)
 	}
 	if err != nil {
@@ -235,12 +237,14 @@ func interactive(ctx context.Context) {
 	}
 	switch choice {
 	case "1", "4":
+		askPlaceNames(ask)
 		name := ask("Votre nom : ")
 		if name == "" {
 			name = defaultName()
 		}
 		err = cmdHost(ctx, []string{"-name", name, "-fantome", mode})
 	case "2", "5":
+		askPlaceNames(ask)
 		link := ask("Collez le lien reçu : ")
 		name := ask("Votre nom : ")
 		if name == "" {
