@@ -150,6 +150,7 @@ UDP dans un message WebSocket binaire (`internal/roomrelay`).
   différent.
 - Vérifié (local, Linux) : vrai serveur de salon `azahar-room` (2127) et deux vrais membres (bibliothèque
   réseau d'Azahar), l'un en direct, l'autre par le relais : 300 paquets Wi-Fi de 1200 octets dans chaque
-  sens et un message, sans perte. Pas encore vérifié : à travers le tunnel (60 ms), échange ou combat
-  complet dans le jeu.
+  sens et un message, sans perte. À travers un vrai tunnel Cloudflare (workflow `salon-tunnel`, hôte et
+  invité sur la même machine GitHub) : 500 datagrammes de 1200 octets, 0 perte, aller-retour médian 14 ms.
+  Pas encore vérifié : échange ou combat complet dans le jeu, entre deux ordinateurs éloignés.
 - Options `-salon` de `coop host` / `coop join` (vide = désactivé).
