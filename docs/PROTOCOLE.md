@@ -10,6 +10,8 @@ Deux liens distincts :
 - TCP, le compagnon écoute sur `127.0.0.1:47810`, le plugin se connecte (et se reconnecte
   toutes les 2 s). Sous Azahar, le service réseau émulé `soc:U` utilise directement les
   sockets de l'ordinateur : `127.0.0.1` vu du jeu est la boucle locale de l'ordinateur.
+- Port réglable côté plugin : un nombre écrit dans `sdmc:/luma/plugins/coop-port.txt` remplace 47810
+  (deux jeux sur un même ordinateur : chaque Azahar a sa carte SD, chaque compagnon son `-plugin-addr`).
 - Texte UTF-8, une commande par ligne, champs séparés par des espaces, 200 caractères max.
 - Commande inconnue : ignorée (compatibilité).
 - Plusieurs clients locaux peuvent être reliés en même temps (jusqu'à 4) : le plugin 3GX, qui dessine,

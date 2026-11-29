@@ -233,6 +233,9 @@ func Run(ctx context.Context, o Options) error {
 		if time.Since(lastTeam) > 3*time.Second {
 			lastTeam = time.Now()
 			if mons, err := rd.ReadParty(); err == nil {
+				if mons == nil {
+					mons = []azrpc.Mon{} // « [] » et non « null » : équipe vide connue
+				}
 				js, _ := json.Marshal(mons)
 				line := "TEAMJ " + string(js)
 				if line != lastTeamLine || time.Since(lastTeamSent) > 15*time.Second {

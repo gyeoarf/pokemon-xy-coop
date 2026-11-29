@@ -84,6 +84,8 @@ type State struct {
 	TouchUp bool    `json:"touch_up,omitempty"`
 	// Étape 2 : équipe du joueur (dernière valeur connue, renvoyée régulièrement).
 	Team []TeamMon `json:"team,omitempty"`
+	// NoTeam : équipe vide (début de partie) ; « team » vide est omis par JSON.
+	NoTeam bool `json:"no_team,omitempty"`
 	// Étape 2 : apparence choisie par le joueur (renvoyée régulièrement et à chaque connexion).
 	Look *Look `json:"look,omitempty"`
 	// Pour mesurer la latence de bout en bout (bench).

@@ -22,7 +22,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.5.0"
+var AppVersion = "0.6.0"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -185,7 +185,7 @@ func (p *Player) Run(ctx context.Context) error {
 					p.mu.Lock()
 					p.myTeam = team
 					p.mu.Unlock()
-					p.client.SendState(proto.State{Team: team})
+					p.client.SendState(teamState(team))
 				}
 			case "NEAR": // NEAR 1|0 du pilote : le joueur est devant l'ami ; relayé au plugin avec le nom de l'ami
 				if len(args) >= 1 {
@@ -215,7 +215,7 @@ func (p *Player) Run(ctx context.Context) error {
 				p.mu.Lock()
 				p.myTeam = team
 				p.mu.Unlock()
-				p.client.SendState(proto.State{Team: team})
+				p.client.SendState(teamState(team))
 			case "POS": // POS <zone> <x> <y> <z> <dir radians> <anim>
 				if len(args) >= 6 {
 					var zone, anim uint16
@@ -324,10 +324,13 @@ func (p *Player) Run(ctx context.Context) error {
 			p.mu.Unlock()
 			p.br.Send(fmt.Sprintf("GHOSTLOOK %d", s.Look.Model))
 		}
+		if s.NoTeam && s.Team == nil {
+			s.Team = []proto.TeamMon{}
+		}
 		if s.Team != nil {
 			line := teamSummary(s.Team)
 			p.mu.Lock()
-			changed := p.friendTeam != line
+			changed := p.friendTeam != line || p.friendMons == nil
 			p.friendTeam = line
 			p.friendMons = s.Team
 			p.mu.Unlock()
@@ -425,7 +428,9 @@ func (p *Player) resendMine() {
 	look, team := p.myLook, p.myTeam
 	p.mu.Unlock()
 	if look != nil || team != nil {
-		p.client.SendState(proto.State{Look: look, Team: team})
+		st := teamState(team)
+		st.Look = look
+		p.client.SendState(st)
 	}
 }
 
@@ -525,4 +530,12 @@ func (p *Player) command(c string) {
 func (p *Player) say(text string) {
 	p.client.Emit("chat", proto.Chat{Text: text})
 	p.showChat("Moi : "+text, true)
+}
+
+// teamState : état réseau de l'équipe (vide signalée par no_team).
+func teamState(team []proto.TeamMon) proto.State {
+	if team != nil && len(team) == 0 {
+		return proto.State{NoTeam: true}
+	}
+	return proto.State{Team: team}
 }

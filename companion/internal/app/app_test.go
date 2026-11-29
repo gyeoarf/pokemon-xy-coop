@@ -178,6 +178,10 @@ func TestStep2Syncs(t *testing.T) {
 	b.say("rien") // attendre que chacun connaisse l'autre
 	pa.wait(t, 0, "CHAT Tom : rien", 5*time.Second)
 
+	// Équipe vide de Tom (début de partie) : Léa le sait (« aucun Pokémon » et non « pas reçue »).
+	pb.send("TEAMJ []")
+	pa.wait(t, 0, "FTEAM 0", 5*time.Second)
+
 	// Apparence et équipe complète de Léa, vues chez Tom.
 	pa.send("LOOK 1 1 -")
 	pa.send(`TEAMJ [{"sp":656,"lv":12,"hp":0,"hpmax":34,"name":"Grenousse","ec":7,"moves":[1,45],"nature":3,"met":12}]`)

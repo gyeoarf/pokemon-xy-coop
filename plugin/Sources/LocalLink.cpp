@@ -16,6 +16,23 @@ namespace LocalLink
     static std::deque<std::string> s_outbox;
     static volatile bool        s_run = false;
     static ThreadEx            *s_thread = nullptr;
+    static u16                  s_port = kPort;
+
+    // Port du compagnon : 47810, ou le nombre écrit dans sdmc:/luma/plugins/coop-port.txt (deux jeux
+    // sur un même ordinateur : chaque Azahar a sa propre carte SD, chaque compagnon son -plugin-addr).
+    static void LoadPort(void)
+    {
+        File f;
+        if (File::Open(f, "/luma/plugins/coop-port.txt", File::READ) != 0)
+            return;
+        char buf[16] = {0};
+        f.Read(buf, sizeof(buf) - 1);
+        f.Close();
+        long v = strtol(buf, nullptr, 10);
+        if (v > 0 && v < 65536)
+            s_port = (u16)v;
+        COOP_LOG("lien: port du compagnon %u (coop-port.txt)", (unsigned)s_port);
+    }
 
     static u64 NowMs(void) { return svcGetSystemTick() / CPU_TICKS_PER_MSEC; }
 
@@ -111,7 +128,7 @@ namespace LocalLink
         int fd = MiniSoc::TcpSocket();
         if (fd < 0) { SetError("socket", fd); return; }
 
-        int r = MiniSoc::Connect(fd, 0x7F000001, kPort);
+        int r = MiniSoc::Connect(fd, 0x7F000001, s_port);
         static int lastR = 12345;
         if (r != lastR) { COOP_LOG("lien: socket %d connect %d", fd, r); lastR = r; }
         if (r < 0) { SetError("compagnon absent", r); MiniSoc::Close(fd); return; }
@@ -203,6 +220,7 @@ namespace LocalLink
     {
         if (s_run) return;
         LightLock_Init(&s_lock);
+        LoadPort();
         s_run = true;
         s_thread = new ThreadEx(ThreadMain, 0x4000, 0x30, -1);
         s_thread->Start(nullptr);

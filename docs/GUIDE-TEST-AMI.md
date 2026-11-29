@@ -1,12 +1,22 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.5 (prototype de l'étape 1). Deux joueurs, chacun sur son ordinateur
+Version de test 0.6 (prototype des étapes 1 et 2). Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
 
-Nouveau dans la 0.5 (n'utilisez plus les versions 0.3 et 0.4) :
+Nouveau dans la 0.6 :
+- Avec le plugin (étape 2c) : debout juste devant le héros de l'ami, tournez-vous vers lui
+  et appuyez sur A. Un menu s'ouvre : voir son équipe (niveau, PV, nature, attaques),
+  messages, emotes (Coucou, Bravo, Merci...), échanges (bientôt). Voir section 7.
+- Emotes depuis la fenêtre coop : /salut, /bravo, /merci... (/aide donne la liste).
+- Après une coupure d'internet, tout revient seul : le héros de l'ami réapparaît et les
+  messages envoyés pendant la coupure arrivent.
+- Le héros de l'ami prend son vrai modèle (garçon ou fille) quand ce modèle est déjà présent
+  sur la carte, sinon il garde l'apparence du vôtre, par sécurité.
+
+Déjà dans la 0.5 (n'utilisez plus les versions 0.3 et 0.4) :
 - Correctif important : si votre héros est une fille, l'apparition de l'ami figeait très
   probablement le jeu. L'ami prend maintenant l'apparence de votre propre héros (voir 7).
 - Correctif : après avoir relancé le jeu (ou rechargé la partie) pendant que coop tourne,
@@ -176,13 +186,18 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
 - Allez tous les deux sur la même carte (par exemple Bourg Croquis, la ville de départ,
   ou la même route). Le héros de votre ami apparaît alors et reproduit ses déplacements, avec un
   léger retard (environ 0,2 s plus le réseau). Il marche, court et s'arrête comme lui.
-- L'ami a l'apparence de VOTRE héros (garçon ou fille), pas encore la sienne : le jeu se
-  fige si on lui demande un personnage qui n'est pas déjà chargé sur la carte, et le vôtre
-  l'est toujours.
+- L'ami a le plus souvent l'apparence de VOTRE héros (garçon ou fille) : le jeu se fige si
+  on lui demande un personnage qui n'est pas déjà chargé sur la carte. Si vous jouez tous
+  les deux le même sexe, c'est donc bien son modèle. La tenue n'est pas encore copiée.
 - Héroïne : pas encore essayé avec une partie où l'on joue une fille. Si vous jouez une
   fille et que le jeu se fige quand l'ami arrive, fermez Azahar et relancez coop avec le
   choix 4 ou 5 (ancien mode, voir plus bas), et prévenez Thomas.
-- Il traverse les murs et les personnages, et on ne peut pas lui parler. C'est voulu.
+- Il traverse les murs et les personnages. C'est voulu.
+- Menu de l'ami (plugin seulement) : arrêtez-vous sur la case juste à côté de lui, tournez-
+  vous vers lui ; « A : <nom> » apparaît en bas à droite de l'écran du haut. Appuyez sur A :
+  le jeu se met en pause et le menu s'ouvre (voir son équipe, messages, emotes). Le même
+  menu est aussi dans le menu Select, dossier « Ami ». Limite connue : « A : <nom> » peut
+  s'afficher pendant un dialogue du jeu ; finissez le dialogue avant d'appuyer sur A.
 - Ancien mode, si le nouveau pose problème (jeu figé, personnage absent) : relancez coop
   et choisissez 4 (héberger) ou 5 (rejoindre) au lieu de 1 ou 2. Un personnage de la
   carte est alors emprunté pour jouer l'ami : il glisse sans animation, et sur une carte
@@ -195,7 +210,10 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
   « Panneau du bas detaille ». Le haut de l'écran du bas montre alors son équipe. Décochez
   pour libérer l'écran tactile.
 - Si vous relancez le jeu, inutile de relancer coop : il retrouve le jeu tout seul.
-- Discussion : tapez un message dans la fenêtre coop puis Entrée, il s'affiche chez l'ami.
+- Discussion : tapez un message dans la fenêtre coop puis Entrée, il s'affiche chez l'ami
+  (notification en jeu, et page « Messages » du menu). Emotes : /salut, /bravo, /merci, /oui,
+  /non, /attends, /suis, /rire, /gg, /aide (liste : /aide). /equipe montre l'équipe de l'ami
+  dans la fenêtre coop.
 - Sauvegarde : voir la section 6.
 - Vélo et rollers : pas testés.
 
@@ -241,6 +259,9 @@ Vérifié :
 
 Pas encore vérifié :
 - Deux vrais jeux sur deux ordinateurs différents, à travers internet : c'est ce test.
+- Le menu de l'ami est vérifié dans le vrai jeu sur le Mac (A devant l'ami, page équipe,
+  emotes) ; pas encore essayés en vrai : la page Messages, la réception d'une emote chez
+  l'ami, une vraie coupure d'internet (vérifiée seulement par les tests automatiques).
 - Le panneau d'équipe sur plusieurs lignes dans le vrai jeu (vérifié seulement sur le
   découpage du texte).
 - Azahar sous Windows avec le vrai jeu. Sans le jeu, c'est vérifié : sous Windows, le vrai
