@@ -223,6 +223,37 @@ namespace TeamScreen
         return true;
     }
 
+    // Symbole du sexe dessiné à la taille du jeu (≈ 12 px), centré en (cx, cy), quand la police du jeu
+    // n'est pas disponible.
+    static void GenderMark(const Screen &s, int cx, int cy, bool male, const Color &c)
+    {
+        auto ring = [&](int ox, int oy) {
+            for (int j = -5; j <= 5; j++)
+                for (int i = -5; i <= 5; i++)
+                {
+                    int d2 = i * i + j * j;
+                    if (d2 <= 20 && d2 >= 7)
+                        s.DrawPixel(ox + i, oy + j, c);
+                }
+        };
+        if (male)
+        {
+            ring(cx - 2, cy + 2);
+            for (int k = 0; k < 5; k++) // tige en diagonale
+            {
+                s.DrawRect(cx + 1 + k, cy - 1 - k, 2, 2, c);
+            }
+            s.DrawRect(cx + 2, cy - 6, 5, 2, c); // pointe
+            s.DrawRect(cx + 5, cy - 6, 2, 5, c);
+        }
+        else
+        {
+            ring(cx, cy - 3);
+            s.DrawRect(cx - 1, cy + 1, 2, 6, c);
+            s.DrawRect(cx - 3, cy + 4, 6, 2, c);
+        }
+    }
+
     // Crochet arrondi épais du curseur du jeu, au coin (x, y) ; (dx, dy) pointe vers l'intérieur de la carte.
     static void Bracket(const Screen &s, int x, int y, int dx, int dy, const Color &c)
     {
@@ -316,11 +347,7 @@ namespace TeamScreen
         {
             const Color &gc = m.gender == 0 ? kBlue : kPink;
             if (!TextImg(s, m.text[LocalLink::MonCard::kSex], cx + 66, cy - 5, 1, &gc))
-            {
-                const char *g = m.gender == 0 ? "♂" : "♀";
-                int gw = (int)OSD::GetTextWidth(true, g);
-                BoldText(s, g, cx + 66 - gw / 2, cy - 13, gc);
-            }
+                GenderMark(s, cx + 66, cy - 5, m.gender == 0, gc);
         }
         if (m.egg)
             return;

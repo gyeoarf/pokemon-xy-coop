@@ -13,6 +13,7 @@ l'autre joueur apparaît et reproduit ses déplacements.
 
 Nouveau dans la 0.9.2 (pas encore vu à l'écran) :
 - Curseur de la carte choisie : crochets rouges arrondis, comme le jeu.
+- Symbole du sexe à la taille du jeu.
 - Préparé, pas encore actif : textes des cartes écrits avec la police du jeu (en attente de
   l'emplacement de cette police dans le jeu).
 
