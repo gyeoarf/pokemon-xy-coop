@@ -45,4 +45,11 @@ func main() {
 			fmt.Printf("%d noms de lieux de rencontre écrits dans %s\n", len(places), pp)
 		}
 	}
+	if zp, err := r.ZonePlaces(); err == nil { // Soul Link : lieu de rencontre de chaque carte
+		zb, _ := json.Marshal(zp)
+		zpp := filepath.Join(filepath.Dir(*out), "zoneplaces.json")
+		if os.WriteFile(zpp, zb, 0o644) == nil {
+			fmt.Printf("%d cartes reliées à leur lieu de rencontre dans %s\n", len(zp), zpp)
+		}
+	}
 }

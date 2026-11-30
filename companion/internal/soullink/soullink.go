@@ -329,6 +329,10 @@ func Observe(run *Run, me string, team []proto.TeamMon) []Out {
 			out = append(out, Out{KindCatch, CatchData{Run: run.ID, Loc: m.MetLoc, EC: m.EC, Species: m.Species, Name: m.Name}})
 			continue
 		}
+		// Lien déjà rompu : 0 PV vient du blocage (ou le lien est fini), ce n'est pas un nouveau K.O.
+		if l := run.linkOf(m.EC); l != nil && l.State == Broken {
+			continue
+		}
 		if mon := run.find(m.EC); mon != nil && mon.Player == me && !mon.Fainted && m.HPMax > 0 && m.HP == 0 {
 			out = append(out, Out{KindFaint, MonRef{Run: run.ID, EC: m.EC}})
 		}

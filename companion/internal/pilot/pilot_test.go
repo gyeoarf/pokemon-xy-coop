@@ -240,3 +240,43 @@ func TestPilotBlocksOnlyWhileWalking(t *testing.T) {
 		t.Fatal("pas remis à 0 après un soin")
 	}
 }
+
+// Jamais le dernier Pokémon valide : le pilote le signale (SLLAST) au lieu de le mettre à 0 PV.
+func TestPilotKeepsLastValidMon(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	f := &azrpc.Fake{Zone: 7, Center: [3]float32{200, 0, 300}, PlayerModel: 2,
+		Team: []azrpc.FakeMon{{EC: 0xBEEF, Species: 661, Met: 258, Level: 3, HP: 14, HPMax: 14, Name: "Passerouge"},
+			{EC: 0xCAFE, Species: 656, Met: 12, Level: 5, HP: 0, HPMax: 19, Name: "Grenousse"}}}
+	raddr, err := azrpc.StartFake("127.0.0.1:0", f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go Run(ctx, Options{RPCAddr: raddr, Link: ln.Addr().String(), Log: log.New(io.Discard, "", 0)})
+	c, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	fmt.Fprintln(c, "SLBLOCK 0000BEEF")
+	c.SetReadDeadline(time.Now().Add(12 * time.Second))
+	sc := bufio.NewScanner(c)
+	for sc.Scan() {
+		if strings.HasPrefix(sc.Text(), "SLAPPLIED") {
+			t.Fatal("dernier Pokémon valide mis à 0 PV")
+		}
+		if sc.Text() == "SLLAST 0000BEEF" {
+			if hp, _ := f.MonHP(0); hp != 14 {
+				t.Fatalf("PV changés : %d", hp)
+			}
+			return
+		}
+	}
+	t.Fatal("SLLAST jamais reçu")
+}

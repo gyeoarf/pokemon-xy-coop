@@ -1,15 +1,23 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.7, KIT À ESSAYER : ses nouveautés (Soul Link, reprise des échanges après
-une coupure) passent tous les tests automatiques mais n'ont pas encore été vues dans le vrai
-jeu. Le dernier kit vérifié dans le vrai jeu est le 0.6 : en cas de souci, reprenez-le.
+Version de test 0.7.1, KIT À ESSAYER. Vu dans le vrai jeu (deux jeux sur le Mac de
+l'organisateur) : les combats par le salon, le Soul Link (captures notées, rencontre ratée,
+lien rompu annoncé). Pas encore vu : la page Soul Link du plugin, un échange, deux ordinateurs
+éloignés. Le dernier kit entièrement vérifié est le 0.6 : en cas de souci, reprenez-le.
 Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
 
-Nouveau dans la 0.7 (à essayer) :
+Nouveau dans la 0.7.1 :
+- coop host / coop join lancés directement demandent aussi le fichier du jeu s'il manque une
+  table (avant, seul le menu le faisait), et retiennent ce fichier pour les versions suivantes.
+- Blocage automatique (option expérimentale, voir section 7) : jamais le dernier Pokémon
+  valide, et le blocage n'est plus compté comme un K.O.
+- Échanges et combats : réglages d'Azahar corrigés (salon « Unlisted », voir section 7).
+
+Nouveau dans la 0.7 :
 - Soul Link (début de l'étape 3, voir section 7) : une fois le run créé, chaque capture et
   chaque K.O. sont notés tout seuls. Quand un lien casse, vous êtes prévenus tous les deux
   en jeu, avec le Pokémon à mettre au PC. Nouvelle page « Soul Link » dans le menu de l'ami
@@ -249,8 +257,12 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
       de ce lieu casse aussi ;
     - la page Soul Link liste d'abord les Pokémon à mettre au PC, puis chaque lieu ;
       /soullink donne le même état dans la fenêtre coop.
-  Limites : le jeu n'est pas encore modifié (pas de Pokémon bloqué automatiquement : rangez-
-  le vous-même). Seule l'équipe est lue : une capture envoyée directement au PC (équipe
+  Limites : par défaut le jeu n'est pas modifié (rangez vous-même le Pokémon au PC).
+  Option expérimentale, à lancer dans un terminal : « coop host -soullink-bloquer » (ou
+  « coop join -soullink-bloquer <lien> ») met à 0 PV les Pokémon d'un lien rompu, seulement
+  quand vous marchez (jamais en combat), et jamais votre dernier Pokémon valide. Vu dans le
+  vrai jeu : 0 PV tenu après une sauvegarde et un rechargement. Pas encore essayé : après un
+  soin au Centre Pokémon. Faites une copie de la sauvegarde avant. Seule l'équipe est lue : une capture envoyée directement au PC (équipe
   pleine) n'est notée que quand elle rejoint l'équipe. Un K.O. soigné en moins de 3 secondes
   pourrait passer inaperçu.
 - Combats (vérifiés dans le vrai jeu, deux jeux sur un même Mac) et échanges (pas encore
@@ -304,15 +316,21 @@ Pour signaler un problème : envoyez à l'organisateur une capture de la fenêtr
 Vérifié dans le vrai jeu le 30/11 (deux jeux sur le Mac de l'organisateur, par le salon relayé
 de coop) : un combat complet entre X et Y. Pas encore : un échange, deux ordinateurs éloignés.
 
-Nouveautés de la 0.7, vérifiées seulement par les tests automatiques (pas dans le jeu) :
+Soul Link vérifié dans le vrai jeu le 30/11 (deux jeux, X en français et Y en anglais) :
+starters notés à leur lieu de rencontre chez les deux, rencontre ratée notée au bon lieu (le
+lieu de la carte correspond bien au lieu de rencontre des Pokémon), lien rompu annoncé chez
+l'ami. Blocage expérimental : Pokémon mis à 0 PV après quelques pas, toujours à 0 après une
+sauvegarde, un redémarrage et « Continuer ». Pas encore vu : la page Soul Link à l'écran, un
+soin au Centre Pokémon avec le blocage.
+
+Nouveautés de la 0.7, vérifiées par les tests automatiques :
 - Soul Link de bout en bout entre deux compagnons, avec des équipes simulées : captures
   notées, œuf et Pokémon échangé ignorés, seconde capture d'un lieu signalée, K.O. annoncé
   chez l'autre avec le Pokémon à mettre au PC, rencontre ratée depuis le menu du plugin.
 - Salon d'échange : vrai serveur de salon d'Azahar et deux vrais membres, coupure de 3 s au
   milieu de 2000 paquets dans chaque sens : personne n'est sorti du salon, rien de perdu.
-- La page Soul Link du plugin compile ; elle n'a jamais été affichée dans le vrai jeu.
-- Pas encore vérifié : que le « lieu de rencontre » noté dans chaque Pokémon correspond bien
-  au lieu de la carte (utilisé pour une rencontre ratée), dans le vrai jeu.
+- La page Soul Link du plugin compile, et le traitement de ses lignes est testé sur
+  l'ordinateur ; elle n'a jamais été affichée dans le vrai jeu.
 
 Vérifié :
 - Le transport : le lien Cloudflare entre Windows et macOS, 30 minutes sans perte ni

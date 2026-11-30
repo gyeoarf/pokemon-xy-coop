@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -55,14 +56,76 @@ func writePlaceNames(rom, lang string) (int, error) {
 		zb, _ := json.Marshal(zp)
 		os.WriteFile(filepath.Join(app.DataDir(), "zoneplaces.json"), zb, 0o644)
 	}
+	// Chemin du jeu gardé sur cet ordinateur seulement : une version suivante qui a besoin d'autres
+	// tables les relit toute seule, sans redemander le fichier.
+	jb, _ := json.Marshal(romChoice{Rom: rom, Lang: lang})
+	os.WriteFile(romChoiceFile(), jb, 0o644)
 	return len(names), nil
+}
+
+type romChoice struct {
+	Rom  string `json:"rom"`
+	Lang string `json:"langue"`
+}
+
+func romChoiceFile() string { return filepath.Join(app.DataDir(), "jeu.json") }
+
+func placeFilesPresent() bool {
+	_, e1 := os.Stat(zonesFile())
+	_, e2 := os.Stat(filepath.Join(app.DataDir(), "zoneplaces.json")) // ajouté en 0.7 (Soul Link)
+	return e1 == nil && e2 == nil
+}
+
+// refreshFromRemembered relit les tables dans le jeu déjà donné une fois (jeu.json), sans rien demander.
+func refreshFromRemembered() bool {
+	b, err := os.ReadFile(romChoiceFile())
+	if err != nil {
+		return false
+	}
+	var c romChoice
+	if json.Unmarshal(b, &c) != nil || c.Rom == "" {
+		return false
+	}
+	if c.Lang == "" {
+		c.Lang = "fr"
+	}
+	n, err := writePlaceNames(c.Rom, c.Lang)
+	if err != nil {
+		return false
+	}
+	fmt.Printf("Noms des lieux relus dans votre jeu (%d lieux).\n", n)
+	return true
+}
+
+var placeNamesAsked bool // déjà demandé dans ce lancement (menu), ne pas redemander
+
+// ensurePlaceNames : avant coop host / coop join. Tables complètes : rien. Sinon, relecture du jeu déjà
+// donné ; sinon question dans la fenêtre si c'est un terminal ; sinon simple conseil.
+func ensurePlaceNames(canAsk bool) {
+	if placeNamesAsked || placeFilesPresent() || refreshFromRemembered() {
+		return
+	}
+	if canAsk {
+		in := bufio.NewReader(os.Stdin)
+		askPlaceNames(func(q string) string {
+			fmt.Print(q)
+			s, _ := in.ReadString('\n')
+			return strings.TrimSpace(s)
+		})
+		return
+	}
+	fmt.Println("Noms des lieux absents ou incomplets : lancez une fois « coop lieux <votre jeu .3ds> » (Soul Link : rencontre ratée).")
+}
+
+func isTerminal(f *os.File) bool {
+	st, err := f.Stat()
+	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
 // askPlaceNames : au premier lancement, propose de lire les noms des lieux dans le jeu du joueur.
 func askPlaceNames(ask func(string) string) {
-	_, e1 := os.Stat(zonesFile())
-	_, e2 := os.Stat(filepath.Join(app.DataDir(), "zoneplaces.json")) // ajouté en 0.7 (Soul Link)
-	if e1 == nil && e2 == nil {
+	placeNamesAsked = true
+	if placeFilesPresent() || refreshFromRemembered() {
 		return
 	}
 	fmt.Println()

@@ -150,6 +150,13 @@ func TestObserveFromTeams(t *testing.T) {
 	if len(w) != 1 || w[0].EC != 21 {
 		t.Fatalf("B doit être averti pour Feunnec : %+v", w)
 	}
+	// Feunnec mis à 0 PV par le blocage : ce n'est pas un nouveau K.O.
+	blocked := starterB
+	blocked.HP = 0
+	if o := step("B", []proto.TeamMon{blocked, b1}); len(o) != 0 {
+		t.Fatalf("blocage compté comme un K.O. : %+v", o)
+	}
+	run = Build(evs).Runs["r"]
 	if !run.Broken()[8] || len(run.Broken()) != 1 {
 		t.Fatalf("lieux rompus : %v", run.Broken())
 	}

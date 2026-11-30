@@ -91,12 +91,15 @@ func cmdHost(ctx context.Context, args []string) error {
 	direct := fs.Bool("direct", false, "pas de tunnel : écoute sur toutes les interfaces (Tailscale, ZeroTier, réseau local)")
 	linkFile := fs.String("link-file", "", "écrire le lien public dans ce fichier (tests automatiques)")
 	noBridge := fs.Bool("no-bridge", false, "ne pas attendre le plugin (tests sans jeu)")
-	slBlock := fs.Bool("soullink-bloquer", false, "EXPÉRIMENTAL, jamais essayé dans le jeu : met à 0 PV les Pokémon d'un lien rompu (seulement quand vous marchez, jamais en combat)")
+	slBlock := fs.Bool("soullink-bloquer", false, "EXPÉRIMENTAL : met à 0 PV les Pokémon d'un lien rompu (seulement quand vous marchez, jamais en combat, jamais le dernier Pokémon valide)")
 	pluginAddr := fs.String("plugin-addr", "127.0.0.1:47810", "adresse locale où le plugin se connecte")
 	dur := fs.Duration("duration", 0, "s'arrêter après cette durée (tests)")
 	salon := fs.String("salon", fmt.Sprintf("127.0.0.1:%d", roomrelay.DefaultPort), "salon Azahar de l'hôte (Multiplayer > Create Room, type Unlisted) relayé vers l'ami pour les échanges et combats ; vide = désactivé")
 	pf := pilotFlags(fs)
 	fs.Parse(args)
+	if !*noBridge {
+		ensurePlaceNames(isTerminal(os.Stdin))
+	}
 	ctx, cancel := withDuration(ctx, *dur)
 	defer cancel()
 
@@ -163,7 +166,7 @@ func cmdJoin(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("join", flag.ExitOnError)
 	name := fs.String("name", defaultName(), "votre nom affiché chez l'ami")
 	noBridge := fs.Bool("no-bridge", false, "ne pas attendre le plugin (tests sans jeu)")
-	slBlock := fs.Bool("soullink-bloquer", false, "EXPÉRIMENTAL, jamais essayé dans le jeu : met à 0 PV les Pokémon d'un lien rompu (seulement quand vous marchez, jamais en combat)")
+	slBlock := fs.Bool("soullink-bloquer", false, "EXPÉRIMENTAL : met à 0 PV les Pokémon d'un lien rompu (seulement quand vous marchez, jamais en combat, jamais le dernier Pokémon valide)")
 	pluginAddr := fs.String("plugin-addr", "127.0.0.1:47810", "adresse locale où le plugin se connecte")
 	dur := fs.Duration("duration", 0, "s'arrêter après cette durée (tests)")
 	salon := fs.String("salon", fmt.Sprintf("127.0.0.1:%d", roomrelay.DefaultPort), "adresse locale où votre Azahar rejoint le salon de l'hôte (Direct Connect) ; vide = désactivé")
@@ -171,6 +174,9 @@ func cmdJoin(ctx context.Context, args []string) error {
 	fs.Parse(args)
 	if fs.NArg() < 1 {
 		return fmt.Errorf("usage : coop join <lien reçu de l'hôte>")
+	}
+	if !*noBridge {
+		ensurePlaceNames(isTerminal(os.Stdin))
 	}
 	url, err := peer.NormalizeURL(fs.Arg(0))
 	if err != nil {

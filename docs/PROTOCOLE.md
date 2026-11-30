@@ -33,6 +33,7 @@ Plugin → compagnon
 | `LOOK <modèle> [sexe] [tenue hex]` | apparence du héros (pilote, à chaque carte et toutes les 15 s). `-` = inconnu. Aujourd'hui seul le modèle est lu (1 fille, 2 garçon) |
 | `TEAMJ <json>` | équipe complète (remplace `TEAM`), même forme que `state.team` : `sp lv hp hpmax st item name ec moves ability nature gender form shiny ball met egg ht` (`ht` = Pokémon échangé, PK6 +0x93 non nul ; 0.7) |
 | `SLAPPLIED <ec hex>` | pilote : Pokémon de la liste `SLBLOCK` mis à 0 PV (expérimental). Le compagnon note `sl_applied` une fois |
+| `SLLAST <ec hex>` | pilote : Pokémon de `SLBLOCK` laissé tel quel, c'est le dernier Pokémon valide de l'équipe |
 | `SLMISS` | menu Soul Link du plugin : première rencontre de la carte courante ratée (0.7). Le compagnon répond par `NOTIFY` |
 | `EMOTE <id>` | emote choisie dans le menu du plugin (`salut bravo merci oui non attends suis rire gg aide`) |
 
@@ -116,19 +117,23 @@ une seconde capture sur un même lieu (ne compte pas). Une rencontre ratée se n
 est le joueur (`zoneplaces.json`). **Le jeu n'est pas modifié** : c'est le joueur qui range le Pokémon au PC
 (étape 3 : le rendre inutilisable automatiquement après le combat).
 
-Blocage automatique, EXPÉRIMENTAL et jamais essayé dans le vrai jeu (option `-soullink-bloquer` de
+Blocage automatique, EXPÉRIMENTAL (option `-soullink-bloquer` de
 `coop host` / `coop join`, désactivée par défaut) : le compagnon envoie au pilote `SLBLOCK` avec les
 Pokémon signalés ; le pilote met leurs PV courants à 0 (2 octets chiffrés des statistiques, +0x158+8 ;
 rien d'autre n'est écrit) et répond `SLAPPLIED`. Il n'écrit que si le joueur a marché dans le décor
 dans les 1,5 s précédentes : jamais en combat (l'équipe y est une copie réécrite à la fin [H]), ni dans
-un menu ou pendant une sauvegarde. Un Pokémon soigné au Centre est remis à 0 au pas suivant. Vérifié
+un menu ou pendant une sauvegarde. Un Pokémon soigné au Centre est remis à 0 au pas suivant. Jamais le
+dernier Pokémon valide de l'équipe (`SLLAST` à la place). Un Pokémon d'un lien déjà rompu à 0 PV n'est pas
+compté comme un nouveau K.O. Vérifié dans le vrai jeu (30/11, Mac) : mis à 0 PV après quelques pas, tenu
+après sauvegarde, redémarrage et « Continuer ». Pas encore : soin au Centre, combat sauvage ensuite. Vérifié
 avec le jeu simulé (`TestPilotBlocksOnlyWhileWalking`) : aucune écriture pendant un « combat », emplacement
 intact (somme de contrôle), l'autre Pokémon inchangé. Pistes plus propres pour plus tard : déplacer le
 Pokémon au PC (adresses des boîtes inconnues), ou un drapeau du jeu.
 
-Limites connues [H, à vérifier dans le vrai jeu] : seule l'équipe est lue, donc une capture envoyée
-directement au PC (équipe pleine) n'est notée qu'en arrivant dans l'équipe ; on suppose que l'indice du
-nom de lieu d'une zone (+0x1C) est la même numérotation que le « lieu de rencontre » des Pokémon ;
+Vérifié dans le vrai jeu (30/11) : l'indice du nom de lieu d'une zone (+0x1C) est bien la numérotation du
+« lieu de rencontre » des Pokémon (rencontre ratée sur la carte du starter : « déjà une rencontre à
+Quarellis »). Limites connues [H] : seule l'équipe est lue, donc une capture envoyée directement au PC
+(équipe pleine) n'est notée qu'en arrivant dans l'équipe ;
 un K.O. soigné en moins de 3 s (relecture de l'équipe) passerait inaperçu.
 
 Conflit entre deux captures « premières » sur un même lieu : tranché par l'ordre `(at, origin, n)`,

@@ -23,7 +23,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.7.0"
+var AppVersion = "0.7.1"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -211,6 +211,20 @@ func (p *Player) Run(ctx context.Context) error {
 			case "SLAPPLIED": // pilote : Pokémon d'un lien rompu mis à 0 PV
 				if len(args) >= 1 {
 					p.soulApplied(args[0])
+				}
+			case "SLLAST": // pilote : Pokémon d'un lien rompu non bloqué, c'est le dernier valide
+				if len(args) >= 1 {
+					var ec uint32
+					fmt.Sscanf(args[0], "%X", &ec)
+					name := args[0]
+					p.mu.Lock()
+					for _, m := range p.myTeam {
+						if m.EC == ec {
+							name = m.Name
+						}
+					}
+					p.mu.Unlock()
+					p.showChat("Soul Link : "+name+" n'est pas bloque, c'est votre dernier Pokemon valide", true)
 				}
 			case "SLMISS": // menu Soul Link du plugin : rencontre ratée ici
 				p.br.Send("NOTIFY " + p.soulLinkMiss())

@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 func TestCleanPath(t *testing.T) {
 	for in, want := range map[string]string{
@@ -11,5 +14,19 @@ func TestCleanPath(t *testing.T) {
 		if got := cleanPath(in); got != want {
 			t.Errorf("cleanPath(%q) = %q, attendu %q", in, got, want)
 		}
+	}
+}
+
+// Sans terminal et sans jeu retenu, coop host/join ne bloque pas : simple conseil.
+func TestEnsurePlaceNamesNonInteractive(t *testing.T) {
+	t.Setenv("COOP_DATA_DIR", t.TempDir())
+	placeNamesAsked = false
+	if placeFilesPresent() || refreshFromRemembered() {
+		t.Fatal("dossier vide : rien ne devrait être présent")
+	}
+	ensurePlaceNames(false) // ne doit rien demander
+	os.WriteFile(romChoiceFile(), []byte(`{"rom":"/nulle/part.3ds","langue":"fr"}`), 0o644)
+	if refreshFromRemembered() {
+		t.Fatal("jeu retenu introuvable : la relecture doit échouer sans planter")
 	}
 }

@@ -232,7 +232,8 @@ func Run(ctx context.Context, o Options) error {
 	lastInfo := time.Now()
 	var lastMove time.Time // dernier pas du joueur dans le décor : preuve qu'il n'est ni en combat ni dans un menu
 	var lastMovePos [3]float32
-	var lastTeam time.Time // équipe relue toutes les 3 s, renvoyée si elle change ou toutes les 15 s
+	lastWarned := map[uint32]bool{} // Soul Link : « dernier Pokémon valide » dit une fois par Pokémon
+	var lastTeam time.Time          // équipe relue toutes les 3 s, renvoyée si elle change ou toutes les 15 s
 	var lastTeamLine string
 	var lastTeamSent time.Time
 	var lastLook string
@@ -256,7 +257,7 @@ func Run(ctx context.Context, o Options) error {
 		if time.Since(lastTeam) > 3*time.Second {
 			lastTeam = time.Now()
 			if mons, err := rd.ReadParty(); err == nil {
-				mons = applyBlock(rd, mons, &mu, &block, lastMove, lg, send)
+				mons = applyBlock(rd, mons, &mu, &block, lastMove, lastWarned, lg, send)
 				if mons == nil {
 					mons = []azrpc.Mon{} // « [] » et non « null » : équipe vide connue
 				}
@@ -515,7 +516,7 @@ func dist2(a, b [3]float32) float32 {
 // de la liste SLBLOCK. Seulement si le joueur marche dans le décor depuis moins de 1,5 s : jamais en
 // combat (l'équipe y est une copie que le jeu réécrit à la fin), ni dans un menu ou pendant une
 // sauvegarde (le joueur ne marche pas). Envoie SLAPPLIED <ec> après chaque écriture.
-func applyBlock(rd *azrpc.Client, mons []azrpc.Mon, mu *sync.Mutex, block *map[uint32]bool, lastMove time.Time, lg *log.Logger, send func(string)) []azrpc.Mon {
+func applyBlock(rd *azrpc.Client, mons []azrpc.Mon, mu *sync.Mutex, block *map[uint32]bool, lastMove time.Time, lastWarned map[uint32]bool, lg *log.Logger, send func(string)) []azrpc.Mon {
 	mu.Lock()
 	b := *block
 	mu.Unlock()
@@ -524,6 +525,22 @@ func applyBlock(rd *azrpc.Client, mons []azrpc.Mon, mu *sync.Mutex, block *map[u
 	}
 	for i, m := range mons {
 		if !b[m.EC] || m.HP == 0 {
+			continue
+		}
+		// Jamais le dernier Pokémon valide : se promener sans aucun Pokémon en état de combattre est un
+		// état que le jeu ne produit pas lui-même (rencontre dans les herbes non essayée).
+		valid := 0
+		for _, o := range mons {
+			if o.HP > 0 && !o.Egg && !b[o.EC] {
+				valid++
+			}
+		}
+		if valid == 0 {
+			if !lastWarned[m.EC] {
+				lastWarned[m.EC] = true
+				lg.Printf("Soul Link : %s n'est pas bloqué, c'est votre dernier Pokémon valide", m.Name)
+				send(fmt.Sprintf("SLLAST %08X", m.EC))
+			}
 			continue
 		}
 		if ok, err := rd.ZeroHP(m.EC); err == nil && ok {
