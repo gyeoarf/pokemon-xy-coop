@@ -30,6 +30,7 @@ var (
 	ecran  = flag.Bool("ecran-equipe", false, "lire comme coop les images de l'écran d'équipe (icônes et interface) ; avec -o, les enregistrer")
 	langue = flag.String("langue", "fr", "langue du jeu (pour -ecran-equipe)")
 	sig    = flag.String("signature", "", "chercher cette signature (ex. CFNT) dans tous les fichiers du jeu, archives et compression comprises")
+	noms   = flag.String("noms", "", "lister les fichiers nommés (archives darc et paquets) dont le nom contient l'un de ces mots, séparés par des virgules (ex. msgwin,yesno,pss,.bclyt) ; avec -o, les enregistrer tels quels")
 	police = flag.String("police", "", "police à essayer : chemin[:entrée[:sous-fichier]][@position], écrit un échantillon PNG avec -o")
 )
 
@@ -48,6 +49,9 @@ func main() {
 	if *rom != "" && *ecran {
 		teamScreen(*rom)
 		return
+	}
+	if *noms != "" {
+		*size = "\x00"
 	}
 	if *rom == "" || (*path == "" && *size == "") {
 		flag.Usage()
@@ -137,6 +141,7 @@ func visit(name string, d []byte, want string, depth int) {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
+			named(name+"/"+k, k, files[k])
 			visit(name+"/"+k, files[k], want, depth+1)
 		}
 		return
@@ -146,9 +151,13 @@ func visit(name string, d []byte, want string, depth int) {
 			fmt.Printf("%s%s : paquet à noms, %d image(s)\n", name, lz, len(files))
 		}
 		for _, f := range files {
+			named(name+"/"+f.Name, f.Name, f.Data)
 			visit(name+"/"+f.Name, f.Data, want, depth+1)
 		}
 		return
+	}
+	if want == "\x00" {
+		return // recherche par noms : rien d'autre à afficher
 	}
 	if t, err := gfx.ParseLIM(d); err == nil {
 		dims := fmt.Sprintf("%dx%d", t.Width, t.Height)
@@ -236,6 +245,25 @@ func writePNG(name string, img *image.NRGBA) {
 
 // searchSig : parcourt tout le RomFS (fichiers jusqu'à 256 Mo), entre dans les GARC (tous les
 // sous-fichiers) et la compression LZ, et donne chaque position de la signature.
+// named affiche un fichier nommé d'une archive si son nom contient l'un des mots de -noms.
+func named(where, name string, d []byte) {
+	if *noms == "" {
+		return
+	}
+	low := strings.ToLower(name)
+	for _, w := range strings.Split(strings.ToLower(*noms), ",") {
+		if w = strings.TrimSpace(w); w != "" && strings.Contains(low, w) {
+			fmt.Printf("%s : %d octets, début « %s »\n", where, len(d), magic(d))
+			if *outDir != "" {
+				out := filepath.Join(*outDir, strings.NewReplacer("/", "_", " ", "_").Replace(where))
+				os.MkdirAll(*outDir, 0o755)
+				os.WriteFile(out, d, 0o644)
+			}
+			return
+		}
+	}
+}
+
 func searchSig(rom, magic string) {
 	r, err := romread.Open(rom)
 	if err != nil {
