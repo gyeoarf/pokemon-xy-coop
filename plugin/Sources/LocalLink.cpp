@@ -109,6 +109,18 @@ namespace LocalLink
             s_state.teamCount = n < 0 ? 0 : (n > 6 ? 6 : n);
             for (auto &t : s_state.team) t.clear();
         }
+        else if (!strncmp(line, "SLL ", 4))
+        {
+            char *end = nullptr;
+            int i = (int)strtol(line + 4, &end, 10);
+            if (i >= 0 && i < (int)s_state.soul.size() && end && *end == ' ')
+                s_state.soul[i] = end + 1;
+        }
+        else if (!strncmp(line, "SL ", 3))
+        {
+            int n = (int)strtol(line + 3, nullptr, 10);
+            s_state.soul.assign(n < 0 ? 0 : (n > 24 ? 24 : n), std::string());
+        }
         else if (!strncmp(line, "FMON ", 5))
         {
             char *end = nullptr;

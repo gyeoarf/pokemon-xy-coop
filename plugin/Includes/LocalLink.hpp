@@ -31,6 +31,8 @@ namespace LocalLink
         std::vector<std::string> chat;  // derniers messages (CHAT), 6 au plus
         int         teamCount = -1;     // équipe de l'ami (FTEAM/FMON), -1 = pas reçue
         std::string team[6];
+        // Soul Link (SL/SLL) : page envoyée toute prête par le compagnon
+        std::vector<std::string> soul;
     };
 
     void        Start(void);

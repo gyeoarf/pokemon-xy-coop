@@ -103,10 +103,29 @@ namespace CTRPluginFramework
             LocalLink::SendLine(std::string("EMOTE ") + kEmotes[r].id);
     }
 
+    // Page Soul Link : registre du run (calculé par le compagnon), et « rencontre ratée ici ».
+    static void ShowSoulLink(void)
+    {
+        LocalLink::Snapshot st = LocalLink::Get();
+        std::vector<std::string> opts = st.soul;
+        if (opts.empty())
+            opts.push_back("Pas encore recu du compagnon.");
+        int miss = (int)opts.size();
+        opts.push_back("> Rencontre ratee ici");
+        opts.push_back("> Fermer");
+        Keyboard kb("Soul Link", opts);
+        if (kb.Open() != miss)
+            return;
+        if (MessageBox("Soul Link",
+                "Premiere rencontre de cette zone ratee\n(K.O., fuite) ? Le lien de ce lieu sera\nrompu chez vous deux.",
+                DialogType::DialogYesNo)())
+            LocalLink::SendLine("SLMISS");
+    }
+
     static void PlayerMenu(void)
     {
         LocalLink::Snapshot st = LocalLink::Get();
-        std::vector<std::string> opts = {"Voir son equipe", "Messages", "Emotes", "Echanger / combattre", "Fermer"};
+        std::vector<std::string> opts = {"Voir son equipe", "Messages", "Emotes", "Echanger / combattre", "Soul Link", "Fermer"};
         Keyboard kb(FriendName(st) + " :", opts);
         switch (kb.Open())
         {
@@ -121,6 +140,7 @@ namespace CTRPluginFramework
                     "2. Dans le jeu : ecran du bas, Passants,\n"
                     "   touchez votre ami : Echange ou Combat.")();
                 break;
+            case 4: ShowSoulLink(); break;
             default: break;
         }
     }
@@ -157,11 +177,13 @@ namespace CTRPluginFramework
             "Envoie la position du stylet a l'ami (demo du repere). Desactive par defaut.");
 
         MenuEntry *nearMenu = new MenuEntry("Menu du joueur (A devant l'ami)", NearWatch,
-            "Touche A devant le personnage de l'ami : equipe, messages, emotes.");
+            "Touche A devant le personnage de l'ami : equipe, messages, emotes, Soul Link.");
         MenuFolder *coop = new MenuFolder("Ami", "Acces direct, sans aller voir l'ami.");
         *coop += new MenuEntry("Voir son equipe", nullptr, [](MenuEntry *) { ShowTeam(); });
         *coop += new MenuEntry("Messages", nullptr, [](MenuEntry *) { ShowMessages(); });
         *coop += new MenuEntry("Envoyer une emote", nullptr, [](MenuEntry *) { ChooseEmote(); });
+        *coop += new MenuEntry("Soul Link", nullptr, [](MenuEntry *) { ShowSoulLink(); },
+            "Liens du run, Pokemon a mettre au PC, rencontre ratee.");
 
         *menu += nearMenu;
         *menu += coop;
