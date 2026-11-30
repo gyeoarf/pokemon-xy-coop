@@ -295,7 +295,13 @@ func Run(ctx context.Context, o Options) error {
 					noPlayerSince = time.Now()
 				} else if !warned && time.Since(noPlayerSince) > 20*time.Second {
 					warned = true
-					lg.Printf("joueur introuvable depuis 20 s : êtes-vous bien dans le jeu (pas au menu) ? Seule la version 1.0 est prise en charge (pas la mise à jour 1.5)")
+					// La version n'est mise en cause que si le code du jeu le prouve : un joueur
+					// simplement resté à l'écran titre ne doit pas croire que son jeu ne convient pas.
+					if ok, err := rd.IsVersion10(); err == nil && !ok {
+						lg.Printf("ce jeu n'est pas la version 1.0 de Pokémon X ou Y (mise à jour 1.5 installée ?) : coop ne fonctionne qu'avec la 1.0. Désinstallez la mise à jour dans Azahar (clic droit sur le jeu)")
+					} else {
+						lg.Printf("en attente de votre partie : chargez votre sauvegarde (ou commencez-en une), coop démarre tout seul ensuite")
+					}
 				}
 				time.Sleep(50 * time.Millisecond)
 				continue

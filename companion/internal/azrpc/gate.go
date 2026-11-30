@@ -31,6 +31,16 @@ const (
 
 const gateCode = "1f502de974c09fe524e08ce528d08ce51c409ce5034004e204428ce0300084e5341084e5382084e53c3084e500009ce5010050e30b00001a0200a0e300008ce504409ce508009ce50c109ce510209ce514309ce534ff2fe120c09fe518008ce50000a0e300008ce51c009ce5010080e21c008ce51f50bde800c09fe520f09ce580bf5300"
 
+// IsVersion10 dit si le code du jeu lancé est celui de X/Y 1.0 (porte d'appel posée ou code d'origine).
+// Faux pour la mise à jour 1.5, dont le code n'est pas au même endroit.
+func (c *Client) IsVersion10() (bool, error) {
+	w, err := c.Read(gateSite, 4)
+	if err != nil {
+		return false, err
+	}
+	return u32(w) == gateOrigBL || u32(w) == gateNewBL, nil
+}
+
 // InstallGate installe la porte si elle n'y est pas. Refuse si le code du jeu n'est pas celui attendu.
 func (c *Client) InstallGate() error {
 	w, err := c.Read(gateSite, 4)

@@ -56,12 +56,16 @@ func main() {
 		err = cmdBench(ctx, os.Args[2:])
 	case "lieux":
 		err = cmdPlaceNames(os.Args[2:])
+	case "installer":
+		err = cmdInstall(os.Args[2:])
+	case "verifier-jeu":
+		err = cmdCheckGame(os.Args[2:])
 	case "faux-azahar":
 		err = cmdFakeAzahar(ctx, os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Printf("coop %s (protocole %d, %s/%s)\n", app.AppVersion, proto.Version, runtime.GOOS, runtime.GOARCH)
 	default:
-		fmt.Println("Commandes : host, join <lien>, bench, lieux <jeu.3ds>, version. Sans argument : menu.")
+		fmt.Println("Commandes : host, join <lien>, bench, lieux <jeu.3ds>, installer, verifier-jeu <jeu.3ds>, version. Sans argument : menu.")
 		os.Exit(2)
 	}
 	if err != nil {
@@ -75,6 +79,16 @@ func defaultName() string {
 		return strings.Split(n, ".")[0]
 	}
 	return "Joueur"
+}
+
+// askName : pseudo libre, choisi par le joueur (ce n'est pas un identifiant imposé).
+func askName(ask func(string) string) string {
+	def := defaultName()
+	name := ask(fmt.Sprintf("Votre pseudo, tel que votre ami le verra (au choix) [%s] : ", def))
+	if name == "" {
+		name = def
+	}
+	return name
 }
 
 func withDuration(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
@@ -274,8 +288,11 @@ func interactive(ctx context.Context) {
 		return strings.TrimSpace(s)
 	}
 	fmt.Printf("Mod coop Pokémon X/Y — compagnon %s\n\n", app.AppVersion)
-	fmt.Println("Avant de commencer : dans Azahar, « Enable RPC server » coché (onglet Debug des réglages),")
-	fmt.Println("puis Pokémon X ou Y 1.0 lancé. Détails pas à pas : LISEZMOI.txt")
+	if setupAzahar(ask) {
+		fmt.Println("Azahar est prêt. Lancez-y Pokémon X ou Y 1.0 et chargez votre partie (avant ou après).")
+	} else {
+		fmt.Println("Avant de jouer : dans Azahar, « Enable RPC server » coché (Emulation > Configure > Debug).")
+	}
 	fmt.Println()
 	fmt.Println("  1) Héberger la partie (je crée le lien)")
 	fmt.Println("  2) Rejoindre une partie (j'ai reçu un lien)")
@@ -291,18 +308,12 @@ func interactive(ctx context.Context) {
 	switch choice {
 	case "1", "4":
 		askPlaceNames(ask)
-		name := ask("Votre nom : ")
-		if name == "" {
-			name = defaultName()
-		}
+		name := askName(ask)
 		err = cmdHost(ctx, []string{"-name", name, "-fantome", mode})
 	case "2", "5":
 		askPlaceNames(ask)
-		link := ask("Collez le lien reçu : ")
-		name := ask("Votre nom : ")
-		if name == "" {
-			name = defaultName()
-		}
+		link := ask("Collez le lien reçu (celui que l'organisateur vous a envoyé) : ")
+		name := askName(ask)
 		err = cmdJoin(ctx, []string{"-name", name, "-fantome", mode, link})
 	case "3":
 		err = cmdBench(ctx, []string{"-tunnel", "-duration", "60s"})

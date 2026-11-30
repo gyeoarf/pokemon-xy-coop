@@ -154,13 +154,23 @@ func askPlaceNames(ask func(string) string) {
 		return
 	}
 	fmt.Println()
-	fmt.Println("Une seule fois : pour afficher le nom du lieu où est votre ami, coop lit les noms dans")
-	fmt.Println("VOTRE fichier du jeu (le .3ds ouvert dans Azahar). Rien n'est copié ni envoyé.")
+	fmt.Println("Une seule fois : coop lit dans VOTRE jeu les noms des lieux et les images de l'écran")
+	fmt.Println("d'équipe, pour afficher ceux de votre ami comme dans le jeu. Rien n'est copié ni envoyé.")
+	fmt.Println("Le fichier à donner est celui que vous ouvrez dans Azahar (Pokémon X ou Y, .3ds ou .cci) :")
+	fmt.Println("glissez-le depuis le Finder ou l'Explorateur dans cette fenêtre, puis Entrée.")
+	guess := guessGame(ask)
 	for {
-		p := cleanPath(ask("Glissez ici votre fichier Pokémon X ou Y (.3ds) puis Entrée, ou Entrée seule pour passer : "))
+		p := guess
+		guess = ""
+		if p == "" {
+			p = cleanPath(ask("Fichier du jeu (ou Entrée seule pour passer) : "))
+		}
 		if p == "" {
 			fmt.Println("Passé : les lieux s'afficheront « zone N ». Vous pourrez le faire au prochain lancement.")
 			return
+		}
+		if !checkGame(p, ask) {
+			continue
 		}
 		lang := strings.ToLower(ask("Langue de votre partie (fr, en, de, it, es) [fr] : "))
 		if lang == "" {
@@ -173,6 +183,68 @@ func askPlaceNames(ask func(string) string) {
 		}
 		fmt.Println("Impossible de lire ce fichier :", err)
 	}
+}
+
+// checkGame dit si Azahar acceptera ce jeu et, s'il est seulement mal marqué, propose d'en écrire
+// une copie corrigée. Faux si le fichier ne peut pas servir (pas un jeu 3DS, contenu chiffré).
+func checkGame(path string, ask func(string) string) bool {
+	c, err := romread.Inspect(path)
+	if err != nil {
+		fmt.Println("Impossible de lire ce fichier :", err)
+		return false
+	}
+	pb := c.Problem()
+	if pb == "" {
+		return true
+	}
+	fmt.Println("Attention :", pb)
+	if !c.Decrypted {
+		return false
+	}
+	dst := romread.FixedName(path)
+	if _, err := os.Stat(dst); err == nil {
+		fmt.Printf("La copie corrigée existe déjà : %s. Ouvrez-la dans Azahar à la place de l'originale.\n", dst)
+		return true
+	}
+	st, _ := os.Stat(path)
+	q := fmt.Sprintf("Écrire la copie corrigée « %s » (%.1f Go, votre fichier n'est pas modifié) ? (o/N) : ", filepath.Base(dst), float64(st.Size())/1e9)
+	if r := strings.ToLower(ask(q)); r != "o" && r != "oui" && r != "y" {
+		fmt.Println("Pas de copie : si Azahar refuse le jeu, relancez coop ou lancez « coop verifier-jeu <fichier> ».")
+		return true // le contenu est lisible : les noms des lieux peuvent être lus quand même
+	}
+	last := -1
+	err = romread.WriteFixedCopy(path, dst, func(done, total int64) {
+		if pc := int(done * 100 / total); pc/10 != last/10 {
+			last = pc
+			fmt.Printf("  %d %%\n", pc)
+		}
+	})
+	if err != nil {
+		fmt.Println("Copie impossible :", err)
+		return true
+	}
+	fmt.Printf("Copie écrite : %s\nDans Azahar, ouvrez désormais ce fichier-là (File > Load File, ou glissez-le dans la fenêtre).\n", dst)
+	return true
+}
+
+// coop verifier-jeu <jeu.3ds> : dit si Azahar acceptera ce jeu, propose la copie corrigée sinon.
+func cmdCheckGame(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage : coop verifier-jeu <votre Pokémon X ou Y (.3ds)>")
+	}
+	p := cleanPath(args[0])
+	in := bufio.NewReader(os.Stdin)
+	if checkGame(p, func(q string) string {
+		fmt.Print(q)
+		s, _ := in.ReadString('\n')
+		return strings.TrimSpace(s)
+	}) {
+		if c, _ := romread.Inspect(p); c.Problem() == "" {
+			fmt.Println("Ce jeu convient : Azahar peut le lancer.")
+		}
+		return nil
+	}
+	return fmt.Errorf("ce fichier ne peut pas servir")
 }
 
 // coop lieux [-langue fr] <dump.3ds>
