@@ -38,6 +38,7 @@ type Client struct {
 	Log     *log.Logger
 
 	mu         sync.Mutex
+	helloMu    sync.Mutex // Hello.Game/GameVer changent quand le plugin se connecte (SetGame)
 	ws         *websocket.Conn
 	connected  atomic.Bool
 	stateSeq   atomic.Uint32
@@ -104,6 +105,13 @@ func (c *Client) SendState(s proto.State) {
 	c.send(context.Background(), proto.MustEncode(proto.TState, c.Hello.PeerID, s))
 }
 
+// SetGame : jeu du joueur (annoncé par le plugin), pris en compte à la prochaine (re)connexion.
+func (c *Client) SetGame(game string, ver int) {
+	c.helloMu.Lock()
+	c.Hello.Game, c.Hello.GameVer = game, ver
+	c.helloMu.Unlock()
+}
+
 // Emit crée un événement fiable : journalisé tout de suite, envoyé si connecté,
 // sinon renvoyé automatiquement à la prochaine connexion (via la resynchronisation).
 func (c *Client) Emit(kind string, data any) proto.Event {
@@ -154,7 +162,9 @@ func (c *Client) session(ctx context.Context) error {
 	ws.SetReadLimit(1024 * 1024)
 	defer ws.CloseNow()
 
+	c.helloMu.Lock()
 	hello := c.Hello
+	c.helloMu.Unlock()
 	hello.Proto = proto.Version
 	hello.Known = c.Journal.Known()
 	wctx, wcancel := context.WithTimeout(ctx, 10*time.Second)

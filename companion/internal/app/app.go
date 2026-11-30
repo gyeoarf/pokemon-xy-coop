@@ -23,7 +23,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.6.0"
+var AppVersion = "0.7.0"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -149,6 +149,9 @@ func (p *Player) Run(ctx context.Context) error {
 	} else {
 		p.Log.Printf("noms des lieux absents : lancez « zonenames <votre dump> » une fois pour afficher « Route 2 » au lieu de « zone 259 »")
 	}
+	if n, err := zones.LoadPlaces(filepath.Join(DataDir(), "places.json"), filepath.Join(DataDir(), "zoneplaces.json")); err == nil {
+		p.Log.Printf("Soul Link : %d cartes reliées à leur lieu de rencontre", n)
+	}
 	p.myZone, p.friendZone = -1, -1
 	id := peerIDIn(dir)
 	p.mu.Lock()
@@ -162,8 +165,7 @@ func (p *Player) Run(ctx context.Context) error {
 			p.mu.Lock()
 			p.game = h.Game()
 			p.mu.Unlock()
-			p.client.Hello.Game = h.Game() // pris en compte à la prochaine (re)connexion
-			p.client.Hello.GameVer = h.GameVer
+			p.client.SetGame(h.Game(), h.GameVer) // pris en compte à la prochaine (re)connexion
 			p.br.Send("NOTIFY Compagnon connecte")
 			p.status()
 			p.replayToLocal()

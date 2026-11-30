@@ -31,9 +31,9 @@ Plugin → compagnon
 | `TEAM <n> <espèce>,<niveau>,<pv>,<pvmax>,<statut>,<objet>,<nom> ...` | équipe du joueur (étape 2), relue toutes les 3 s, envoyée si elle change et au moins toutes les 15 s. `nom` = surnom, espaces remplacés par `_` ; par défaut c'est le nom de l'espèce dans la langue du joueur |
 | `NEAR 1` / `NEAR 0` | le joueur est à l'arrêt sur la case voisine de l'ami et tourné vers lui (ou ne l'est plus). Le compagnon renvoie la ligne telle quelle à tous les clients locaux : le plugin peut s'en servir pour ouvrir son menu quand on appuie sur A. Limite connue : ne dit pas si un dialogue du jeu est ouvert |
 | `LOOK <modèle> [sexe] [tenue hex]` | apparence du héros (pilote, à chaque carte et toutes les 15 s). `-` = inconnu. Aujourd'hui seul le modèle est lu (1 fille, 2 garçon) |
-| `TEAMJ <json>` | équipe complète (remplace `TEAM`), même forme que `state.team` : `sp lv hp hpmax st item name ec moves ability nature gender form shiny ball met egg` |
+| `TEAMJ <json>` | équipe complète (remplace `TEAM`), même forme que `state.team` : `sp lv hp hpmax st item name ec moves ability nature gender form shiny ball met egg ht` (`ht` = Pokémon échangé, PK6 +0x93 non nul ; 0.7) |
+| `SLMISS` | menu Soul Link du plugin : première rencontre de la carte courante ratée (0.7). Le compagnon répond par `NOTIFY` |
 | `EMOTE <id>` | emote choisie dans le menu du plugin (`salut bravo merci oui non attends suis rire gg aide`) |
-| *(à venir)* `EVT <type> ...` | captures, K.O., changement de zone (étape 3) |
 
 Compagnon → plugin
 
@@ -48,6 +48,7 @@ Compagnon → plugin
 | `GHOSTEMOTE <id>` | l'ami a fait une emote (pour une future animation du fantôme) |
 | `NEAR 1 <ami>` / `NEAR 0` | le joueur est devant l'ami (calculé par le pilote) : le plugin ouvre son menu sur A |
 | `FTEAM <n>` puis `FMON <i> <texte>` | équipe de l'ami, une ligne lisible par Pokémon (page « Voir son équipe ») |
+| `SL <n>` puis `SLL <i> <texte>` | page Soul Link toute prête (24 lignes au plus) : état du run, Pokémon à mettre au PC, un lieu par ligne (0.7) |
 | `CHAT <texte>` | message ou emote, ajouté à l'historique du plugin (6 derniers). Tout l'historique est rejoué quand le plugin se reconnecte |
 | `GHOST <zone> <x> <y> <z> <dir> <anim>` / `GHOST -` | position de l'ami (mêmes champs que `POS`) / l'ami est parti. Le destinataire n'affiche le personnage que si `zone` est la carte courante |
 
@@ -99,23 +100,34 @@ Il n'y a pas de serveur central : **chaque joueur garde une copie du journal**
 - Test automatique : `companion/internal/peer/peer_test.go` (événements créés hors ligne,
   puis resynchronisés sans doublon).
 
-Registre Soul Link (`companion/internal/soullink`, pas encore relié au jeu) : recalculé à partir du
-journal par une fonction pure, triée par `(at, origin, n)`, donc identique chez les deux joueurs.
-Événements : `sl_run {run, name, players}`, `sl_catch {run, loc, ec, sp, name}` (première rencontre
-du lieu), `sl_miss {run, loc}`, `sl_faint {run, ec}`, `sl_applied {run, ec}`. Un K.O. ou une rencontre
-ratée rompt le lien du lieu ; `ToApply(joueur)` liste ce que le jeu doit rendre inutilisable après le
-combat. Commande `/soullink` (état) et `/soullink nouveau` dans la fenêtre coop.
+Registre Soul Link (`companion/internal/soullink`) : recalculé à partir du journal par une fonction
+pure, triée par `(at, origin, n)`, donc identique chez les deux joueurs. Événements : `sl_run {run, name,
+players}`, `sl_catch {run, loc, ec, sp, name}` (première rencontre du lieu), `sl_miss {run, loc}`,
+`sl_faint {run, ec}`, `sl_applied {run, ec}`. Un K.O. ou une rencontre ratée rompt le lien du lieu.
+Commandes de la fenêtre coop : `/soullink` (état), `/soullink nouveau`, `/soullink rate`.
 
-À trancher plus tard (étape 3) : qui fait autorité en cas de conflit (deux captures « premières »
-sur la même zone à quelques secondes d'écart). Piste : ordre par `(at, origin)` déterministe,
-calculé à l'identique chez les deux joueurs à partir du même journal.
+Relié à l'équipe lue (0.7, `soullink.Observe`) : à chaque `TEAMJ`, le compagnon émet `sl_catch` pour un
+Pokémon jamais annoncé (ni œuf, ni échangé, `met` non nul ; le starter compte, à son lieu de rencontre) et
+`sl_faint` pour un Pokémon du run à 0 PV. La rupture d'un lien est annoncée chez les deux joueurs
+(`NOTIFY` + `CHAT`), avec le Pokémon à mettre au PC ; la page `SL/SLL` les liste (`soullink.Warnings`), comme
+une seconde capture sur un même lieu (ne compte pas). Une rencontre ratée se note au lieu de la carte où
+est le joueur (`zoneplaces.json`). **Le jeu n'est pas modifié** : c'est le joueur qui range le Pokémon au PC
+(étape 3 : le rendre inutilisable automatiquement après le combat).
+
+Limites connues [H, à vérifier dans le vrai jeu] : seule l'équipe est lue, donc une capture envoyée
+directement au PC (équipe pleine) n'est notée qu'en arrivant dans l'équipe ; on suppose que l'indice du
+nom de lieu d'une zone (+0x1C) est la même numérotation que le « lieu de rencontre » des Pokémon ;
+un K.O. soigné en moins de 3 s (relecture de l'équipe) passerait inaperçu.
+
+Conflit entre deux captures « premières » sur un même lieu : tranché par l'ordre `(at, origin, n)`,
+identique chez les deux joueurs.
 
 ## Noms des lieux (aucun fichier du jeu distribué)
 
 `zonenames [-langue fr] <dump du joueur.3ds>` lit le jeu du joueur sur sa machine et écrit, dans le dossier
 de données du compagnon : `zones.json` (numéro de zone → nom du lieu, 360 zones) et `places.json` (indice de
-lieu → nom ; c'est l'indice « lieu de rencontre » enregistré dans chaque Pokémon). Le compagnon charge
-`zones.json` au démarrage ; sans lui, la ligne `TOP` affiche « zone N ».
+lieu → nom ; c'est l'indice « lieu de rencontre » enregistré dans chaque Pokémon) et, depuis la 0.7,
+`zoneplaces.json` (zone → indice de lieu, pour le Soul Link). Le compagnon charge ces fichiers au démarrage ; sans lui, la ligne `TOP` affiche « zone N ».
 Sources dans le jeu : en-têtes de zone = dernier fichier de `a/0/1/2` (0x38 octets par zone, indice du nom
 en +0x1C sur 10 bits) ; noms = fichier de texte 72 de `a/0/7/<langue>` (2 ja, 4 en, 5 fr, 6 it, 7 de, 8 es, 9 ko).
 
@@ -154,3 +166,8 @@ UDP dans un message WebSocket binaire (`internal/roomrelay`).
   invité sur la même machine GitHub) : 500 datagrammes de 1200 octets, 0 perte, aller-retour médian 14 ms.
   Pas encore vérifié : échange ou combat complet dans le jeu, entre deux ordinateurs éloignés.
 - Options `-salon` de `coop host` / `coop join` (vide = désactivé).
+- Reprise après coupure (0.7) : l'invité ouvre `/room?s=<session>` (identifiant tiré au hasard par source
+  UDP) et refait le lien tout seul s'il tombe ; l'hôte garde 2 min la socket UDP de la session, donc le
+  salon voit la même adresse et ENet continue au lieu d'expulser le joueur. Sans `s` (compagnon 0.6), pas
+  de reprise. Vérifié avec le vrai `azahar-room` et deux vrais membres : coupure de 3 s au milieu de
+  2000 paquets Wi-Fi dans chaque sens, aucun membre sorti, 2000/2000 reçus de chaque côté.

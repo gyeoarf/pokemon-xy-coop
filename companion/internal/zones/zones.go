@@ -57,14 +57,13 @@ var (
 // indice du lieu), écrits par « coop lieux ». Renvoie le nombre de zones reliées à un lieu.
 func LoadPlaces(placesPath, zonePlacesPath string) (int, error) {
 	var ps []string
-	if b, err := os.ReadFile(placesPath); err == nil {
-		json.Unmarshal(b, &ps)
-	}
-	b, err := os.ReadFile(zonePlacesPath)
-	if err != nil {
+	if b, err := os.ReadFile(placesPath); err == nil && json.Unmarshal(b, &ps) == nil {
 		mu.Lock()
 		places = ps
 		mu.Unlock()
+	}
+	b, err := os.ReadFile(zonePlacesPath)
+	if err != nil {
 		return 0, err
 	}
 	var m map[string]uint16
@@ -73,7 +72,6 @@ func LoadPlaces(placesPath, zonePlacesPath string) (int, error) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	places = ps
 	for k, v := range m {
 		if n, err := strconv.ParseUint(k, 10, 16); err == nil {
 			zonePlaces[uint16(n)] = v
