@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.9, KIT À ESSAYER. Vu dans le vrai jeu (deux jeux sur le Mac de
+Version de test 0.9.1, KIT À ESSAYER. Vu dans le vrai jeu (deux jeux sur le Mac de
 l'organisateur) : les combats par le salon, le Soul Link (captures notées, rencontre ratée,
 lien rompu annoncé, blocage à 0 PV gardé après sauvegarde). Pas encore vu : le nouvel écran
 d'équipe de l'ami, la page Soul Link du plugin, un échange, deux ordinateurs éloignés.

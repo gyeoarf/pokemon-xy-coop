@@ -132,6 +132,84 @@ namespace TeamScreen
             s.Draw(t, cx - w / 2, cy - 5, c, Color(0, 0, 0, 0));
     }
 
+    // Fond de l'écran du bas, comme le pic1 « 4c » de pokelist_lower.bclyt : texture pokelist_bg répétée
+    // (matrice du matériau : rotation -30°, échelle 20 x 20) multipliée par un dégradé bilinéaire des
+    // quatre couleurs de sommet (haut-gauche C4F4C2, haut-droit 7CD0B8, bas-gauche 5DAC95, bas-droit 296A57).
+    static void LayoutBackground(const Screen &s, int w, int h, const Image *tex)
+    {
+        static const int kC[4][3] = {{0xC4, 0xF4, 0xC2}, {0x7C, 0xD0, 0xB8}, {0x5D, 0xAC, 0x95}, {0x29, 0x6A, 0x57}};
+        const float c30 = 0.8660254f, s30 = -0.5f; // rotation -30°
+        for (int y = 0; y < h; y++)
+        {
+            const int ty = y * 256 / h;
+            int left[3], right[3];
+            for (int k = 0; k < 3; k++)
+            {
+                left[k] = (kC[0][k] * (256 - ty) + kC[2][k] * ty) / 256;
+                right[k] = (kC[1][k] * (256 - ty) + kC[3][k] * ty) / 256;
+            }
+            for (int x = 0; x < w; x++)
+            {
+                const int tx = x * 256 / w;
+                int c[3];
+                for (int k = 0; k < 3; k++)
+                    c[k] = (left[k] * (256 - tx) + right[k] * tx) / 256;
+                if (tex)
+                {
+                    float du = (float)x / w - 0.5f, dv = (float)y / h - 0.5f;
+                    float ru = (du * c30 - dv * s30) * 20.f, rv = (du * s30 + dv * c30) * 20.f;
+                    int u = (int)((ru - (float)(int)ru + 1.f) * tex->w) % tex->w;
+                    int v = (int)((rv - (float)(int)rv + 1.f) * tex->h) % tex->h;
+                    const uint8_t *p = tex->At(u < 0 ? u + tex->w : u, v < 0 ? v + tex->h : v);
+                    for (int k = 0; k < 3; k++)
+                        c[k] = c[k] * p[k] / 255;
+                }
+                s.DrawPixel(x, y, Color(c[0], c[1], c[2]));
+            }
+        }
+    }
+
+    // Dégradé vertical simple (écran du haut du jeu sur cet écran).
+    static void VerticalGradient(const Screen &s, int w, int h, const Color &top, const Color &bottom)
+    {
+        for (int y = 0; y < h; y++)
+        {
+            int t = y * 255 / (h - 1);
+            s.DrawRect(0, y, w, 1, Color((top.r * (255 - t) + bottom.r * t) / 255, (top.g * (255 - t) + bottom.g * t) / 255,
+                                         (top.b * (255 - t) + bottom.b * t) / 255));
+        }
+    }
+
+    // Texte avec contour noir d'un pixel et léger gras (niveau, PV : blanc cerné de noir comme le jeu).
+    static void OutlinedText(const Screen &s, const std::string &t, int x, int y, const Color &fg, bool sys)
+    {
+        static const Color kBlack(16, 16, 16);
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 2; dx++)
+                if (dx || dy)
+                {
+                    if (sys) s.DrawSysfont(t, x + dx, y + dy, kBlack);
+                    else s.Draw(t, x + dx, y + dy, kBlack, Color(0, 0, 0, 0));
+                }
+        for (int dx = 0; dx <= 1; dx++)
+        {
+            if (sys) s.DrawSysfont(t, x + dx, y, fg);
+            else s.Draw(t, x + dx, y, fg, Color(0, 0, 0, 0));
+        }
+    }
+
+    static void OutlinedCenter(const Screen &s, const std::string &t, int cx, int cy, const Color &fg)
+    {
+        int w = (int)OSD::GetTextWidth(true, t);
+        OutlinedText(s, t, cx - w / 2, cy - 8, fg, true);
+    }
+
+    static void BoldText(const Screen &s, const std::string &t, int x, int y, const Color &c)
+    {
+        s.DrawSysfont(t, x, y, c);
+        s.DrawSysfont(t, x + 1, y, c);
+    }
+
     static std::shared_ptr<const Image> IconFor(const LocalLink::MonCard &m)
     {
         return m.icon.empty() ? nullptr : LocalLink::GetImage(m.icon);
@@ -157,13 +235,9 @@ namespace TeamScreen
 
     static void DrawBackgroundBottom(const Screen &s)
     {
-        if (auto bg = Ui("pokelist_bg"))
-        {
-            Tile(s, *bg, 0, 0, 320, 210);
-            s.DrawRect(0, 210, 320, 30, kDark);
-        }
-        else
-            Background(s, 320);
+        auto bg = Ui("pokelist_bg");
+        LayoutBackground(s, 320, 210, bg.get());
+        s.DrawRect(0, 210, 320, 30, Color(229, 229, 229)); // barre claire du bas, comme le jeu
     }
 
     static void DrawBase(const Screen &s, int slot)
@@ -205,9 +279,13 @@ namespace TeamScreen
             if (auto it = Ui("item_hold_icon"))
                 Blit(s, *it, cx - 50, cy - 5, 10, 10);
         // Nom (gauche à cx - 40, centre vertical cy - 5) et sexe (centré en cx + 66).
-        s.DrawSysfont(m.name.substr(0, 12), cx - 40, cy - 13, Color::White);
+        BoldText(s, m.name.substr(0, 12), cx - 40, cy - 13, Color(0, 0, 0));
         if (!m.egg && m.gender < 2)
-            TextCenter(s, m.gender == 0 ? "♂" : "♀", cx + 66, cy - 5, m.gender == 0 ? kMale : kFemale, true);
+        {
+            const char *g = m.gender == 0 ? "♂" : "♀";
+            int gw = (int)OSD::GetTextWidth(true, g);
+            BoldText(s, g, cx + 66 - gw / 2, cy - 13, m.gender == 0 ? Color(0, 112, 248) : Color(248, 72, 128));
+        }
         if (m.egg)
             return;
         // Niveau, ou pastille de statut à sa place (50 x 10 centrée en (25, 23)).
@@ -218,8 +296,8 @@ namespace TeamScreen
             Pill(s, cx, cy - 29, m.status, m.status == "KO" ? kSelMark : Color(200, 150, 40), Color::White);
         else
         {
-            TextCenter(s, "N.", cx + 10, cy - 23, Color::White, false);
-            s.Draw(std::to_string(m.level), cx + 20, cy - 28, Color::White, Color(0, 0, 0, 0));
+            OutlinedCenter(s, "N.", cx + 10, cy - 23, Color::White);
+            OutlinedText(s, std::to_string(m.level), cx + 20, cy - 31, Color::White, true);
         }
         // Barre de PV : cadre 80 x 10 en (-15, +10) ; jauge 64 x 4 partant de x = -41.
         if (auto bar = Ui("hp_bar"))
@@ -239,40 +317,41 @@ namespace TeamScreen
         if (fw > 0)
         {
             const Color &c = kHp[TeamLayout::HpColor(m.hp, m.hpMax)];
-            if (filler)
-                Blit(s, *filler, cx - 41, cy + 8, fw, 4, 255, &c);
+            if (filler) // couleurs de sommet du jeu : blanc en haut, 969696 en bas, puis teinte des PV
+                for (int row = 0; row < 4; row++)
+                {
+                    int f = 255 - (255 - 0x96) * row / 3;
+                    Color rc(c.r * f / 255, c.g * f / 255, c.b * f / 255);
+                    Blit(s, *filler, cx - 41, cy + 8 + row, fw, 1, 255, &rc);
+                }
             else
                 s.DrawRect(cx - 41, cy + 8, fw, 4, c);
         }
         // PV : actuels centrés en -35, « / » en -15, max en +5 (ligne cy + 20).
-        TextCenter(s, std::to_string(m.hp), cx - 35, cy + 20, Color::White, false);
-        TextCenter(s, "/", cx - 15, cy + 20, Color::White, false);
-        TextCenter(s, std::to_string(m.hpMax), cx + 5, cy + 20, Color::White, false);
-        if (selected && !card) // curseur de repli ; le jeu change l'image de la carte
+        OutlinedCenter(s, std::to_string(m.hp), cx - 35, cy + 20, Color::White);
+        OutlinedCenter(s, "/", cx - 15, cy + 20, Color::White);
+        OutlinedCenter(s, std::to_string(m.hpMax), cx + 5, cy + 20, Color::White);
+        if (selected) // curseur du jeu : quatre crochets rouges aux coins de la carte
         {
-            const int L = 10, T = 3;
-            s.DrawRect(r.x, r.y, L, T, kSelMark);                 s.DrawRect(r.x, r.y, T, L, kSelMark);
-            s.DrawRect(r.x + r.w - L, r.y, L, T, kSelMark);       s.DrawRect(r.x + r.w - T, r.y, T, L, kSelMark);
-            s.DrawRect(r.x, r.y + r.h - T, L, T, kSelMark);       s.DrawRect(r.x, r.y + r.h - L, T, L, kSelMark);
-            s.DrawRect(r.x + r.w - L, r.y + r.h - T, L, T, kSelMark); s.DrawRect(r.x + r.w - T, r.y + r.h - L, T, L, kSelMark);
+            const int L = 12, T = 3, x0 = r.x + 1, y0 = r.y, x1 = r.x + r.w - 1, y1 = r.y + r.h;
+            s.DrawRect(x0, y0, L, T, kSelMark);         s.DrawRect(x0, y0, T, L, kSelMark);
+            s.DrawRect(x1 - L, y0, L, T, kSelMark);     s.DrawRect(x1 - T, y0, T, L, kSelMark);
+            s.DrawRect(x0, y1 - T, L, T, kSelMark);     s.DrawRect(x0, y1 - L, T, L, kSelMark);
+            s.DrawRect(x1 - L, y1 - T, L, T, kSelMark); s.DrawRect(x1 - T, y1 - L, T, L, kSelMark);
         }
     }
 
     static void DrawTop(const Screen &s, const LocalLink::Snapshot &st, int sel)
     {
-        if (auto bg = Ui("pokelist_bg"))
-            Tile(s, *bg, 0, 0, 400, 240);
-        else
-            Background(s, 400);
+        // Écran du haut du jeu sur cet écran : dégradé vert (haut 85,147,122 ; bas 140,193,156).
+        VerticalGradient(s, 400, 240, Color(85, 147, 122), Color(140, 193, 156));
         RoundRect(s, 10, 8, 380, 26, 10, kDark);
         std::string title = "Equipe de " + (st.nearName.empty() ? std::string("l'ami") : st.nearName);
         s.DrawSysfont(title, 22, 13, Color::White);
-        RoundRect(s, 10, 42, 380, 170, 14, kCardEdge);
-        RoundRect(s, 13, 45, 374, 164, 12, kCardFill);
         if (st.teamCount < 0)
-            s.DrawSysfont("Equipe pas encore recue.", 26, 60, kText);
+            OutlinedText(s, "Equipe pas encore recue.", 26, 60, Color::White, true);
         else if (st.teamCount == 0)
-            s.DrawSysfont("Aucun Pokemon.", 26, 60, kText);
+            OutlinedText(s, "Aucun Pokemon.", 26, 60, Color::White, true);
         else if (sel >= 0 && sel < 6 && st.cards[sel].valid)
         {
             const std::string &d = !st.cards[sel].detail.empty() ? st.cards[sel].detail : st.team[sel];
@@ -290,15 +369,15 @@ namespace TeamScreen
             int y = 52;
             for (size_t i = 0; i < parts.size(); i++)
             {
-                s.DrawSysfont(parts[i].substr(0, 44), 26, y, i == 0 ? kDark : kText);
-                y += (i == 0 ? 20 : 15);
+                OutlinedText(s, parts[i].substr(0, 34), 22, y, Color::White, true);
+                y += (i == 0 ? 22 : 17);
             }
         }
     }
 
     static void s_help(const Screen &s)
     {
-        s.Draw("Croix / stylet : choisir     B : fermer", 46, 222, Color::White, Color(0, 0, 0, 0));
+        s.DrawSysfont("Croix / stylet : choisir     B : fermer", 40, 217, Color(60, 60, 60));
     }
 
     void Show(void)
