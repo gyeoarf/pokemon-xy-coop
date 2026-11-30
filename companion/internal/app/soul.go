@@ -130,11 +130,12 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 		p.sl.over = &over
 	} else if run.Over != *p.sl.over {
 		*p.sl.over = run.Over
+		msg := "Soul Link : le run continue"
 		if run.Over {
-			p.showChat("Soul Link : toute l'equipe de "+p.who(run.OverWhy, me)+" est K.O., fin du run (/soullink continuer pour poursuivre)", true)
-		} else {
-			p.showChat("Soul Link : le run continue", true)
+			msg = "Soul Link : toute l'equipe de " + p.who(run.OverWhy, me) + " est K.O., fin du run (/soullink continuer pour poursuivre)"
 		}
+		p.Log.Printf("%s", msg) // aussi dans le journal : un joueur sans plugin le voit
+		p.showChat(msg, true)
 	}
 	p.sendSoulLines(p.soulLines(run, me, team))
 	if p.SoulBlock && p.br != nil {
