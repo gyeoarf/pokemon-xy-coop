@@ -98,8 +98,13 @@ namespace LocalLink
         auto img = key.empty() ? nullptr : GetImage(key);
         if (img && img->w <= 340 && GetImage("ui:menu_win_lu"))
         {
+            // Même message deux fois en moins de 3 s (« Compagnon connecté » à la connexion) : une seule fenêtre.
+            static uint64_t lastAt = 0;
+            uint64_t now = NowMs();
             LightLock_Lock(&s_lock);
-            PushToast(s_state, key);
+            if (key != s_state.toast[0] || now - lastAt > 3000)
+                PushToast(s_state, key);
+            lastAt = now;
             LightLock_Unlock(&s_lock);
         }
         else
