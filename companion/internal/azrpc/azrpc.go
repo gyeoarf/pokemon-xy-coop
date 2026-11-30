@@ -119,6 +119,7 @@ func (c *Client) SelectGame() (uint64, error) {
 
 const (
 	saveSit   = 0x08C67180 // u16 zone, u16 direction, +0x10 : x, y, z (float32)
+	busyFlag  = 0x08C67028 // u8 : 0 = le joueur est libre, 1 = dialogue, scène, combat ou menu
 	pool      = 0x08D03924 // réserve des personnages de la carte
 	slotSize  = 0xAA8
 	slotCount = 19
@@ -199,6 +200,17 @@ func (c *Client) Zone() (uint16, error) {
 		return 0, err
 	}
 	return u16(d), nil
+}
+
+// Busy dit si le jeu a retiré la main au joueur : dialogue ou panneau ouvert, scène scriptée, combat,
+// menu (équipe, sac, sauvegarde). Vérifié en jeu le 30/11 sur X 1.0 (dialogue et menu X), et sur 96
+// relevés d'une vraie partie : 0 chaque fois que le joueur pouvait marcher, 1 sinon.
+func (c *Client) Busy() (bool, error) {
+	d, err := c.Read(busyFlag, 1)
+	if err != nil {
+		return false, err
+	}
+	return d[0] != 0, nil
 }
 
 // Player lit l'état du joueur (player = emplacement dont l'identifiant vaut 0xFF).
