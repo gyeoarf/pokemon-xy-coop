@@ -225,5 +225,6 @@ Objet tenu : a/0/9/7. Positions : pokelist_lower.bclyt (cartes 160x60, centres (
 (80,10) (-80,-45) (80,-55), origine au centre de l'écran, y vers le haut). Outil de contrôle :
 `go run ./cmd/romgfx -rom <jeu> -ecran-equipe [-o dossier hors dépôt]`.
 Polices (0.9.3) [V] : a/1/8/5@216 = texte courant cbf_std_kujira (cellule 24x30, A4, nom et sexe à 19 px)
-et a/1/8/5@2567076 = police à contour en pixels (13x15, LA4 : luminance 0 = contour, 15 = intérieur ;
-niveau et PV à la taille d'origine). Formats des feuilles numérotés comme le GPU (11 = A4, 9 = LA4).
+et a/1/8/5@3241664 = petite police des chiffres (13x11, RGBA4, blanc cerné de noir dans les pixels ;
+niveau, « / » et PV à la taille d'origine ; « N. » absent : dessiné par le plugin). Formats des feuilles
+numérotés comme le GPU (11 = A4, 4 = RGBA4). a/1/8/5@2567076 (13x15, LA4) n'est pas celle des cartes.

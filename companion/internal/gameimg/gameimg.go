@@ -37,11 +37,12 @@ var langSub = map[string]int{"ja": 0, "en": 1, "fr": 2, "it": 3, "de": 4, "es": 
 
 // Polices du jeu, trouvées dans X 1.0 le 30/11 [V] (a/1/8/5, positions depuis le début du fichier) :
 // FontSpec = texte courant (cbf_std_kujira : nom et sexe des cartes, cellule 24x30, A4) ;
-// OutlineFontSpec = police à contour en pixels (niveau et PV : blanc cerné de noir, cellule 13x15, LA4).
+// OutlineFontSpec = petite police des chiffres (niveau et PV : blanc cerné de noir dans les pixels,
+// cellule 13x11, RGBA4 ; chiffres, « / » et quelques signes seulement ; six copies identiques suivent).
 // Format « chemin[:entrée[:sous-fichier]][@position] ». Les variables d'environnement COOP_POLICE et
 // COOP_POLICE_CONTOUR les remplacent pour essayer sans recompiler (COOP_POLICE_RETOURNEE=1 : feuilles
 // retournées).
-var FontSpec, OutlineFontSpec = "a/1/8/5@216", "a/1/8/5@2567076"
+var FontSpec, OutlineFontSpec = "a/1/8/5@216", "a/1/8/5@3241664"
 
 type Source struct {
 	Font        *gfx.Font // nil : le plugin écrit avec sa propre police
@@ -223,6 +224,9 @@ func loadFont(r *romread.Rom, spec string, flip bool) (*gfx.Font, error) {
 // taille d'origine ; à défaut, police courante cernée de noir), sinon police courante à la hauteur voulue.
 func (s *Source) Text(text string, height, outline int) *image.NRGBA {
 	if outline > 0 && s.OutlineFont != nil {
+		if !s.OutlineFont.Has(text) { // « N. » absent de la police des chiffres : le plugin le dessine
+			return nil
+		}
 		return s.OutlineFont.Render(text, 0, 0)
 	}
 	if s.Font == nil {

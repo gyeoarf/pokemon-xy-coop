@@ -341,6 +341,13 @@ func tryFont(rom, spec string) {
 			os.Exit(1)
 		}
 		fmt.Printf("police : hauteur de ligne %d, cellule %dx%d, ligne de base %d\n", f.LineFeed, f.CellW, f.CellH, f.Baseline)
+		if rs := f.Runes(); len(rs) <= 200 && !flip {
+			fmt.Print("caractères :")
+			for _, r := range rs {
+				fmt.Printf(" U+%04X(%q)", r, r)
+			}
+			fmt.Println()
+		}
 		name := "police_endroit"
 		if flip {
 			name = "police_retournee"

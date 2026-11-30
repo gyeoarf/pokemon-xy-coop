@@ -120,7 +120,10 @@ func (p *Player) textFields(i int, m proto.TeamMon, name string) []string {
 		p.mu.Unlock()
 		if !done {
 			img := p.Text(f.text, f.size, f.outline)
-			if img == nil {
+			if img == nil { // pas de rendu possible : le plugin écrit lui-même ce champ
+				p.mu.Lock()
+				delete(p.iconsSent, key)
+				p.mu.Unlock()
 				continue
 			}
 			for _, l := range imageLines(key, img) {

@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"sort"
 )
 
 // Police du jeu (BCFNT, « CFNT ») : feuilles de glyphes (TGLP), largeurs (CWDH), table des caractères
@@ -154,6 +155,26 @@ func (f *Font) pixelAt(i, x, y int) (lum, alpha int) {
 	}
 	o := py*s.Stride + 4*px
 	return int(s.Pix[o]), int(s.Pix[o+3])
+}
+
+// Has : tous les caractères du texte sont dans la police.
+func (f *Font) Has(text string) bool {
+	for _, r := range text {
+		if _, ok := f.cmap[r]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// Runes : caractères de la police, triés.
+func (f *Font) Runes() []rune {
+	out := make([]rune, 0, len(f.cmap))
+	for r := range f.cmap {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
 }
 
 // Width : largeur du texte à la taille d'origine.
