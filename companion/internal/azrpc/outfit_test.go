@@ -51,12 +51,36 @@ func TestSpawnGhostOutfit(t *testing.T) {
 		t.Fatalf("%d tenue(s) demandée(s) pour rien", len(asked))
 	}
 
+	// Champs enregistrés du joueur, à retrouver dans le fantôme (déguisement pour la sauvegarde).
+	mine := make([]byte, 0x40)
+	for i := range mine {
+		mine[i] = byte(0xA0 + i)
+	}
+	c.Write(player.Addr+0x87C, mine[:0x18])
+	c.Write(player.Addr+0x998, mine[:8])
+	c.Write(player.Addr+0x9A4, mine)
 	g, err := c.SpawnGhostOutfit(player, 12, 2, look)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if f.Frozen() || f.CreatedModel() != 2 || g.EventID != GhostIDLook {
 		t.Fatalf("figé %v, modèle %d, identifiant %#x", f.Frozen(), f.CreatedModel(), g.EventID)
+	}
+	if g.Model != 1 {
+		t.Fatalf("modèle du fantôme annoncé : %d", g.Model)
+	}
+	for _, fl := range savedFields {
+		a, _ := c.Read(player.Addr+fl[0], fl[1])
+		b, _ := c.Read(g.Addr+fl[0], fl[1])
+		if string(a) != string(b) {
+			t.Fatalf("champ %#x du fantôme non déguisé", fl[0])
+		}
+	}
+	if err := c.DestroyGhost(g); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := c.Read(g.Addr+4, 1); h[0]&1 != 0 || f.destroyed != 1 {
+		t.Fatal("fantôme non retiré")
 	}
 	asked, _ := f.Outfits()
 	if len(asked) != 1 || asked[0][3] != 1 || asked[0][1] != 1 {

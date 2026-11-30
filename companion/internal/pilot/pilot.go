@@ -228,6 +228,7 @@ func Run(ctx context.Context, o Options) error {
 	var player, ghost azrpc.Slot
 	havePlayer, haveGhost := false, false
 	created := false     // fantôme créé par le jeu (porte d'appel) plutôt qu'emprunté
+	ghostReal := false   // fantôme créé dans cette session avec la vraie apparence de l'ami
 	var ghostAnim uint16 // dernière animation appliquée au fantôme créé
 	var lastAnimTry time.Time
 	lastNear := false
@@ -330,7 +331,8 @@ func Run(ctx context.Context, o Options) error {
 				}
 				for _, s := range sl { // déjà créé (pilote relancé, ou revenu avec la sauvegarde) ?
 					if (s.EventID == azrpc.GhostID || s.EventID == azrpc.GhostIDLook) && !gateRefused {
-						ghost, haveGhost, created = s, true, true
+						// Revenu avec la sauvegarde : déguisé en double du joueur, donc « simple ».
+						ghost, haveGhost, created, ghostReal = s, true, true, false
 					}
 				}
 				// Sinon, il sera créé quand l'ami arrivera sur la carte, avec son apparence si possible.
@@ -394,7 +396,9 @@ func Run(ctx context.Context, o Options) error {
 		// Un fantôme « simple » déjà là (revenu avec la sauvegarde, ou créé avant de connaître la tenue
 		// de l'ami) est remplacé par le vrai personnage dès que son apparence est connue.
 		mu.Lock()
-		upgrade := haveGhost && created && ghost.EventID == azrpc.GhostID && !lookRefused && azrpc.LookOK(friendLook)
+		// Une seule tenue d'ami par carte : pas de remplacement quand l'ami change de tenue (la libération
+		// de l'ancienne tenue n'est pas encore essayée dans le jeu).
+		upgrade := haveGhost && created && !ghostReal && !lookRefused && azrpc.LookOK(friendLook)
 		mu.Unlock()
 		if (!haveGhost || upgrade) && o.GhostMode == "cree" && !gateRefused && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
 			mu.Lock()
@@ -417,10 +421,12 @@ func Run(ctx context.Context, o Options) error {
 						spawnLook = wr.SpawnGhostOutfit // garçon chez une joueuse ou l'inverse
 					}
 					if g, err := spawnLook(player, st.Zone, fm, fl); err == nil {
-						if upgrade { // l'ancien fantôme simple est rangé sous le sol
-							wr.PlaceGhost(ghost, [3]float32{st.Pos[0], st.Pos[1] - 3000, st.Pos[2]}, 0)
+						if upgrade { // l'ancien fantôme simple est retiré (rangé sous le sol si le jeu refuse)
+							if err := wr.DestroyGhost(ghost); err != nil {
+								wr.PlaceGhost(ghost, [3]float32{st.Pos[0], st.Pos[1] - 3000, st.Pos[2]}, 0)
+							}
 						}
-						ghost, haveGhost, created = g, true, true
+						ghost, haveGhost, created, ghostReal = g, true, true, true
 						ghostAnim = 0
 						lg.Printf("fantôme créé avec la vraie apparence de l'ami (emplacement %d, modèle %d)", g.Index, fm)
 						continue
@@ -439,7 +445,7 @@ func Run(ctx context.Context, o Options) error {
 				if g, err := wr.SpawnGhost(player, st.Zone, model); err != nil {
 					lg.Printf("création du fantôme : %v", err)
 				} else {
-					ghost, haveGhost, created = g, true, true
+					ghost, haveGhost, created, ghostReal = g, true, true, false
 					lg.Printf("fantôme créé (emplacement %d, modèle %d)", g.Index, model)
 				}
 			}

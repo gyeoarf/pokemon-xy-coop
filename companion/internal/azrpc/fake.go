@@ -51,6 +51,7 @@ type Fake struct {
 	anims        map[uint16]int
 	// Tenues demandées (en-têtes reçus par la demande de tenue) et libérées.
 	outfitAsked, outfitFreed [][]byte
+	destroyed                int
 }
 
 const fakeResMgr = 0x08E00000
@@ -288,6 +289,12 @@ func (f *Fake) frame() {
 			f.w32(fakeCreatedAct, actorVT)
 			f.created, ret = a, a
 		}
+	case fnDestroyNPC:
+		f.w32(r0+0x97C, 0)
+		if r0 == f.created {
+			f.created = 0
+		}
+		f.destroyed++
 	case fnSetAnim:
 		if r0 == fakeCreatedAct {
 			f.write(fakeCreatedAct+0x4E, []byte{byte(r1)})

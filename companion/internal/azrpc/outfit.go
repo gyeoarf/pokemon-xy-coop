@@ -148,7 +148,7 @@ func (c *Client) SpawnGhostOutfit(player Slot, zone uint16, model uint16, look [
 		}
 		for _, s := range sl {
 			if s.Addr == addr && s.EventID == GhostIDLook {
-				return s, nil
+				return c.disguised(player, s)
 			}
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -47,6 +48,17 @@ func (c *Client) ReadLook(player Slot) ([]byte, error) {
 		return nil, err
 	}
 	return append(append([]byte{}, d[:lookHead]...), d[lookHead+4:]...), nil
+}
+
+// disguised déguise le fantôme qui vient d'être créé ; en cas d'échec il est retiré (une sauvegarde
+// faite avec lui pourrait ne plus se charger).
+func (c *Client) disguised(player, g Slot) (Slot, error) {
+	if err := c.DisguiseGhost(player, g); err != nil {
+		c.DestroyGhost(g)
+		return Slot{}, fmt.Errorf("fantôme retiré, déguisement impossible : %w", err)
+	}
+	g.Model = player.Model
+	return g, nil
 }
 
 // LookOK dit si une apparence a une longueur connue (complète, ou celle des kits 0.9.x).
@@ -170,12 +182,53 @@ func (c *Client) SpawnGhostLook(player Slot, zone uint16, model uint16, look []b
 		}
 		for _, s := range sl {
 			if s.Addr == addr && s.EventID == GhostIDLook {
-				return s, nil
+				return c.disguised(player, s)
 			}
 		}
 	}
 	c.DropForeignGhostSlots(player)
 	return g, errors.New("le jeu n'a pas construit le personnage de l'ami (apparence refusée)")
+}
+
+// Champs de l'emplacement relus par le jeu au chargement d'une sauvegarde (relevé par le fil du Mac le
+// 30/11) : modèle (u16 en +0x10), copie de l'entrée de la table des modèles (0x18 octets en +0x87C),
+// en-tête d'apparence (8 octets en +0x998) et liste des pièces (0x40 octets en +0x9A4). Le pointeur
+// en +0x9A0 n'est pas recopié.
+var savedFields = [][2]uint32{{0x10, 2}, {0x87C, 0x18}, {lookOff, lookHead}, {lookOff + lookHead + 4, lookItems}}
+
+// DisguiseGhost recopie dans l'emplacement du fantôme les champs enregistrés du joueur. Le personnage
+// affiché ne change pas (ces champs ne servent qu'à sa construction), mais une sauvegarde faite avec ce
+// fantôme contient un simple double du héros local : elle se recharge. Sans cela, un fantôme de l'autre
+// sexe rend la sauvegarde inchargeable (écran noir définitif, vu sur le Mac le 30/11).
+func (c *Client) DisguiseGhost(player, ghost Slot) error {
+	for _, f := range savedFields {
+		d, err := c.Read(player.Addr+f[0], f[1])
+		if err != nil {
+			return err
+		}
+		if err := c.Write(ghost.Addr+f[0], d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fnDestroyNPC détruit le corps d'un personnage de la carte (relevé et essayé à la main sur le Mac le 30/11).
+const fnDestroyNPC = 0x003D9A9C
+
+// DestroyGhost retire un fantôme créé : corps détruit par le jeu, puis emplacement libéré (bit 0 de +4).
+func (c *Client) DestroyGhost(g Slot) error {
+	if g.EventID != GhostID && g.EventID != GhostIDLook {
+		return errors.New("ce personnage n'est pas un fantôme de coop")
+	}
+	if _, err := c.Call(fnDestroyNPC, g.Addr); err != nil {
+		return err
+	}
+	h, err := c.Read(g.Addr+4, 1)
+	if err != nil {
+		return err
+	}
+	return c.Write(g.Addr+4, []byte{h[0] &^ 1})
 }
 
 // DropForeignGhostSlots libère les emplacements de fantôme restés sans personnage affiché et dont le
