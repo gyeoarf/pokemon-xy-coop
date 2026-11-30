@@ -110,8 +110,9 @@ func Run(ctx context.Context, o Options) error {
 	var mu sync.Mutex
 	var buf []sample
 	hidden := true
-	var friendModel uint16 // modèle du héros de l'ami (GHOSTLOOK), 0 = inconnu
-	var friendLook []byte  // apparence complète de l'ami (en-tête + pièces), si connue
+	var friendModel uint16    // modèle du héros de l'ami (GHOSTLOOK), 0 = inconnu
+	var friendLook []byte     // apparence complète de l'ami (en-tête + pièces), si connue
+	var block map[uint32]bool // Soul Link (SLBLOCK) : Pokémon à garder à 0 PV, expérimental
 	var conn net.Conn
 	send := func(s string) {
 		mu.Lock()
@@ -158,6 +159,18 @@ func Run(ctx context.Context, o Options) error {
 							friendLook = b
 						}
 					}
+					mu.Unlock()
+					continue
+				}
+				if len(f) >= 1 && f[0] == "SLBLOCK" { // SLBLOCK [ec hex ...] : liste complète, vide = rien
+					m := map[uint32]bool{}
+					for _, x := range f[1:] {
+						if v, err := strconv.ParseUint(x, 16, 32); err == nil && v != 0 {
+							m[uint32(v)] = true
+						}
+					}
+					mu.Lock()
+					block = m
 					mu.Unlock()
 					continue
 				}
@@ -217,6 +230,8 @@ func Run(ctx context.Context, o Options) error {
 	warned := false
 	lastPos := time.Time{}
 	lastInfo := time.Now()
+	var lastMove time.Time // dernier pas du joueur dans le décor : preuve qu'il n'est ni en combat ni dans un menu
+	var lastMovePos [3]float32
 	var lastTeam time.Time // équipe relue toutes les 3 s, renvoyée si elle change ou toutes les 15 s
 	var lastTeamLine string
 	var lastTeamSent time.Time
@@ -241,6 +256,7 @@ func Run(ctx context.Context, o Options) error {
 		if time.Since(lastTeam) > 3*time.Second {
 			lastTeam = time.Now()
 			if mons, err := rd.ReadParty(); err == nil {
+				mons = applyBlock(rd, mons, &mu, &block, lastMove, lg, send)
 				if mons == nil {
 					mons = []azrpc.Mon{} // « [] » et non « null » : équipe vide connue
 				}
@@ -343,6 +359,9 @@ func Run(ctx context.Context, o Options) error {
 			continue
 		}
 		failures = 0
+		if (st.Anim == 4 || st.Anim == 5) && dist2(st.Pos, lastMovePos) > 1 {
+			lastMove, lastMovePos = time.Now(), st.Pos
+		}
 		look := fmt.Sprintf("LOOK %d", player.Model)
 		if lb, err := rd.ReadLook(player); err == nil {
 			look += " - " + hex.EncodeToString(lb) // tenue, coiffure... telles que le jeu les décrit
@@ -485,4 +504,33 @@ func Run(ctx context.Context, o Options) error {
 		time.Sleep(4 * time.Millisecond)
 	}
 	return nil
+}
+
+func dist2(a, b [3]float32) float32 {
+	dx, dz := a[0]-b[0], a[2]-b[2]
+	return dx*dx + dz*dz
+}
+
+// applyBlock (Soul Link, expérimental, jamais essayé dans le vrai jeu) : remet à 0 les PV des Pokémon
+// de la liste SLBLOCK. Seulement si le joueur marche dans le décor depuis moins de 1,5 s : jamais en
+// combat (l'équipe y est une copie que le jeu réécrit à la fin), ni dans un menu ou pendant une
+// sauvegarde (le joueur ne marche pas). Envoie SLAPPLIED <ec> après chaque écriture.
+func applyBlock(rd *azrpc.Client, mons []azrpc.Mon, mu *sync.Mutex, block *map[uint32]bool, lastMove time.Time, lg *log.Logger, send func(string)) []azrpc.Mon {
+	mu.Lock()
+	b := *block
+	mu.Unlock()
+	if len(b) == 0 || time.Since(lastMove) > 1500*time.Millisecond {
+		return mons
+	}
+	for i, m := range mons {
+		if !b[m.EC] || m.HP == 0 {
+			continue
+		}
+		if ok, err := rd.ZeroHP(m.EC); err == nil && ok {
+			lg.Printf("Soul Link : %s mis à 0 PV (lien rompu)", m.Name)
+			mons[i].HP = 0
+			send(fmt.Sprintf("SLAPPLIED %08X", m.EC))
+		}
+	}
+	return mons
 }

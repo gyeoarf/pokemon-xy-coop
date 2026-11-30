@@ -34,7 +34,8 @@ type Fake struct {
 	// PlayerModel : modèle du héros du joueur simulé (0 = 1).
 	PlayerModel uint16
 	// Team : équipe écrite (chiffrée, comme dans le jeu) dans la mémoire simulée au démarrage.
-	Team []FakeMon
+	Team  []FakeMon
+	still bool // joueur immobile (combat, menu) : SetStill
 
 	mu    sync.Mutex
 	pages map[uint32][]byte
@@ -180,6 +181,26 @@ func (f *Fake) SetMon(i int, m FakeMon) {
 	f.writeMon(i, m)
 }
 
+// SetStill : le joueur simulé s'arrête (combat, menu) ou repart.
+func (f *Fake) SetStill(v bool) {
+	f.mu.Lock()
+	f.still = v
+	f.mu.Unlock()
+}
+
+// MonHP relit les PV du Pokémon i ; ok est faux si l'emplacement est abîmé (somme de contrôle).
+func (f *Fake) MonHP(i int) (hp uint16, ok bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	base := uint32(partyBase + partyStride*i)
+	ek := f.read(base, 232)
+	if _, ok := DecryptPK6(ek); !ok {
+		return 0, false
+	}
+	st := CryptStats(f.read(base+0x158, 28), binary.LittleEndian.Uint32(ek))
+	return binary.LittleEndian.Uint16(st[8:]), true
+}
+
 // CreatedModel : modèle demandé à la création du fantôme (0 = pas créé).
 func (f *Fake) CreatedModel() uint16 {
 	f.mu.Lock()
@@ -274,6 +295,12 @@ func (f *Fake) walk() {
 		p := f.PlayerAt(now)
 		f.mu.Lock()
 		if f.frozen {
+			f.mu.Unlock()
+			continue
+		}
+		if f.still { // en combat : le héros ne bouge plus dans le décor
+			f.write(fakePlayerAct+0x4C, []byte{0, 0, 2})
+			f.frame()
 			f.mu.Unlock()
 			continue
 		}

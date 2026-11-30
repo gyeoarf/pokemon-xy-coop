@@ -17,6 +17,7 @@ type soulState struct {
 	mu     sync.Mutex      // une seule mise à jour à la fois (pas de capture annoncée deux fois)
 	broken map[uint16]bool // lieux rompus déjà annoncés (nil = pas encore initialisé)
 	sent   string          // dernières lignes envoyées au plugin
+	block  string          // dernière ligne SLBLOCK envoyée au pilote
 }
 
 func init() { soullink.PlaceName = zones.Place }
@@ -70,6 +71,37 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 		p.sl.broken = now
 	}
 	p.sendSoulLines(p.soulLines(run, me, team))
+	if p.SoulBlock && p.br != nil {
+		line := "SLBLOCK"
+		for _, w := range soullink.Warnings(run, me, team) {
+			line += fmt.Sprintf(" %08X", w.EC)
+		}
+		if line != p.sl.block {
+			p.sl.block = line
+			p.br.Send(line)
+		}
+	}
+}
+
+// soulApplied : le pilote a mis un Pokémon à 0 PV (SLAPPLIED <ec>) ; noté une fois dans le journal.
+func (p *Player) soulApplied(ecHex string) {
+	var ec uint32
+	if _, err := fmt.Sscanf(ecHex, "%X", &ec); err != nil {
+		return
+	}
+	p.sl.mu.Lock()
+	reg := soullink.Build(p.client.Journal.All())
+	run := reg.Runs[reg.Last]
+	if run != nil {
+		for _, l := range run.Links {
+			if m := l.Mons[p.client.Hello.PeerID]; m != nil && m.EC == ec && !m.Applied && l.State == soullink.Broken {
+				p.client.Emit(soullink.KindApplied, soullink.MonRef{Run: run.ID, EC: ec})
+				p.Log.Printf("Soul Link : %s rendu inutilisable dans le jeu (0 PV)", m.Name)
+			}
+		}
+	}
+	p.sl.mu.Unlock()
+	p.soulLinkUpdate(false)
 }
 
 // soulLines : page Soul Link du plugin (à mettre au PC d'abord, puis chaque lieu).
@@ -87,7 +119,11 @@ func (p *Player) soulLines(run *soullink.Run, me string, team []proto.TeamMon) [
 	}
 	lines := []string{fmt.Sprintf("Run %s : %d lien(s), %d rompu(s), %d en attente", run.Name, alive, broken, waiting)}
 	for _, w := range soullink.Warnings(run, me, team) {
-		lines = append(lines, fmt.Sprintf("AU PC : %s (%s)", w.Name, w.Reason))
+		if w.Applied {
+			lines = append(lines, fmt.Sprintf("BLOQUE : %s (%s)", w.Name, w.Reason))
+		} else {
+			lines = append(lines, fmt.Sprintf("AU PC : %s (%s)", w.Name, w.Reason))
+		}
 	}
 	for _, loc := range run.Locs() {
 		l := run.Links[loc]

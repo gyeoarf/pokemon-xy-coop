@@ -338,10 +338,11 @@ func Observe(run *Run, me string, team []proto.TeamMon) []Out {
 
 // Warning : Pokémon de l'équipe qu'il ne faut plus utiliser.
 type Warning struct {
-	EC     uint32
-	Name   string
-	Loc    uint16
-	Reason string // « lien rompu (K.O. de X) » ou « pas la première rencontre du lieu »
+	EC      uint32
+	Name    string
+	Loc     uint16
+	Reason  string // « lien rompu (K.O. de X) » ou « pas la première rencontre du lieu »
+	Applied bool   // déjà rendu inutilisable dans le jeu (sl_applied)
 }
 
 // Warnings : Pokémon de l'équipe de me qui sont dans un lien rompu, ou dont la capture ne compte pas.
@@ -357,7 +358,7 @@ func Warnings(run *Run, me string, team []proto.TeamMon) []Warning {
 		}
 		if l := run.linkOf(m.EC); l != nil && l.State == Broken {
 			if mon := l.Mons[me]; mon != nil && mon.EC == m.EC {
-				out = append(out, Warning{EC: m.EC, Name: m.Name, Loc: l.Loc, Reason: "lien rompu (" + l.Cause + ")"})
+				out = append(out, Warning{EC: m.EC, Name: m.Name, Loc: l.Loc, Reason: "lien rompu (" + l.Cause + ")", Applied: mon.Applied})
 			}
 		} else if run.Rejected[m.EC] == me {
 			out = append(out, Warning{EC: m.EC, Name: m.Name, Loc: m.MetLoc, Reason: "pas la première rencontre du lieu"})

@@ -32,6 +32,7 @@ Plugin → compagnon
 | `NEAR 1` / `NEAR 0` | le joueur est à l'arrêt sur la case voisine de l'ami et tourné vers lui (ou ne l'est plus). Le compagnon renvoie la ligne telle quelle à tous les clients locaux : le plugin peut s'en servir pour ouvrir son menu quand on appuie sur A. Limite connue : ne dit pas si un dialogue du jeu est ouvert |
 | `LOOK <modèle> [sexe] [tenue hex]` | apparence du héros (pilote, à chaque carte et toutes les 15 s). `-` = inconnu. Aujourd'hui seul le modèle est lu (1 fille, 2 garçon) |
 | `TEAMJ <json>` | équipe complète (remplace `TEAM`), même forme que `state.team` : `sp lv hp hpmax st item name ec moves ability nature gender form shiny ball met egg ht` (`ht` = Pokémon échangé, PK6 +0x93 non nul ; 0.7) |
+| `SLAPPLIED <ec hex>` | pilote : Pokémon de la liste `SLBLOCK` mis à 0 PV (expérimental). Le compagnon note `sl_applied` une fois |
 | `SLMISS` | menu Soul Link du plugin : première rencontre de la carte courante ratée (0.7). Le compagnon répond par `NOTIFY` |
 | `EMOTE <id>` | emote choisie dans le menu du plugin (`salut bravo merci oui non attends suis rire gg aide`) |
 
@@ -48,6 +49,7 @@ Compagnon → plugin
 | `GHOSTEMOTE <id>` | l'ami a fait une emote (pour une future animation du fantôme) |
 | `NEAR 1 <ami>` / `NEAR 0` | le joueur est devant l'ami (calculé par le pilote) : le plugin ouvre son menu sur A |
 | `FTEAM <n>` puis `FMON <i> <texte>` | équipe de l'ami, une ligne lisible par Pokémon (page « Voir son équipe ») |
+| `SLBLOCK [ec hex ...]` | pour le pilote, seulement avec `-soullink-bloquer` : liste complète des Pokémon à garder à 0 PV (vide = aucun) |
 | `SL <n>` puis `SLL <i> <texte>` | page Soul Link toute prête (24 lignes au plus) : état du run, Pokémon à mettre au PC, un lieu par ligne (0.7) |
 | `CHAT <texte>` | message ou emote, ajouté à l'historique du plugin (6 derniers). Tout l'historique est rejoué quand le plugin se reconnecte |
 | `GHOST <zone> <x> <y> <z> <dir> <anim>` / `GHOST -` | position de l'ami (mêmes champs que `POS`) / l'ami est parti. Le destinataire n'affiche le personnage que si `zone` est la carte courante |
@@ -113,6 +115,16 @@ Pokémon jamais annoncé (ni œuf, ni échangé, `met` non nul ; le starter comp
 une seconde capture sur un même lieu (ne compte pas). Une rencontre ratée se note au lieu de la carte où
 est le joueur (`zoneplaces.json`). **Le jeu n'est pas modifié** : c'est le joueur qui range le Pokémon au PC
 (étape 3 : le rendre inutilisable automatiquement après le combat).
+
+Blocage automatique, EXPÉRIMENTAL et jamais essayé dans le vrai jeu (option `-soullink-bloquer` de
+`coop host` / `coop join`, désactivée par défaut) : le compagnon envoie au pilote `SLBLOCK` avec les
+Pokémon signalés ; le pilote met leurs PV courants à 0 (2 octets chiffrés des statistiques, +0x158+8 ;
+rien d'autre n'est écrit) et répond `SLAPPLIED`. Il n'écrit que si le joueur a marché dans le décor
+dans les 1,5 s précédentes : jamais en combat (l'équipe y est une copie réécrite à la fin [H]), ni dans
+un menu ou pendant une sauvegarde. Un Pokémon soigné au Centre est remis à 0 au pas suivant. Vérifié
+avec le jeu simulé (`TestPilotBlocksOnlyWhileWalking`) : aucune écriture pendant un « combat », emplacement
+intact (somme de contrôle), l'autre Pokémon inchangé. Pistes plus propres pour plus tard : déplacer le
+Pokémon au PC (adresses des boîtes inconnues), ou un drapeau du jeu.
 
 Limites connues [H, à vérifier dans le vrai jeu] : seule l'équipe est lue, donc une capture envoyée
 directement au PC (équipe pleine) n'est notée qu'en arrivant dans l'équipe ; on suppose que l'indice du

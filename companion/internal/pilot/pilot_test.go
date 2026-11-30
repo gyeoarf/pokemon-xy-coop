@@ -172,3 +172,71 @@ func TestPilotSendsLookAndTeam(t *testing.T) {
 		t.Fatalf("apparence %v, équipe %v", gotLook, gotTeam)
 	}
 }
+
+// Soul Link, blocage expérimental : le pilote met à 0 PV un Pokémon de la liste SLBLOCK, seulement
+// quand le joueur marche (jamais pendant un combat simulé), sans abîmer l'emplacement.
+func TestPilotBlocksOnlyWhileWalking(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	f := &azrpc.Fake{Zone: 7, Center: [3]float32{200, 0, 300}, PlayerModel: 2,
+		Team: []azrpc.FakeMon{{EC: 0xCAFE, Species: 656, Met: 12, Level: 5, HP: 19, HPMax: 19, Name: "Grenousse"},
+			{EC: 0xBEEF, Species: 661, Met: 258, Level: 3, HP: 14, HPMax: 14, Name: "Passerouge"}}}
+	raddr, err := azrpc.StartFake("127.0.0.1:0", f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	f.SetStill(true) // en combat
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go Run(ctx, Options{RPCAddr: raddr, Link: ln.Addr().String(), Log: log.New(io.Discard, "", 0)})
+	c, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	fmt.Fprintln(c, "SLBLOCK 0000BEEF")
+	applied := make(chan string, 4)
+	go func() {
+		sc := bufio.NewScanner(c)
+		for sc.Scan() {
+			if strings.HasPrefix(sc.Text(), "SLAPPLIED ") {
+				applied <- sc.Text()
+			}
+		}
+	}()
+	select {
+	case l := <-applied:
+		t.Fatalf("écriture pendant le combat : %s", l)
+	case <-time.After(7 * time.Second): // au moins deux relectures de l'équipe
+	}
+	if hp, _ := f.MonHP(1); hp != 14 {
+		t.Fatalf("PV changés pendant le combat : %d", hp)
+	}
+	f.SetStill(false) // fin du combat, le joueur repart
+	select {
+	case l := <-applied:
+		if l != "SLAPPLIED 0000BEEF" {
+			t.Fatalf("ligne : %q", l)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("jamais bloqué alors que le joueur marche")
+	}
+	time.Sleep(200 * time.Millisecond)
+	if hp, ok := f.MonHP(1); !ok || hp != 0 {
+		t.Fatalf("Passerouge : PV %d, emplacement intact %v", hp, ok)
+	}
+	if hp, ok := f.MonHP(0); !ok || hp != 19 {
+		t.Fatalf("Grenousse ne devait pas changer : PV %d, intact %v", hp, ok)
+	}
+	// Soigné au Centre Pokémon : de nouveau mis à 0 au pas suivant.
+	f.SetMon(1, azrpc.FakeMon{EC: 0xBEEF, Species: 661, Met: 258, Level: 3, HP: 14, HPMax: 14, Name: "Passerouge"})
+	select {
+	case <-applied:
+	case <-time.After(10 * time.Second):
+		t.Fatal("pas remis à 0 après un soin")
+	}
+}

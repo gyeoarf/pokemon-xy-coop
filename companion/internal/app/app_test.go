@@ -246,7 +246,7 @@ func TestSoulLinkFromTeams(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &Player{Name: "Lea", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
-	b := &Player{Name: "Tom", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
+	b := &Player{Name: "Tom", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir(), SoulBlock: true}
 	go a.Run(ctx)
 	go b.Run(ctx)
 	pa, pb := dialPlugin(t, a.BridgeAddr), dialPlugin(t, b.BridgeAddr)
@@ -270,6 +270,22 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	pa.send(`TEAMJ [{"sp":650,"lv":6,"hp":0,"hpmax":22,"name":"Marisson","ec":11,"met":8}]`)
 	pb.wait(t, k, "NOTIFY Soul Link : lien rompu a Bourg Croquis (K.O. de Marisson), mets Feunnec au PC", 5*time.Second)
 	pb.wait(t, k, "SLL 1 AU PC : Feunnec (lien rompu (K.O. de Marisson))", 5*time.Second)
+
+	// Blocage expérimental (Tom l'a activé) : le pilote reçoit la liste, met Feunnec à 0 PV et le dit.
+	pb.wait(t, k, "SLBLOCK 00000015", 5*time.Second)
+	if pa.n() > 0 {
+		for i := 0; i < pa.n(); i++ {
+			if strings.HasPrefix(pa.line(i), "SLBLOCK 0") {
+				t.Fatalf("Léa n'a pas activé le blocage : %q", pa.line(i))
+			}
+		}
+	}
+	k = pb.n()
+	pb.send("SLAPPLIED 00000015")
+	pb.wait(t, k, "SLL 1 BLOQUE : Feunnec", 5*time.Second)
+	if !strings.Contains(b.soulLinkStatus(), "Feunnec") {
+		t.Fatal("état Soul Link de Tom incomplet")
+	}
 
 	// Tom rate sa rencontre sur la Route 2 (zone 6) depuis le menu du plugin.
 	pb.send("POS 6 0 0 0 0 0")

@@ -154,3 +154,36 @@ func FakePK6(ec uint32, species, met uint16, pid uint32, name string, moves []ui
 	}
 	return p
 }
+
+// ZeroHP met à 0 les PV du Pokémon de l'équipe dont la constante de chiffrement est ec (Soul Link :
+// Pokémon d'un lien rompu, rendu inutilisable). N'écrit que les 2 octets chiffrés des PV courants
+// (statistiques +0x158, octets 8-9) : le reste de l'emplacement n'est pas touché. Renvoie vrai si
+// une écriture a eu lieu (faux : absent de l'équipe ou déjà à 0).
+// EXPÉRIMENTAL : jamais essayé dans le vrai jeu.
+func (c *Client) ZeroHP(ec uint32) (bool, error) {
+	for i := 0; i < 6; i++ {
+		base := uint32(partyBase + partyStride*i)
+		ek, err := c.Read(base, 232)
+		if err != nil {
+			return false, err
+		}
+		if binary.LittleEndian.Uint32(ek) != ec {
+			continue
+		}
+		if _, ok := DecryptPK6(ek); !ok {
+			return false, nil
+		}
+		es, err := c.Read(base+0x158, 28)
+		if err != nil {
+			return false, err
+		}
+		st := pk6Crypt(es, ec)
+		if binary.LittleEndian.Uint16(st[8:]) == 0 {
+			return false, nil
+		}
+		binary.LittleEndian.PutUint16(st[8:], 0)
+		enc := pk6Crypt(st, ec)
+		return true, c.Write(base+0x158+8, enc[8:10])
+	}
+	return false, nil
+}

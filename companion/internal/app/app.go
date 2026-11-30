@@ -62,6 +62,7 @@ type Player struct {
 	BridgeAddr string // défaut 127.0.0.1:47810
 	Log        *log.Logger
 	Dir        string // dossier de données (défaut DataDir()), pour plusieurs joueurs dans un même processus
+	SoulBlock  bool   // Soul Link : le pilote met à 0 PV les Pokémon d'un lien rompu (expérimental)
 
 	client             *peer.Client
 	br                 *bridge.Bridge
@@ -206,6 +207,10 @@ func (p *Player) Run(ctx context.Context) error {
 					p.mu.Unlock()
 					p.client.SendState(teamState(team))
 					p.soulLinkUpdate(true)
+				}
+			case "SLAPPLIED": // pilote : Pokémon d'un lien rompu mis à 0 PV
+				if len(args) >= 1 {
+					p.soulApplied(args[0])
 				}
 			case "SLMISS": // menu Soul Link du plugin : rencontre ratée ici
 				p.br.Send("NOTIFY " + p.soulLinkMiss())
@@ -490,6 +495,7 @@ func (p *Player) replayToLocal() {
 	}
 	p.sl.mu.Lock()
 	p.sl.sent = "" // le plugin a tout oublié
+	p.sl.block = ""
 	p.sl.mu.Unlock()
 	go p.soulLinkUpdate(false)
 }
