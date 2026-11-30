@@ -22,6 +22,7 @@ package soullink
 import (
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"sort"
 	"strings"
 
@@ -49,6 +50,10 @@ type RunData struct {
 	// Options choisies à la création (absentes = désactivées, comme les runs d'avant le 30/11).
 	Dupes      bool `json:"dupes,omitempty"` // clause doublons
 	GiftsApart bool `json:"gifts,omitempty"` // dons dans un lien à part
+	// Randomiseur de coop (rencontres sauvages) : 0 = jeu normal. SeedEach : une graine par joueur
+	// (rencontres différentes), sinon la même pour tous (rencontres identiques).
+	Seed     uint64 `json:"seed,omitempty"`
+	SeedEach bool   `json:"seed_each,omitempty"`
 }
 
 type CatchData struct {
@@ -112,6 +117,8 @@ type Run struct {
 	Bonus    map[uint32]string // chromatique capturé hors lien -> joueur
 	Dupes    bool
 	Gifts    bool
+	Seed     uint64
+	SeedEach bool
 	Over     bool   // toute l'équipe d'un joueur est K.O. (et personne n'a choisi de continuer)
 	OverWhy  string // qui a perdu son équipe
 	Wipes    int    // nombre de fois où une équipe entière est tombée
@@ -162,7 +169,7 @@ func (r *Registry) apply(ev proto.Event) {
 		}
 		r.Runs[d.Run] = &Run{ID: d.Run, Name: d.Name, Players: d.Players, Links: map[uint16]*Link{},
 			Seen: map[uint32]bool{}, Rejected: map[uint32]string{}, Why: map[uint32]string{}, Bonus: map[uint32]string{},
-			Dupes: d.Dupes, Gifts: d.GiftsApart}
+			Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach}
 		r.Last = d.Run
 		return
 	}
@@ -257,6 +264,20 @@ func (run *Run) member(p string) bool {
 		}
 	}
 	return false
+}
+
+// SeedFor : graine du randomiseur pour ce joueur (0 = jeu normal).
+func (run *Run) SeedFor(player string) uint64 {
+	if run.Seed == 0 || !run.SeedEach {
+		return run.Seed
+	}
+	h := fnv.New64a()
+	h.Write([]byte(player))
+	s := run.Seed ^ h.Sum64()
+	if s == 0 {
+		s = 1
+	}
+	return s
 }
 
 // HasSpecies : le joueur a déjà capturé cette espèce dans le run (clause doublons ; K.O. compris).
@@ -396,6 +417,12 @@ func (run *Run) Options() string {
 	}
 	if run.Gifts {
 		o = append(o, "dons à part")
+	}
+	switch {
+	case run.Seed != 0 && run.SeedEach:
+		o = append(o, "rencontres aléatoires, différentes pour chacun")
+	case run.Seed != 0:
+		o = append(o, "rencontres aléatoires, identiques")
 	}
 	if len(o) == 0 {
 		return ""

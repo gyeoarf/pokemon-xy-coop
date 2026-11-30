@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.9.11, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
+Version de test 0.9.12, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
 Vu dans le vrai jeu : les combats par le salon, le Soul Link (captures notées, rencontre ratée,
 lien rompu annoncé, blocage à 0 PV gardé après sauvegarde), l'écran d'équipe de l'ami, et une
 partie entre deux ordinateurs éloignés (Mac et Windows, kit 0.9.4). Pas encore vu : un échange.
@@ -10,6 +10,13 @@ Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
+
+Nouveau dans la 0.9.12 (pas encore essayé dans le vrai jeu) : Pokémon sauvages aléatoires. Créez le
+run avec « /soullink nouveau aleatoire » (les mêmes Pokémon pour vous deux, même entre X et Y) ou
+« /soullink nouveau aleatoire-chacun » (différents pour chacun). Chaque coop fabrique le fichier à partir
+de votre propre jeu et le pose dans le dossier d'Azahar : fermez le jeu dans Azahar et relancez-le quand
+coop le dit. Pour revenir au jeu normal : « coop randomiser retirer » dans un terminal. Légendaires exclus,
+niveaux inchangés. Faites une copie de votre sauvegarde avant.
 
 Nouveau dans la 0.9.11 (pas encore essayé dans le vrai jeu) : une capture faite avec l'équipe pleine,
 envoyée directement au PC, est notée aussi.

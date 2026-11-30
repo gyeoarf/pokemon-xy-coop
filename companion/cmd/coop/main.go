@@ -60,12 +60,14 @@ func main() {
 		err = cmdInstall(os.Args[2:])
 	case "verifier-jeu":
 		err = cmdCheckGame(os.Args[2:])
+	case "randomiser":
+		err = cmdRandom(os.Args[2:])
 	case "faux-azahar":
 		err = cmdFakeAzahar(ctx, os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Printf("coop %s (protocole %d, %s/%s)\n", app.AppVersion, proto.Version, runtime.GOOS, runtime.GOARCH)
 	default:
-		fmt.Println("Commandes : host, join <lien>, bench, lieux <jeu.3ds>, installer, verifier-jeu <jeu.3ds>, version. Sans argument : menu.")
+		fmt.Println("Commandes : host, join <lien>, bench, lieux <jeu.3ds>, installer, verifier-jeu <jeu.3ds>, randomiser [<graine>|retirer], version. Sans argument : menu.")
 		os.Exit(2)
 	}
 	if err != nil {
@@ -161,6 +163,7 @@ func cmdHost(ctx context.Context, args []string) error {
 	if !*noBridge {
 		attachGameImages(p)
 	}
+	attachRandomizer(p)
 	pf.start(ctx, !*noBridge, *pluginAddr)
 	if *slBlock {
 		logger.Printf("Soul Link : blocage EXPÉRIMENTAL activé (Pokémon d'un lien rompu mis à 0 PV quand vous marchez). Gardez une copie de votre sauvegarde.")
@@ -206,6 +209,7 @@ func cmdJoin(ctx context.Context, args []string) error {
 	if !*noBridge {
 		attachGameImages(p)
 	}
+	attachRandomizer(p)
 	pf.start(ctx, !*noBridge, *pluginAddr)
 	if *slBlock {
 		logger.Printf("Soul Link : blocage EXPÉRIMENTAL activé (Pokémon d'un lien rompu mis à 0 PV quand vous marchez). Gardez une copie de votre sauvegarde.")

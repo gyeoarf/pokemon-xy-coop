@@ -171,6 +171,14 @@ Soul Link automatique (0.9.10, règles choisies par l'organisateur le 30/11) :
   distinct de la rencontre sauvage du lieu).
 - Chromatique (`sl_catch {shiny}`) : toujours capturable, hors lien, jamais bloqué.
 - Combat `perdu` : `sl_wipe`, fin du run annoncée aux deux ; `/soullink continuer` émet `sl_continue`.
+- Randomiseur de coop (0.9.12) : `sl_run {seed, seed_each}` (`/soullink nouveau aleatoire` : même graine
+  pour tous, rencontres identiques, même entre X et Y ; `aleatoire-chacun` : graine propre à chaque joueur,
+  dérivée de la graine du run et de son identifiant). Chaque compagnon fabrique a/0/1/2 depuis le jeu de
+  son joueur (`internal/randomizer` : espèce de chaque case tirée de (graine, zone, case), niveaux
+  inchangés, légendaires exclus, une espèce par horde) et l'écrit dans
+  `<dossier d'Azahar>/load/mods/<TitleID>/romfs/a/0/1/2` (chargé à la place du fichier du jeu, vérifié le
+  30/11 sur Mac), avec `coop-randomiseur.json` à côté. Le jeu doit être relancé. Hors run :
+  `coop randomiser <graine>` / `coop randomiser retirer`.
 
 Conflit entre deux captures « premières » sur un même lieu : tranché par l'ordre `(at, origin, n)`,
 identique chez les deux joueurs.

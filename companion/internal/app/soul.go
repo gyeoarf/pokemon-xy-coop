@@ -24,6 +24,7 @@ type soulState struct {
 	bt        *slBattle       // combat en cours (BATTLE du pilote)
 	btEnd     time.Time       // fin du dernier combat
 	lastCatch time.Time       // dernière capture notée (équipe ou PC)
+	randSeed  uint64          // graine du randomiseur déjà demandée
 }
 
 // captureCheck : délai pour voir arriver le Pokémon d'un combat terminé par « capture » (équipe relue
@@ -89,6 +90,10 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 		p.sendSoulLines([]string{"Aucun run Soul Link. Dans la fenetre coop : /soullink nouveau"})
 		return
 	}
+	if seed := run.SeedFor(me); seed != 0 && seed != p.sl.randSeed && p.Randomize != nil {
+		p.sl.randSeed = seed
+		go p.applyRandom(seed)
+	}
 	now := run.Broken()
 	if p.sl.broken == nil {
 		p.sl.broken = now // au démarrage : rien de neuf à annoncer
@@ -99,6 +104,9 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 			}
 			l := run.Links[loc]
 			msg := fmt.Sprintf("Soul Link : lien rompu a %s (%s)", soullink.Place(loc), l.Cause)
+			if len(l.Mons) == 0 { // rien de perdu : personne n'avait de Pokémon ici
+				msg = "Soul Link : " + soullink.Place(loc) + " : rencontre ratee, pas de lien ici"
+			}
 			if m := l.Mons[me]; m != nil {
 				msg += ", mets " + m.Name + " au PC"
 			}
@@ -475,4 +483,18 @@ func (p *Player) soulCaptureCheck(end time.Time, runID string, loc uint16) {
 	}
 	p.sl.mu.Unlock()
 	p.soulLinkUpdate(false)
+}
+
+// applyRandom : rencontres sauvages du run tirées et posées dans le dossier des mods d'Azahar (fabriquées
+// depuis le jeu du joueur). Le jeu les charge au prochain lancement.
+func (p *Player) applyRandom(seed uint64) {
+	changed, err := p.Randomize(seed)
+	switch {
+	case err != nil:
+		p.Log.Printf("Randomiseur : %v", err)
+		p.showChat("Randomiseur impossible : "+err.Error(), true)
+	case changed:
+		p.Log.Printf("Randomiseur : rencontres sauvages tirées pour ce run et posées pour Azahar")
+		p.showChat("Pokemon sauvages aleatoires prets : fermez le jeu dans Azahar et relancez-le", true)
+	}
 }

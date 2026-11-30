@@ -1,0 +1,87 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/app"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azsetup"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/randomizer"
+)
+
+// Randomiseur de coop : rencontres sauvages tirées avec une graine, fabriquées depuis le jeu du joueur
+// et posées dans le dossier des mods d'Azahar (jamais distribuées).
+
+func rememberedRom() (string, error) {
+	b, err := os.ReadFile(romChoiceFile())
+	if err != nil {
+		return "", errors.New("jeu pas encore donné à coop : lancez « coop lieux <votre jeu .3ds> »")
+	}
+	var c romChoice
+	if json.Unmarshal(b, &c) != nil || c.Rom == "" {
+		return "", errors.New("jeu pas encore donné à coop : lancez « coop lieux <votre jeu .3ds> »")
+	}
+	return c.Rom, nil
+}
+
+func installRandom(seed uint64) (bool, error) {
+	rom, err := rememberedRom()
+	if err != nil {
+		return false, err
+	}
+	a, err := azsetup.Find()
+	if err != nil {
+		return false, errors.New("dossier d'Azahar introuvable")
+	}
+	changed, _, err := randomizer.Install(a.UserDir, rom, seed)
+	return changed, err
+}
+
+// attachRandomizer : le Soul Link pose lui-même les rencontres d'un run « aleatoire ».
+func attachRandomizer(p *app.Player) { p.Randomize = installRandom }
+
+// cmdRandom : coop randomiser [<graine> | retirer].
+func cmdRandom(args []string) error {
+	rom, err := rememberedRom()
+	if err != nil {
+		return err
+	}
+	a, err := azsetup.Find()
+	if err != nil {
+		return errors.New("dossier d'Azahar introuvable")
+	}
+	switch {
+	case len(args) == 0:
+		if s := randomizer.Installed(a.UserDir, rom); s != 0 {
+			fmt.Printf("Rencontres aléatoires en place (graine %d). « coop randomiser retirer » pour revenir au jeu normal.\n", s)
+		} else {
+			fmt.Println("Rencontres normales. « coop randomiser <graine> » pour les tirer au hasard.")
+		}
+		return nil
+	case args[0] == "retirer":
+		ok, err := randomizer.Remove(a.UserDir, rom)
+		if err == nil && ok {
+			fmt.Println("Rencontres normales rétablies : relancez le jeu dans Azahar.")
+		} else if err == nil {
+			fmt.Println("Rien à retirer.")
+		}
+		return err
+	}
+	seed, err := strconv.ParseUint(args[0], 10, 64)
+	if err != nil || seed == 0 {
+		return errors.New("graine attendue : un nombre entier non nul")
+	}
+	changed, rep, err := randomizer.Install(a.UserDir, rom, seed)
+	if err != nil {
+		return err
+	}
+	if changed {
+		fmt.Printf("%d zones, %d cases tirées (graine %d). Fermez le jeu dans Azahar et relancez-le.\n", rep.Zones, rep.Slots, seed)
+	} else {
+		fmt.Println("Ce tirage est déjà en place.")
+	}
+	return nil
+}

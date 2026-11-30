@@ -1,6 +1,8 @@
 package app
 
 import (
+	crand "crypto/rand"
+	"encoding/binary"
 	"fmt"
 	"strings"
 	"time"
@@ -158,7 +160,8 @@ func helpText() string {
 	return "Tapez un message puis Entrée pour l'envoyer à l'ami.\n" +
 		"Emotes : " + strings.Join(ids, " ") + "\n" +
 		"/equipe : équipe de l'ami ; /soullink : registre Soul Link ;\n" +
-		"/soullink nouveau : nouveau run avec l'ami (clause doublons et dons à part ; « /soullink nouveau sans-doublons dons-au-lieu » pour les retirer) ;\n" +
+		"/soullink nouveau : nouveau run avec l'ami (clause doublons et dons à part ; « /soullink nouveau sans-doublons dons-au-lieu » pour les retirer ;\n" +
+		"  « aleatoire » : Pokémon sauvages tirés au hasard, les mêmes pour les deux ; « aleatoire-chacun » : différents pour chacun) ;\n" +
 		"/soullink rate : rencontre ratée sur la carte où vous êtes ; /soullink continuer : poursuivre un run terminé ; /aide : cette aide"
 }
 
@@ -169,6 +172,17 @@ func (p *Player) soulLinkStatus() string {
 		return "Aucun run Soul Link. « /soullink nouveau » en crée un avec l'ami : captures et K.O. sont ensuite notés tout seuls."
 	}
 	return r.Runs[r.Last].Summary(p.nameOf)
+}
+
+// newSeed : graine du randomiseur (jamais 0, qui veut dire « jeu normal »).
+func newSeed() uint64 {
+	var b [8]byte
+	crand.Read(b[:])
+	s := binary.LittleEndian.Uint64(b[:])
+	if s == 0 {
+		s = 1
+	}
+	return s
 }
 
 // newSoulLinkRun crée un run avec soi et l'ami. Options : sans-doublons, dons-au-lieu (par défaut,
@@ -193,11 +207,15 @@ func (p *Player) newSoulLinkRun(opts []string) string {
 			d.GiftsApart = false
 		case "dons-a-part", "dons-à-part":
 			d.GiftsApart = true
+		case "aleatoire", "aléatoire", "random":
+			d.Seed = newSeed()
+		case "aleatoire-chacun", "aléatoire-chacun", "random-chacun":
+			d.Seed, d.SeedEach = newSeed(), true
 		default:
-			return "Option inconnue : " + o + " (sans-doublons, dons-au-lieu)"
+			return "Option inconnue : " + o + " (sans-doublons, dons-au-lieu, aleatoire, aleatoire-chacun)"
 		}
 	}
 	p.client.Emit(soullink.KindRun, d)
-	run := &soullink.Run{Dupes: d.Dupes, Gifts: d.GiftsApart}
+	run := &soullink.Run{Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach}
 	return "Run Soul Link créé : " + id + run.Options()
 }

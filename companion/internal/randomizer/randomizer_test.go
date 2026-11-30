@@ -1,0 +1,116 @@
+package randomizer
+
+import (
+	"bytes"
+	"encoding/binary"
+	"testing"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gfx"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
+)
+
+// garcOf construit une archive GARC v4 (un sous-fichier par entrée), comme celles de X/Y.
+func garcOf(files [][]byte) []byte {
+	n := len(files)
+	var otaf, btaf, data []byte
+	otaf = append(otaf, "OTAF"...)
+	otaf = binary.LittleEndian.AppendUint32(otaf, uint32(12+4*n))
+	otaf = binary.LittleEndian.AppendUint16(otaf, uint16(n))
+	otaf = append(otaf, 0xFF, 0xFF)
+	btaf = append(btaf, "BTAF"...)
+	btaf = binary.LittleEndian.AppendUint32(btaf, uint32(12+16*n))
+	btaf = binary.LittleEndian.AppendUint32(btaf, uint32(n))
+	for i, f := range files {
+		otaf = binary.LittleEndian.AppendUint32(otaf, uint32(16*i))
+		start := len(data)
+		data = append(data, f...)
+		for len(data)%4 != 0 {
+			data = append(data, 0)
+		}
+		btaf = binary.LittleEndian.AppendUint32(btaf, 1)
+		btaf = binary.LittleEndian.AppendUint32(btaf, uint32(start))
+		btaf = binary.LittleEndian.AppendUint32(btaf, uint32(len(data)))
+		btaf = binary.LittleEndian.AppendUint32(btaf, uint32(len(f)))
+	}
+	fimb := append([]byte("BMIF"), 12, 0, 0, 0)
+	fimb = binary.LittleEndian.AppendUint32(fimb, uint32(len(data)))
+	h := append([]byte("CRAG"), 0x1C, 0, 0, 0, 0xFF, 0xFE, 0, 4, 4, 0, 0, 0)
+	dataOff := 0x1C + len(otaf) + len(btaf) + len(fimb)
+	h = binary.LittleEndian.AppendUint32(h, uint32(dataOff))
+	h = binary.LittleEndian.AppendUint32(h, uint32(dataOff+len(data)))
+	h = binary.LittleEndian.AppendUint32(h, 0)
+	out := append(h, otaf...)
+	out = append(out, btaf...)
+	out = append(out, fimb...)
+	return append(out, data...)
+}
+
+// zone : données d'une zone avec un bloc de rencontres (Roucool N2-3 partout, case 1 vide).
+func zone() []byte {
+	d := make([]byte, 0x20+blockSize+8)
+	binary.LittleEndian.PutUint32(d[0x10:], 0x10)
+	for s := 0; s < slots; s++ {
+		if s == 1 {
+			continue
+		}
+		p := 0x20 + 4*s
+		binary.LittleEndian.PutUint16(d[p:], 16|1<<11)
+		d[p+2], d[p+3] = 2, 3
+	}
+	return d
+}
+
+func TestRandomize(t *testing.T) {
+	files := make([][]byte, 361)
+	for i := range files {
+		files[i] = CompressLZ11([]byte{1, 2, 3}) // zones sans rencontres
+	}
+	files[259] = CompressLZ11(zone())
+	files[12] = CompressLZ11(zone())
+	files[360] = []byte("en-têtes")
+	in := garcOf(files)
+	out, rep, err := Randomize(in, 42)
+	if err != nil || rep.Zones != 2 || rep.Slots != 2*(slots-1) {
+		t.Fatalf("%v %+v", err, rep)
+	}
+	again, _, _ := Randomize(in, 42)
+	other, _, _ := Randomize(in, 43)
+	if !bytes.Equal(out, again) || bytes.Equal(out, other) {
+		t.Fatal("même graine, même archive ; autre graine, autre archive")
+	}
+	got, err := romread.Garc(out)
+	if err != nil || len(got) != 361 || string(got[360]) != "en-têtes" {
+		t.Fatalf("archive relue : %v", err)
+	}
+	d, err := gfx.Decompress(got[259])
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[uint16]bool{}
+	for s := 0; s < slots; s++ {
+		p := 0x20 + 4*s
+		v := binary.LittleEndian.Uint16(d[p:])
+		sp := v & 0x7FF
+		switch {
+		case s == 1:
+			if v != 0 {
+				t.Fatal("case vide remplie")
+			}
+			continue
+		case sp == 0 || legendary[sp] || v>>11 != 0 || d[p+2] != 2 || d[p+3] != 3:
+			t.Fatalf("case %d : %04X niveaux %d-%d", s, v, d[p+2], d[p+3])
+		case sp != SpeciesFor(42, 259, s):
+			t.Fatalf("case %d : espèce %d", s, sp)
+		}
+		seen[sp] = true
+		if s >= hordeStart && sp != binary.LittleEndian.Uint16(d[0x20+4*(hordeStart+(s-hordeStart)/5*5):])&0x7FF {
+			t.Fatalf("horde %d : espèces différentes", s)
+		}
+	}
+	if len(seen) < 20 {
+		t.Fatalf("trop peu d'espèces différentes : %d", len(seen))
+	}
+	if d2, _ := gfx.Decompress(got[12]); bytes.Equal(d2, d) {
+		t.Fatal("deux zones identiques")
+	}
+}

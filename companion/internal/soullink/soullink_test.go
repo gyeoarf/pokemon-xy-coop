@@ -220,3 +220,14 @@ func TestMonName(t *testing.T) {
 		t.Fatal("nom")
 	}
 }
+
+func TestSeedFor(t *testing.T) {
+	same := &Run{Seed: 7}
+	each := &Run{Seed: 7, SeedEach: true}
+	if same.SeedFor("A") != 7 || same.SeedFor("B") != 7 || (&Run{}).SeedFor("A") != 0 {
+		t.Fatal("graine commune")
+	}
+	if a, b := each.SeedFor("A"), each.SeedFor("B"); a == b || a == 0 || a != each.SeedFor("A") {
+		t.Fatal("une graine par joueur")
+	}
+}
