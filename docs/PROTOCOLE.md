@@ -178,7 +178,10 @@ Soul Link automatique (0.9.10, règles choisies par l'organisateur le 30/11) :
   inchangés, légendaires exclus, une espèce par horde) et l'écrit dans
   `<dossier d'Azahar>/load/mods/<TitleID>/romfs/a/0/1/2` (chargé à la place du fichier du jeu, vérifié le
   30/11 sur Mac), avec `coop-randomiseur.json` à côté. Le jeu doit être relancé. Hors run :
-  `coop randomiser <graine>` / `coop randomiser retirer`.
+  `coop randomiser <graine> [base|stade] [legendaires]` / `coop randomiser retirer`. Une espèce d'origine
+  d'une zone est toujours remplacée par la même espèce (chances d'apparition gardées). Options du run
+  (`sl_run {rand}`) : `base` (formes de base seulement), `stade` (même stade d'évolution que l'espèce
+  d'origine), `legendaires` ; stades calculés depuis a/2/1/5 (évolutions, vérifié sur X et Y).
 
 Conflit entre deux captures « premières » sur un même lieu : tranché par l'ordre `(at, origin, n)`,
 identique chez les deux joueurs.

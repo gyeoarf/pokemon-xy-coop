@@ -9,6 +9,7 @@ import (
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gametext"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/randomizer"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/soullink"
 )
 
@@ -161,7 +162,8 @@ func helpText() string {
 		"Emotes : " + strings.Join(ids, " ") + "\n" +
 		"/equipe : équipe de l'ami ; /soullink : registre Soul Link ;\n" +
 		"/soullink nouveau : nouveau run avec l'ami (clause doublons et dons à part ; « /soullink nouveau sans-doublons dons-au-lieu » pour les retirer ;\n" +
-		"  « aleatoire » : Pokémon sauvages tirés au hasard, les mêmes pour les deux ; « aleatoire-chacun » : différents pour chacun) ;\n" +
+		"  « aleatoire » : Pokémon sauvages tirés au hasard, les mêmes pour les deux ; « aleatoire-chacun » : différents pour chacun ;\n" +
+		"  avec « base » (formes de base seulement), « stade » (même stade d'évolution), « legendaires » (légendaires possibles)) ;\n" +
 		"/soullink rate : rencontre ratée sur la carte où vous êtes ; /soullink continuer : poursuivre un run terminé ; /aide : cette aide"
 }
 
@@ -211,11 +213,17 @@ func (p *Player) newSoulLinkRun(opts []string) string {
 			d.Seed = newSeed()
 		case "aleatoire-chacun", "aléatoire-chacun", "random-chacun":
 			d.Seed, d.SeedEach = newSeed(), true
+		case "base", "stade", "legendaires", "légendaires":
+			ro, _ := randomizer.ParseOptions(d.RandOpts + " " + o)
+			d.RandOpts = ro.String()
 		default:
-			return "Option inconnue : " + o + " (sans-doublons, dons-au-lieu, aleatoire, aleatoire-chacun)"
+			return "Option inconnue : " + o + " (sans-doublons, dons-au-lieu, aleatoire, aleatoire-chacun, base, stade, legendaires)"
 		}
 	}
 	p.client.Emit(soullink.KindRun, d)
-	run := &soullink.Run{Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach}
+	if d.Seed == 0 && d.RandOpts != "" {
+		return "Les options base, stade et legendaires vont avec aleatoire ou aleatoire-chacun."
+	}
+	run := &soullink.Run{Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach, RandOpts: d.RandOpts}
 	return "Run Soul Link créé : " + id + run.Options()
 }

@@ -26,7 +26,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.9.12"
+var AppVersion = "0.9.13"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -68,7 +68,7 @@ type Player struct {
 	SoulBlock  bool   // Soul Link : le pilote met à 0 PV les Pokémon d'un lien rompu (expérimental)
 	// Randomize : pose les rencontres tirées avec cette graine pour Azahar (vrai si le fichier a changé).
 	// Donné par le programme coop, qui connaît le jeu du joueur ; nil = pas de randomiseur.
-	Randomize func(seed uint64) (bool, error)
+	Randomize func(seed uint64, opts string) (bool, error)
 	QuitOnEOF bool // s'arrêter quand l'entrée standard se ferme (coop lancé par la fenêtre)
 	// Icon : clé et icône d'un Pokémon lue dans le jeu du joueur (nil = pas d'icônes, le plugin dessine
 	// une pastille). UI : images d'interface du jeu (cartes, barres, pastilles), par nom.

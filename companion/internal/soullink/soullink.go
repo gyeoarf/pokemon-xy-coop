@@ -54,6 +54,7 @@ type RunData struct {
 	// (rencontres différentes), sinon la même pour tous (rencontres identiques).
 	Seed     uint64 `json:"seed,omitempty"`
 	SeedEach bool   `json:"seed_each,omitempty"`
+	RandOpts string `json:"rand,omitempty"` // options du tirage (randomizer.Options : base, stade, legendaires)
 }
 
 type CatchData struct {
@@ -119,6 +120,7 @@ type Run struct {
 	Gifts    bool
 	Seed     uint64
 	SeedEach bool
+	RandOpts string
 	Over     bool   // toute l'équipe d'un joueur est K.O. (et personne n'a choisi de continuer)
 	OverWhy  string // qui a perdu son équipe
 	Wipes    int    // nombre de fois où une équipe entière est tombée
@@ -169,7 +171,7 @@ func (r *Registry) apply(ev proto.Event) {
 		}
 		r.Runs[d.Run] = &Run{ID: d.Run, Name: d.Name, Players: d.Players, Links: map[uint16]*Link{},
 			Seen: map[uint32]bool{}, Rejected: map[uint32]string{}, Why: map[uint32]string{}, Bonus: map[uint32]string{},
-			Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach}
+			Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach, RandOpts: d.RandOpts}
 		r.Last = d.Run
 		return
 	}
@@ -423,6 +425,9 @@ func (run *Run) Options() string {
 		o = append(o, "rencontres aléatoires, différentes pour chacun")
 	case run.Seed != 0:
 		o = append(o, "rencontres aléatoires, identiques")
+	}
+	if run.Seed != 0 && run.RandOpts != "" {
+		o = append(o, "tirage : "+run.RandOpts)
 	}
 	if len(o) == 0 {
 		return ""

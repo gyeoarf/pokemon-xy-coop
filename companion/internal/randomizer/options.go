@@ -1,0 +1,141 @@
+package randomizer
+
+import (
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
+)
+
+// Options du tirage, choisies au début du run (l'organisateur, 30/11 : « full random, mais il faudra des
+// options »). Par défaut : toutes les espèces sauf légendaires et fabuleux.
+type Options struct {
+	Stage       string // "" tout stade, "base" formes de base seulement, "stade" même stade que l'espèce d'origine
+	Legendaries bool   // légendaires et fabuleux possibles
+}
+
+// ParseOptions lit « base », « stade », « legendaires » (séparés par des virgules ou des espaces).
+func ParseOptions(s string) (Options, error) {
+	var o Options
+	for _, w := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' }) {
+		switch w {
+		case "base":
+			o.Stage = "base"
+		case "stade":
+			o.Stage = "stade"
+		case "legendaires", "légendaires":
+			o.Legendaries = true
+		default:
+			return o, fmt.Errorf("option du randomiseur inconnue : %s (base, stade, legendaires)", w)
+		}
+	}
+	return o, nil
+}
+
+// String : forme canonique (graine et options identiques -> même tirage chez tous).
+func (o Options) String() string {
+	var w []string
+	if o.Stage != "" {
+		w = append(w, o.Stage)
+	}
+	if o.Legendaries {
+		w = append(w, "legendaires")
+	}
+	return strings.Join(w, ",")
+}
+
+// Describe : options en clair.
+func (o Options) Describe() string {
+	var w []string
+	switch o.Stage {
+	case "base":
+		w = append(w, "formes de base seulement")
+	case "stade":
+		w = append(w, "même stade d'évolution")
+	}
+	if o.Legendaries {
+		w = append(w, "légendaires compris")
+	}
+	return strings.Join(w, ", ")
+}
+
+// EvoPath : évolutions de chaque espèce (vérifié sur X et Y 1.0 le 30/11 : 799 entrées non compressées,
+// entrée n = espèce n, puis les formes) : 8 évolutions de 6 octets (méthode u16, paramètre u16, espèce
+// obtenue u16 ; vide = espèce 0). Bulbizarre (4, 16, 2), Pichu (1, 0, 25), Évoli 8 évolutions.
+const EvoPath = "a/2/1/5"
+
+// Stages : stade d'évolution de chaque espèce (0 = forme de base), calculé à partir de la table des
+// évolutions. Vérifie que Bulbizarre (1) évolue en Herbizarre (2), sinon erreur (fichier inattendu).
+func Stages(evo []byte) (map[uint16]int, error) {
+	entries, err := romread.Garc(evo)
+	if err != nil {
+		return nil, err
+	}
+	if len(entries) <= maxSpecies {
+		return nil, fmt.Errorf("table des évolutions inattendue (%d entrées)", len(entries))
+	}
+	pre := map[uint16]uint16{}
+	for s := 1; s <= maxSpecies; s++ {
+		e := entries[s]
+		for k := 0; k+6 <= len(e) && k < 8*6; k += 6 {
+			method, to := le.Uint16(e[k:]), le.Uint16(e[k+4:])
+			if method != 0 && to > 0 && to <= maxSpecies && pre[to] == 0 {
+				pre[to] = uint16(s)
+			}
+		}
+	}
+	if pre[2] != 1 || pre[3] != 2 || pre[5] != 4 {
+		return nil, errors.New("table des évolutions non reconnue")
+	}
+	st := map[uint16]int{}
+	for s := uint16(1); s <= maxSpecies; s++ {
+		n := 0
+		for p := pre[s]; p != 0 && n < 4; p = pre[p] {
+			n++
+		}
+		st[s] = n
+	}
+	return st, nil
+}
+
+// pools : espèces possibles pour chaque espèce d'origine (triées, donc identiques chez tous).
+type pools struct {
+	all     []uint16
+	stages  map[uint16]int
+	o       Options
+	byStage map[int][]uint16
+}
+
+func newPools(o Options, stages map[uint16]int) (*pools, error) {
+	if o.Stage != "" && stages == nil {
+		return nil, errors.New("table des évolutions nécessaire pour cette option")
+	}
+	p := &pools{stages: stages, o: o, byStage: map[int][]uint16{}}
+	for s := uint16(1); s <= maxSpecies; s++ {
+		if legendary[s] && !o.Legendaries {
+			continue
+		}
+		p.all = append(p.all, s)
+		if stages != nil {
+			p.byStage[stages[s]] = append(p.byStage[stages[s]], s)
+		}
+	}
+	for _, l := range p.byStage {
+		sort.Slice(l, func(i, j int) bool { return l[i] < l[j] })
+	}
+	return p, nil
+}
+
+func (p *pools) forOrig(orig uint16) []uint16 {
+	switch p.o.Stage {
+	case "base":
+		return p.byStage[0]
+	case "stade":
+		if l := p.byStage[p.stages[orig]]; len(l) > 0 {
+			return l
+		}
+	}
+	return p.all
+}

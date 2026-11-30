@@ -73,9 +73,12 @@ func splitmix64(x uint64) uint64 {
 	return x ^ (x >> 31)
 }
 
-// SpeciesFor : espèce qui remplace l'espèce orig dans la zone zone pour cette graine.
+// SpeciesFor : espèce qui remplace l'espèce orig dans la zone zone pour cette graine (options par défaut).
 func SpeciesFor(seed uint64, zone int, orig uint16) uint16 {
-	pool := Pool()
+	return pick(Pool(), seed, zone, orig)
+}
+
+func pick(pool []uint16, seed uint64, zone int, orig uint16) uint16 {
 	h := splitmix64(seed ^ splitmix64(uint64(zone)<<16|uint64(orig)))
 	return pool[h%uint64(len(pool))]
 }
@@ -85,9 +88,19 @@ type Report struct {
 	Zones, Slots int
 }
 
-// Randomize renvoie l'archive a/0/1/2 avec les espèces tirées pour cette graine.
+// Randomize renvoie l'archive a/0/1/2 avec les espèces tirées pour cette graine (options par défaut).
 func Randomize(garc []byte, seed uint64) ([]byte, Report, error) {
+	return RandomizeWith(garc, seed, Options{}, nil)
+}
+
+// RandomizeWith : idem avec des options ; stages (stade d'évolution de chaque espèce, voir Stages) n'est
+// nécessaire que pour les options « base » et « stade ».
+func RandomizeWith(garc []byte, seed uint64, o Options, stages map[uint16]int) ([]byte, Report, error) {
 	var rep Report
+	pl, err := newPools(o, stages)
+	if err != nil {
+		return nil, rep, err
+	}
 	entries, err := romread.Garc(garc)
 	if err != nil {
 		return nil, rep, err
@@ -119,7 +132,7 @@ func Randomize(garc []byte, seed uint64) ([]byte, Report, error) {
 			if sp == 0 || sp > maxSpecies {
 				continue
 			}
-			le.PutUint16(d[p:], SpeciesFor(seed, zone, sp))
+			le.PutUint16(d[p:], pick(pl.forOrig(sp), seed, zone, sp))
 			rep.Slots++
 			changed = true
 		}

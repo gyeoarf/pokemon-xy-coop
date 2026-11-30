@@ -114,3 +114,67 @@ func TestRandomize(t *testing.T) {
 		t.Fatal("deux zones identiques")
 	}
 }
+
+// evoGarc : table des évolutions simulée (1 -> 2 -> 3, 4 -> 5 -> 6, 10 -> 11 -> 12).
+func evoGarc() []byte {
+	files := make([][]byte, 722)
+	for i := range files {
+		files[i] = make([]byte, 0x30)
+	}
+	for _, e := range [][2]uint16{{1, 2}, {2, 3}, {4, 5}, {5, 6}, {10, 11}, {11, 12}} {
+		binary.LittleEndian.PutUint16(files[e[0]][0:], 4) // niveau
+		binary.LittleEndian.PutUint16(files[e[0]][2:], 16)
+		binary.LittleEndian.PutUint16(files[e[0]][4:], e[1])
+	}
+	return garcOf(files)
+}
+
+func TestOptions(t *testing.T) {
+	st, err := Stages(evoGarc())
+	if err != nil || st[1] != 0 || st[2] != 1 || st[3] != 2 || st[12] != 2 || st[25] != 0 {
+		t.Fatalf("stades : %v", err)
+	}
+	if _, err := Stages(garcOf(make([][]byte, 722))); err == nil {
+		t.Fatal("table vide acceptée")
+	}
+	if o, err := ParseOptions("stade legendaires"); err != nil || o.String() != "stade,legendaires" {
+		t.Fatalf("options : %v %v", o, err)
+	}
+	if _, err := ParseOptions("n'importe"); err == nil {
+		t.Fatal("option inconnue acceptée")
+	}
+	files := make([][]byte, 361)
+	for i := range files {
+		files[i] = CompressLZ11([]byte{1, 2, 3})
+	}
+	files[259] = CompressLZ11(zone()) // espèces d'origine 10 à 56 : 10 base, 11 stade 1, 12 stade 2
+	in := garcOf(files)
+	check := func(o Options, ok func(orig, sp uint16) bool) {
+		out, _, err := RandomizeWith(in, 42, o, st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := romread.Garc(out)
+		d, _ := gfx.Decompress(got[259])
+		for s := 0; s < slots; s++ {
+			if s == 1 {
+				continue
+			}
+			sp := binary.LittleEndian.Uint16(d[0x20+4*s:]) & 0x7FF
+			if !ok(uint16(10+s/2), sp) {
+				t.Fatalf("%+v : case %d, %d remplacé par %d (stade %d)", o, s, 10+s/2, sp, st[sp])
+			}
+		}
+	}
+	check(Options{Stage: "base"}, func(orig, sp uint16) bool { return st[sp] == 0 && !legendary[sp] })
+	check(Options{Stage: "stade"}, func(orig, sp uint16) bool { return st[sp] == st[orig] })
+	if _, _, err := RandomizeWith(in, 42, Options{Stage: "base"}, nil); err == nil {
+		t.Fatal("option base sans table des évolutions acceptée")
+	}
+	// Par défaut : même résultat qu'avant les options.
+	a, _, _ := Randomize(in, 42)
+	b, _, _ := RandomizeWith(in, 42, Options{}, st)
+	if !bytes.Equal(a, b) {
+		t.Fatal("options par défaut : tirage changé")
+	}
+}

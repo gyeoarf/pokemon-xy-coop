@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/app"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azsetup"
@@ -27,7 +28,11 @@ func rememberedRom() (string, error) {
 	return c.Rom, nil
 }
 
-func installRandom(seed uint64) (bool, error) {
+func installRandom(seed uint64, opts string) (bool, error) {
+	o, err := randomizer.ParseOptions(opts)
+	if err != nil {
+		return false, err
+	}
 	rom, err := rememberedRom()
 	if err != nil {
 		return false, err
@@ -36,14 +41,14 @@ func installRandom(seed uint64) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	changed, _, err := randomizer.Install(a.UserDir, rom, seed)
+	changed, _, err := randomizer.Install(a.UserDir, rom, seed, o)
 	return changed, err
 }
 
 // attachRandomizer : le Soul Link pose lui-même les rencontres d'un run « aleatoire ».
 func attachRandomizer(p *app.Player) { p.Randomize = installRandom }
 
-// cmdRandom : coop randomiser [<graine> | retirer].
+// cmdRandom : coop randomiser [<graine> [base|stade] [legendaires] | retirer].
 func cmdRandom(args []string) error {
 	rom, err := rememberedRom()
 	if err != nil {
@@ -74,7 +79,11 @@ func cmdRandom(args []string) error {
 	if err != nil || seed == 0 {
 		return errors.New("graine attendue : un nombre entier non nul")
 	}
-	changed, rep, err := randomizer.Install(a.UserDir, rom, seed)
+	o, err := randomizer.ParseOptions(strings.Join(args[1:], " "))
+	if err != nil {
+		return err
+	}
+	changed, rep, err := randomizer.Install(a.UserDir, rom, seed, o)
 	if err != nil {
 		return err
 	}

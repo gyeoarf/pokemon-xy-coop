@@ -17,6 +17,7 @@ const marker = "coop-randomiseur.json"
 type mark struct {
 	Seed uint64 `json:"seed"`
 	Algo int    `json:"algo,omitempty"` // version du tirage : un tirage plus ancien est refait
+	Opts string `json:"opts,omitempty"` // options (Options.String)
 }
 
 // algo : version du tirage (2 : une espèce de remplacement par espèce d'origine, 30/11).
@@ -39,7 +40,7 @@ func TitleOf(rom string) (string, error) {
 // Install fabrique a/0/1/2 tiré avec cette graine à partir de la ROM du joueur et l'écrit dans le
 // dossier des mods d'Azahar. Renvoie faux si ce tirage était déjà en place. Le jeu doit être relancé
 // pour le prendre en compte.
-func Install(userDir, rom string, seed uint64) (bool, Report, error) {
+func Install(userDir, rom string, seed uint64, o Options) (bool, Report, error) {
 	title, err := TitleOf(rom)
 	if err != nil {
 		return false, Report{}, err
@@ -48,7 +49,7 @@ func Install(userDir, rom string, seed uint64) (bool, Report, error) {
 	dst := filepath.Join(dir, "romfs", filepath.FromSlash(Path))
 	var m mark
 	b, merr := os.ReadFile(filepath.Join(dir, marker))
-	if merr == nil && json.Unmarshal(b, &m) == nil && m.Seed == seed && m.Algo == algo {
+	if merr == nil && json.Unmarshal(b, &m) == nil && m.Seed == seed && m.Algo == algo && m.Opts == o.String() {
 		if _, err := os.Stat(dst); err == nil {
 			return false, Report{}, nil
 		}
@@ -65,7 +66,17 @@ func Install(userDir, rom string, seed uint64) (bool, Report, error) {
 	if err != nil {
 		return false, Report{}, err
 	}
-	out, rep, err := Randomize(garc, seed)
+	var stages map[uint16]int
+	if o.Stage != "" {
+		evo, err := r.ReadFile(EvoPath)
+		if err != nil {
+			return false, Report{}, err
+		}
+		if stages, err = Stages(evo); err != nil {
+			return false, Report{}, err
+		}
+	}
+	out, rep, err := RandomizeWith(garc, seed, o, stages)
 	if err != nil {
 		return false, rep, err
 	}
@@ -75,7 +86,7 @@ func Install(userDir, rom string, seed uint64) (bool, Report, error) {
 	if err := os.WriteFile(dst, out, 0o644); err != nil {
 		return false, rep, err
 	}
-	mb, _ := json.Marshal(mark{Seed: seed, Algo: algo})
+	mb, _ := json.Marshal(mark{Seed: seed, Algo: algo, Opts: o.String()})
 	return true, rep, os.WriteFile(filepath.Join(dir, marker), mb, 0o644)
 }
 
