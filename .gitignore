@@ -28,3 +28,10 @@ tests/azahar-reel/appli-test/build/
 tests/azahar-reel/appli-test/*.elf
 tests/azahar-reel/appli-test/*.3dsx
 tests/azahar-reel/appli-test/*.smdh
+
+# Images tirées du jeu par romgfx (jamais dans le dépôt)
+*.png
+*.bclim
+*.bflim
+*.bch
+romgfx-sortie/

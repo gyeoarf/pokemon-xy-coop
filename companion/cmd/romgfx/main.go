@@ -1,0 +1,158 @@
+// romgfx : outil de recherche, pour l'organisateur. Liste (et, avec -o, enregistre en PNG sur SA machine)
+// les images contenues dans le dump du joueur : archives GARC, darc, compression LZ, textures BCLIM/BFLIM.
+// Rien n'est copié ailleurs ; les PNG produits ne doivent jamais entrer dans le dépôt.
+//
+//	romgfx -rom jeu.3ds -chemin a/0/9/3            liste les images de ce fichier
+//	romgfx -rom jeu.3ds -chemin a/0/9/3 -o sortie  enregistre aussi chaque image en PNG
+//	romgfx -rom jeu.3ds -cherche 32x32             parcourt a/*/*/* et liste les images de cette taille
+package main
+
+import (
+	"flag"
+	"fmt"
+	"image/png"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gfx"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
+)
+
+var (
+	outDir = flag.String("o", "", "dossier où enregistrer les PNG (sur votre machine seulement)")
+	flip   = flag.Bool("retourner", false, "retourner les images verticalement")
+	only   = flag.Int("index", -1, "seulement cette entrée de l'archive GARC")
+	size   = flag.String("cherche", "", "parcourir tout a/*/*/* et lister les images de cette taille (ex. 32x32, ou * pour toutes)")
+)
+
+func main() {
+	rom := flag.String("rom", "", "votre dump déchiffré (.3ds/.cci/.cxi)")
+	path := flag.String("chemin", "", "fichier du RomFS, ex. a/0/9/3")
+	flag.Parse()
+	if *rom == "" || (*path == "" && *size == "") {
+		flag.Usage()
+		os.Exit(2)
+	}
+	r, err := romread.Open(*rom)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer r.Close()
+	if *path != "" {
+		scanFile(r, *path, "")
+		return
+	}
+	for a := 0; a < 10; a++ {
+		for b := 0; b < 10; b++ {
+			for c := 0; c < 10; c++ {
+				scanFile(r, fmt.Sprintf("a/%d/%d/%d", a, b, c), *size)
+			}
+		}
+	}
+}
+
+func scanFile(r *romread.Rom, path, want string) {
+	d, err := r.ReadFile(path)
+	if err != nil {
+		if want == "" {
+			fmt.Fprintln(os.Stderr, err)
+		}
+		return
+	}
+	entries := [][]byte{d}
+	if g, err := safeGarc(d); err == nil {
+		entries = g
+	}
+	if want == "" {
+		fmt.Printf("%s : %d entrée(s)\n", path, len(entries))
+	}
+	for i, e := range entries {
+		if *only >= 0 && i != *only {
+			continue
+		}
+		visit(fmt.Sprintf("%s/%d", path, i), e, want, 0)
+	}
+}
+
+func safeGarc(d []byte) (out [][]byte, err error) {
+	defer func() {
+		if recover() != nil {
+			out, err = nil, fmt.Errorf("GARC illisible")
+		}
+	}()
+	return romread.Garc(d)
+}
+
+func magic(d []byte) string {
+	if len(d) < 4 {
+		return "?"
+	}
+	m := strings.Map(func(r rune) rune {
+		if r < 32 || r > 126 {
+			return '.'
+		}
+		return r
+	}, string(d[:4]))
+	return m
+}
+
+func visit(name string, d []byte, want string, depth int) {
+	if d == nil || depth > 3 {
+		return
+	}
+	lz := ""
+	if len(d) > 0 && (d[0] == 0x10 || d[0] == 0x11) {
+		if u, err := gfx.Decompress(d); err == nil {
+			d, lz = u, " (LZ)"
+		}
+	}
+	if files, err := gfx.Darc(d); err == nil {
+		if want == "" {
+			fmt.Printf("%s%s : darc, %d fichiers\n", name, lz, len(files))
+		}
+		keys := make([]string, 0, len(files))
+		for k := range files {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			visit(name+"/"+k, files[k], want, depth+1)
+		}
+		return
+	}
+	if t, err := gfx.ParseLIM(d); err == nil {
+		dims := fmt.Sprintf("%dx%d", t.Width, t.Height)
+		if want != "" && want != "*" && want != dims {
+			return
+		}
+		fmt.Printf("%s%s : image %s %s\n", name, lz, dims, gfx.FormatNames[t.Format])
+		save(name, t)
+		return
+	}
+	if want == "" {
+		fmt.Printf("%s%s : %d octets, début « %s »\n", name, lz, len(d), magic(d))
+	}
+}
+
+func save(name string, t gfx.Texture) {
+	if *outDir == "" {
+		return
+	}
+	img, err := t.Decode(*flip)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "  ", err)
+		return
+	}
+	p := filepath.Join(*outDir, strings.NewReplacer("/", "_", "\\", "_").Replace(name)+".png")
+	os.MkdirAll(*outDir, 0o755)
+	f, err := os.Create(p)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "  ", err)
+		return
+	}
+	defer f.Close()
+	png.Encode(f, img)
+}
