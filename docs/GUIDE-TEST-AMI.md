@@ -2,46 +2,56 @@ ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
 Version de test 0.9.18, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
-Vu dans le vrai jeu : les combats par le salon, le Soul Link (captures notées, rencontre ratée,
-lien rompu annoncé, blocage à 0 PV gardé après sauvegarde), l'écran d'équipe de l'ami, et une
+Vu dans le vrai jeu : les combats par le salon, le Soul Link automatique (captures, K.O. en combat,
+rencontre ratée, capture envoyée au PC, lien rompu annoncé, blocage à 0 PV gardé après sauvegarde),
+le randomiseur (Pokémon sauvages, dresseurs, starters, CT, objets), l'écran d'équipe de l'ami, et une
 partie entre deux ordinateurs éloignés (Mac et Windows, kit 0.9.4). Pas encore vu : un échange.
-Le dernier kit entièrement vérifié est le 0.6 : en cas de souci, reprenez-le.
 Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
 
-Nouveau dans la 0.9.16 (pas encore essayé dans le vrai jeu) : options « apprenants » (qui peut
-apprendre chaque CT, tiré au hasard ; chaque Pokémon garde autant de CT) et « apprenants-famille »
-(pareil, mais une évolution garde les CT de la forme précédente).
+NOUVEAU DEPUIS LE KIT 0.9.8 : SOUL LINK AUTOMATIQUE ET RANDOMISEUR
+------------------------------------------------------------------
+Faites une copie de votre sauvegarde avant (voir plus bas). Les commandes se tapent dans la zone de
+discussion de la fenêtre Coop XY (ou du terminal coop).
 
-Nouveau dans la 0.9.15 : option « objets » (objets au sol et cachés
-mélangés entre eux ; CT et objets rares à leur place).
+Créer un run (un seul joueur le fait, l'autre le reçoit) :
+  /soullink nouveau                              Soul Link normal
+  /soullink nouveau aleatoire                    + Pokémon sauvages tirés au hasard, les mêmes pour
+                                                 vous deux (même entre X et Y)
+  /soullink nouveau aleatoire-chacun             + tirés au hasard, différents pour chacun
+Options à ajouter après aleatoire (dans n'importe quel ordre) :
+  base / stade       formes de base seulement / même stade d'évolution que le Pokémon d'origine
+  legendaires        légendaires possibles dans les hautes herbes
+  dresseurs          Pokémon des dresseurs tirés (niveaux gardés)
+  starters           starters (formes de base qui évoluent deux fois), dons et Pokémon fixes
+                     (sauf Xerneas et Yveltal)
+  ct                 l'attaque de chaque CT (les CS ne changent pas)
+  apprenants         qui peut apprendre chaque CT (chaque Pokémon garde autant de CT)
+  apprenants-famille pareil, mais une évolution garde les CT de la forme d'avant
+  objets             objets au sol et cachés mélangés (CT et objets rares à leur place)
+  sans-doublons      retire la clause doublons ; dons-au-lieu : les dons comptent pour le lieu
+Exemple : /soullink nouveau aleatoire stade dresseurs starters ct apprenants-famille objets
+Avec aleatoire, coop fabrique les fichiers à partir de votre propre jeu et les pose dans le dossier
+d'Azahar : fermez le jeu dans Azahar et relancez-le quand coop le dit. Pour revenir au jeu normal :
+« coop randomiser retirer » dans un terminal.
 
-Nouveau dans la 0.9.14 : trois options de plus pour l'aléatoire,
-« dresseurs » (Pokémon des dresseurs, niveaux gardés), « starters » (les trois starters, les dons et les
-Pokémon fixes, sauf Xerneas et Yveltal ; les starters sont des formes de base qui évoluent deux fois) et « ct » (l'attaque de chaque CT), par exemple
-« /soullink nouveau aleatoire dresseurs starters ct ».
-
-Nouveau dans la 0.9.12 (pas encore essayé dans le vrai jeu) : Pokémon sauvages aléatoires. Créez le
-run avec « /soullink nouveau aleatoire » (les mêmes Pokémon pour vous deux, même entre X et Y) ou
-« /soullink nouveau aleatoire-chacun » (différents pour chacun). Chaque coop fabrique le fichier à partir
-de votre propre jeu et le pose dans le dossier d'Azahar : fermez le jeu dans Azahar et relancez-le quand
-coop le dit. Pour revenir au jeu normal : « coop randomiser retirer » dans un terminal. Par défaut :
-toutes les espèces sauf les légendaires, niveaux inchangés. Options à ajouter (0.9.13) : « base » (formes
-de base seulement), « stade » (même stade d'évolution que le Pokémon d'origine), « legendaires », par
-exemple « /soullink nouveau aleatoire stade ». Faites une copie de votre sauvegarde avant.
-
-Nouveau dans la 0.9.11 (pas encore essayé dans le vrai jeu) : une capture faite avec l'équipe pleine,
-envoyée directement au PC, est notée aussi.
-
-Nouveau dans la 0.9.10 (pas encore essayé dans le vrai jeu) : Soul Link plus automatique. Au début
-d'un combat sauvage, une notification dit si c'est la rencontre qui compte pour ce lieu ; si le Pokémon
-s'enfuit ou tombe K.O. sans être capturé, la rencontre ratée est notée toute seule ; les combats de
-dresseur sont reconnus (lecture encore à confirmer : si le mod hésite, il vous le demande). Un K.O. en combat casse le lien
-tout de suite. Règles du run choisies par l'organisateur : clause doublons, dons (starter, fossile, œuf)
-dans un lien « Don » à part, chromatique toujours gardé hors lien, équipe entière K.O. = fin du run
-(« /soullink continuer » pour poursuivre). Voir la section Soul Link plus bas.
+Ensuite tout est automatique :
+  - au début d'un combat sauvage, une notification dit si c'est la rencontre qui compte pour ce lieu ;
+  - capture notée (même avec l'équipe pleine, Pokémon envoyé au PC) ; fuite ou K.O. sans capture :
+    rencontre ratée notée toute seule (sinon /soullink rate) ;
+  - un K.O. en combat casse le lien ; après le combat, chacun voit son Pokémon de ce lien mis à 0 PV
+    (blocage, jamais pendant un combat, jamais votre dernier Pokémon valide ; COOP_SOULLINK_BLOQUER=0
+    avant de lancer coop pour ne pas le faire) ;
+  - capture d'un seul côté : « en attente », utilisable ; bloquée si l'ami rate la sienne ;
+  - dons (starter, fossile, œuf) : lien « Don » à part ; chromatique : toujours gardé, hors lien ;
+  - équipe entière K.O. ou dernier Pokémon valide perdu : fin du run annoncée aux deux,
+    « /soullink continuer » pour poursuivre.
+/soullink affiche le registre ; la page Soul Link du menu de l'ami (A devant lui) aussi.
+Pas encore vu dans le vrai jeu : un dresseur à plusieurs Pokémon, une horde, un run complet à deux.
+N'utilisez pas le randomiseur d'une version plus ancienne que 0.9.18 (il pouvait figer le jeu à
+l'entrée de certaines zones, comme la forêt de Neuvartault).
 
 Nouveau dans la 0.9.9 (pas encore vu à l'écran) : si l'un de vous joue en accéléré, les pas du
 personnage de l'ami suivent sa vitesse (plus de pieds qui glissent) ; notifications longues sur deux
@@ -357,8 +367,8 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
       /soullink nouveau sans-doublons dons-au-lieu ;
     - équipe entière K.O. : fin du run annoncée aux deux ; /soullink continuer pour poursuivre.
   Limites : par défaut le jeu n'est pas modifié (rangez vous-même le Pokémon au PC).
-  Option expérimentale, à lancer dans un terminal : « coop host -soullink-bloquer » (ou
-  « coop join -soullink-bloquer <lien> ») met à 0 PV les Pokémon d'un lien rompu, seulement
+  Blocage (actif par défaut depuis la 0.9.18 ; COOP_SOULLINK_BLOQUER=0 ou « -soullink-bloquer=false »
+  pour l'arrêter) : met à 0 PV les Pokémon d'un lien rompu, seulement
   quand vous marchez (jamais en combat), et jamais votre dernier Pokémon valide. Vu dans le
   vrai jeu : 0 PV tenu après une sauvegarde et un rechargement. Pas encore essayé : après un
   soin au Centre Pokémon. Faites une copie de la sauvegarde avant. Depuis la 0.9.11, une capture envoyée directement au PC (équipe pleine)
