@@ -1,15 +1,20 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.9.6, KIT À ESSAYER. Vu dans le vrai jeu (deux jeux sur le Mac de
-l'organisateur) : les combats par le salon, le Soul Link (captures notées, rencontre ratée,
-lien rompu annoncé, blocage à 0 PV gardé après sauvegarde). Pas encore vu : le nouvel écran
-d'équipe de l'ami, la page Soul Link du plugin, un échange, deux ordinateurs éloignés.
+Version de test 0.9.7, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
+Vu dans le vrai jeu : les combats par le salon, le Soul Link (captures notées, rencontre ratée,
+lien rompu annoncé, blocage à 0 PV gardé après sauvegarde), l'écran d'équipe de l'ami, et une
+partie entre deux ordinateurs éloignés (Mac et Windows, kit 0.9.4). Pas encore vu : un échange.
 Le dernier kit entièrement vérifié est le 0.6 : en cas de souci, reprenez-le.
 Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
+
+Nouveau dans la 0.9.7 (pas encore essayé par un joueur) : une fenêtre « Coop XY » qui guide
+l'installation (réglages d'Azahar cochés pour vous, plugin installé, jeu vérifié et copie corrigée
+si Azahar le dit « chiffré ») et la partie (lien à copier, journal, discussion). Les mêmes
+vérifications existent dans le programme coop : « coop installer » et « coop verifier-jeu ».
 
 Nouveau dans la 0.9.6 (pas encore vu à l'écran) : « N. » du niveau écrit avec la police du jeu.
 

@@ -16,6 +16,7 @@ for t in windows-amd64:windows darwin-arm64:macos-apple darwin-amd64:macos-intel
   cp "$bins/coop-$src$ext" "$d/coop$ext"
   chmod +x "$d/coop$ext"
   cp "$root/docs/GUIDE-TEST-AMI.md" "$d/LISEZMOI.txt"
+  cp "$root/docs/DEMARRAGE-RAPIDE.md" "$d/DEMARRAGE-RAPIDE.txt"
   cp -r "$luma" "$d/plugin-optionnel/luma"
   # Fenêtre (si compilée) : à côté de coop sous Windows ; application « Coop XY.app » sous macOS,
   # qui contient coop et le plugin (la fenêtre lance coop en arrière-plan).
