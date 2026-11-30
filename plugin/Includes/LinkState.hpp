@@ -7,6 +7,18 @@
 
 namespace LocalLink
 {
+    // Un Pokémon de l'équipe de l'ami, pour l'écran d'équipe (FMOND, FMONX).
+    struct MonCard
+    {
+        bool        valid = false;
+        int         species = 0, level = 0, hp = 0, hpMax = 0;
+        int         gender = 2;         // 0 mâle, 1 femelle, 2 asexué
+        bool        shiny = false, egg = false;
+        std::string status;             // "", "KO", "PAR", "SOM"...
+        std::string name;
+        std::string detail;             // morceaux séparés par " | " (écran du haut)
+    };
+
     // État partagé, lu par le dessin (OSD) et écrit par le fil réseau.
     struct Snapshot
     {
@@ -26,6 +38,7 @@ namespace LocalLink
         std::vector<std::string> chat;  // derniers messages (CHAT), 6 au plus
         int         teamCount = -1;     // équipe de l'ami (FTEAM/FMON), -1 = pas reçue
         std::string team[6];
+        MonCard     cards[6];           // même équipe, en champs (écran d'équipe 0.8)
         // Soul Link (SL/SLL) : page envoyée toute prête par le compagnon
         std::vector<std::string> soul;
     };

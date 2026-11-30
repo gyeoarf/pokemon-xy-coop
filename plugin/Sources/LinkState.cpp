@@ -46,6 +46,7 @@ namespace LocalLink
             int n = (int)strtol(line + 6, nullptr, 10);
             s.teamCount = n < 0 ? 0 : (n > 6 ? 6 : n);
             for (auto &t : s.team) t.clear();
+            for (auto &c : s.cards) c = MonCard();
         }
         else if (!strncmp(line, "SLL ", 4))
         {
@@ -58,6 +59,52 @@ namespace LocalLink
         {
             int n = (int)strtol(line + 3, nullptr, 10);
             s.soul.assign(n < 0 ? 0 : (n > 24 ? 24 : n), std::string());
+        }
+        else if (!strncmp(line, "FMOND ", 6))
+        {
+            // FMOND <i> <espece> <niveau> <pv> <pvmax> <sexe> <statut> <chroma> <oeuf> <nom>
+            const char *p = line + 6;
+            char *end = nullptr;
+            long v[6];
+            bool ok = true;
+            for (int k = 0; k < 6 && ok; k++)
+            {
+                v[k] = strtol(p, &end, 10);
+                ok = end != p && *end == ' ';
+                p = end + 1;
+            }
+            const char *st = p, *sp = ok ? strchr(st, ' ') : nullptr;
+            int i = ok ? (int)v[0] : -1;
+            if (sp && i >= 0 && i < 6)
+            {
+                long sh = strtol(sp + 1, &end, 10);
+                if (end != sp + 1 && *end == ' ')
+                {
+                    const char *e = end + 1;
+                    long egg = strtol(e, &end, 10);
+                    if (end != e && *end == ' ')
+                    {
+                        MonCard &c = s.cards[i];
+                        std::string detail = c.detail;
+                        c = MonCard();
+                        c.valid = true;
+                        c.species = (int)v[1]; c.level = (int)v[2]; c.hp = (int)v[3]; c.hpMax = (int)v[4];
+                        c.gender = (int)v[5];
+                        c.status = std::string(st, sp - st);
+                        if (c.status == "-") c.status.clear();
+                        c.shiny = sh != 0; c.egg = egg != 0;
+                        c.name = end + 1;
+                        c.detail = detail;
+                    }
+                }
+            }
+        }
+        else if (!strncmp(line, "FMONX ", 6))
+        {
+            char *end = nullptr;
+            int i = (int)strtol(line + 6, &end, 10);
+            if (i >= 0 && i < 6 && end && end != line + 6 && *end == ' ')
+                s.cards[i].detail = end + 1;
         }
         else if (!strncmp(line, "FMON ", 5))
         {

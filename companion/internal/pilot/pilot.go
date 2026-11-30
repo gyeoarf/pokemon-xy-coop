@@ -254,7 +254,7 @@ func Run(ctx context.Context, o Options) error {
 		}
 		// (Re)trouver le joueur et le fantôme après un changement de carte.
 		// Équipe : lue même quand le joueur n'est pas sur la carte (combat, menu).
-		if time.Since(lastTeam) > 3*time.Second {
+		if time.Since(lastTeam) > 500*time.Millisecond {
 			lastTeam = time.Now()
 			if mons, err := rd.ReadParty(); err == nil {
 				mons = applyBlock(rd, mons, &mu, &block, lastMove, lastWarned, lg, send)

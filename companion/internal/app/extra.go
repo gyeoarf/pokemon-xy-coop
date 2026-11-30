@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gametext"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/soullink"
 )
@@ -76,13 +77,63 @@ func monLine(m proto.TeamMon) string {
 	return s
 }
 
-// teamLines : lignes FTEAM/FMON envoyées au plugin.
+// teamLines : lignes FTEAM, puis par Pokémon FMON (texte, plugins 0.6/0.7), FMOND (champs pour l'écran
+// d'équipe) et FMONX (détail du Pokémon choisi, écran du haut).
 func teamLines(team []proto.TeamMon) []string {
 	out := []string{fmt.Sprintf("FTEAM %d", len(team))}
 	for i, m := range team {
 		out = append(out, fmt.Sprintf("FMON %d %s", i, monLine(m)))
+		out = append(out, monData(i, m), fmt.Sprintf("FMONX %d %s", i, monDetail(m)))
 	}
 	return out
+}
+
+// monData : FMOND <i> <espèce> <niveau> <pv> <pvmax> <sexe 0/1/2> <statut> <chromatique 0/1> <œuf 0/1> <nom>
+func monData(i int, m proto.TeamMon) string {
+	b := func(v bool) int {
+		if v {
+			return 1
+		}
+		return 0
+	}
+	st := statusText(m.Status)
+	if st == "" {
+		st = "-"
+	}
+	if m.HP == 0 && m.HPMax > 0 && !m.Egg {
+		st = "KO"
+	}
+	name := m.Name
+	if m.Egg {
+		name = "Oeuf"
+	}
+	return fmt.Sprintf("FMOND %d %d %d %d %d %d %s %d %d %s", i, m.Species, m.Level, m.HP, m.HPMax, m.Gender, st, b(m.Shiny), b(m.Egg), name)
+}
+
+// monDetail : texte de l'écran du haut, morceaux séparés par « | » (une ligne chacun).
+func monDetail(m proto.TeamMon) string {
+	if m.Egg {
+		return "Oeuf | Il eclora bientot ?"
+	}
+	parts := []string{gametext.Species(m.Species)}
+	if m.Name != "" && m.Name != parts[0] {
+		parts[0] = m.Name + " (" + parts[0] + ")"
+	}
+	parts = append(parts, fmt.Sprintf("N. %d   PV %d / %d", m.Level, m.HP, m.HPMax))
+	if m.EC != 0 || len(m.Moves) > 0 { // compagnon 0.6 et plus : champs complets
+		nat := ""
+		if int(m.Nature) < len(natures) {
+			nat = natures[m.Nature]
+		}
+		parts = append(parts, "Nature : "+gametext.Nature(m.Nature, nat), "Talent : "+gametext.Ability(m.Ability), "Objet : "+gametext.Item(m.Item))
+		for _, mv := range m.Moves {
+			parts = append(parts, "- "+gametext.Move(mv))
+		}
+	}
+	if m.Shiny {
+		parts = append(parts, "Chromatique")
+	}
+	return strings.Join(parts, " | ")
 }
 
 // chatHistory : derniers messages (discussion et emotes), rejoués au plugin quand il se (re)connecte.

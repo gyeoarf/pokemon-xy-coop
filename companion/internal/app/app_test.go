@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gametext"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/hub"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
@@ -150,6 +151,14 @@ func (f *fakePlugin) n() int {
 // Synchros de l'étape 2 de bout en bout (sans le jeu) : apparence, équipe complète, discussion,
 // emotes, proximité de l'ami, puis coupure réseau et reconnexion propre.
 func TestStep2Syncs(t *testing.T) {
+	names := make([]string, 700)
+	names[1] = "Ecras'Face"
+	species := make([]string, 722)
+	species[656] = "Grenousse"
+	abilities := make([]string, 190)
+	abilities[67] = "Torrent"
+	gametext.Set(map[string][]string{"attaques": names, "especes": species, "talents": abilities})
+	defer gametext.Set(nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 	quiet := log.New(io.Discard, "", 0)
@@ -185,11 +194,17 @@ func TestStep2Syncs(t *testing.T) {
 
 	// Apparence et équipe complète de Léa, vues chez Tom.
 	pa.send("LOOK 1 1 -")
-	pa.send(`TEAMJ [{"sp":656,"lv":12,"hp":0,"hpmax":34,"name":"Grenousse","ec":7,"moves":[1,45],"nature":3,"met":12}]`)
+	pa.send(`TEAMJ [{"sp":656,"lv":12,"hp":0,"hpmax":34,"name":"Grenousse","ec":7,"moves":[1,45],"nature":3,"met":12,"ability":67}]`)
 	pb.wait(t, 0, "GHOSTLOOK 1", 5*time.Second)
 	i := pb.wait(t, 0, "FTEAM 1", 5*time.Second)
 	if l := pb.line(pb.wait(t, i, "FMON 0 ", 2*time.Second)); l != "FMON 0 Grenousse N12 PV 0/34 KO, Rigide, 2 attaque(s)" {
 		t.Fatalf("ligne d'équipe : %q", l)
+	}
+	if l := pb.line(pb.wait(t, i, "FMOND 0 ", 2*time.Second)); l != "FMOND 0 656 12 0 34 0 KO 0 0 Grenousse" {
+		t.Fatalf("carte de l'écran d'équipe : %q", l)
+	}
+	if l := pb.line(pb.wait(t, i, "FMONX 0 ", 2*time.Second)); l != "FMONX 0 Grenousse | N. 12   PV 0 / 34 | Nature : Rigide | Talent : Torrent | Objet : - | - Ecras'Face | - attaque 45" {
+		t.Fatalf("détail : %q", l)
 	}
 
 	// Discussion et emote (depuis la fenêtre de Tom, puis depuis le menu du plugin de Léa).

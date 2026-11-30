@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/bridge"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gametext"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/peer"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
@@ -23,7 +24,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.7.1"
+var AppVersion = "0.8.0"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -149,6 +150,9 @@ func (p *Player) Run(ctx context.Context) error {
 		p.Log.Printf("noms des lieux : %d zones lues dans zones.json", n)
 	} else {
 		p.Log.Printf("noms des lieux absents : lancez « zonenames <votre dump> » une fois pour afficher « Route 2 » au lieu de « zone 259 »")
+	}
+	if n, err := gametext.Load(filepath.Join(DataDir(), "names.json")); err == nil {
+		p.Log.Printf("noms du jeu : %d listes (attaques, talents, objets...)", n)
 	}
 	if n, err := zones.LoadPlaces(filepath.Join(DataDir(), "places.json"), filepath.Join(DataDir(), "zoneplaces.json")); err == nil {
 		p.Log.Printf("Soul Link : %d cartes reliées à leur lieu de rencontre", n)

@@ -246,3 +246,41 @@ func (r *Rom) PlaceNames(lang string) ([]string, error) {
 	}
 	return Text(tg[72]), nil
 }
+
+// GameNames : noms tirés des textes du jeu du joueur, dans sa langue (fichiers de a/0/7/<langue>).
+// Indices des fichiers d'après les outils publics de X/Y [H, à vérifier sur un vrai jeu] : 13 attaques,
+// 34 talents, 96 objets, 98 espèces, 51 natures. Un fichier dont le nombre d'entrées ne colle pas est
+// ignoré (le compagnon affiche alors des numéros).
+func (r *Rom) GameNames(lang string) (map[string][]string, error) {
+	n, ok := Langs[lang]
+	if !ok {
+		return nil, fmt.Errorf("langue inconnue : %s", lang)
+	}
+	td, err := r.ReadFile("a/0/7/" + n)
+	if err != nil {
+		return nil, err
+	}
+	tg, err := Garc(td)
+	if err != nil {
+		return nil, errors.New("textes du jeu illisibles")
+	}
+	want := []struct {
+		key      string
+		file     int
+		min, max int
+	}{{"attaques", 13, 617, 640}, {"talents", 34, 188, 200}, {"objets", 96, 717, 800}, {"especes", 98, 721, 740}, {"natures", 51, 25, 25}}
+	out := map[string][]string{}
+	for _, w := range want {
+		if w.file >= len(tg) {
+			continue
+		}
+		t := Text(tg[w.file])
+		if len(t) >= w.min && len(t) <= w.max {
+			out[w.key] = t
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("aucun nom reconnu dans les textes du jeu")
+	}
+	return out, nil
+}

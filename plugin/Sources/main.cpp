@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include "Hud.hpp"
+#include "TeamScreen.hpp"
 #include "LocalLink.hpp"
 #include "Log.hpp"
 
@@ -129,7 +130,7 @@ namespace CTRPluginFramework
         Keyboard kb(FriendName(st) + " :", opts);
         switch (kb.Open())
         {
-            case 0: ShowTeam(); break;
+            case 0: TeamScreen::Show(); break;
             case 1: ShowMessages(); break;
             case 2: ChooseEmote(); break;
             case 3:
@@ -158,7 +159,9 @@ namespace CTRPluginFramework
             return;
         if (LocalLink::Get().near)
         {
+            Hud::suspended = true; // pas de dessin du plugin par-dessus les fenêtres (scintillement)
             PlayerMenu();
+            Hud::suspended = false;
             quietUntil = svcGetSystemTick() / CPU_TICKS_PER_MSEC + 500;
         }
     }
@@ -181,7 +184,9 @@ namespace CTRPluginFramework
         MenuEntry *nearMenu = new MenuEntry("Menu du joueur (A devant l'ami)", NearWatch,
             "Touche A devant le personnage de l'ami : equipe, messages, emotes, Soul Link.");
         MenuFolder *coop = new MenuFolder("Ami", "Acces direct, sans aller voir l'ami.");
-        *coop += new MenuEntry("Voir son equipe", nullptr, [](MenuEntry *) { ShowTeam(); });
+        *coop += new MenuEntry("Voir son equipe", nullptr, [](MenuEntry *) { TeamScreen::Show(); });
+        *coop += new MenuEntry("Voir son equipe (texte)", nullptr, [](MenuEntry *) { ShowTeam(); },
+            "Ancienne page en texte, si l'ecran d'equipe pose probleme.");
         *coop += new MenuEntry("Messages", nullptr, [](MenuEntry *) { ShowMessages(); });
         *coop += new MenuEntry("Envoyer une emote", nullptr, [](MenuEntry *) { ChooseEmote(); });
         *coop += new MenuEntry("Soul Link", nullptr, [](MenuEntry *) { ShowSoulLink(); },

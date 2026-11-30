@@ -49,7 +49,9 @@ Compagnon → plugin
 | `GHOSTLOOK <modèle>` | apparence de l'ami (pour le pilote). Le fantôme prend ce modèle seulement s'il est déjà chargé sur la carte (un modèle absent fige le jeu), sinon celui du joueur local |
 | `GHOSTEMOTE <id>` | l'ami a fait une emote (pour une future animation du fantôme) |
 | `NEAR 1 <ami>` / `NEAR 0` | le joueur est devant l'ami (calculé par le pilote) : le plugin ouvre son menu sur A |
-| `FTEAM <n>` puis `FMON <i> <texte>` | équipe de l'ami, une ligne lisible par Pokémon (page « Voir son équipe ») |
+| `FTEAM <n>` puis `FMON <i> <texte>` | équipe de l'ami, une ligne lisible par Pokémon (page texte, plugins 0.6/0.7) |
+| `FMOND <i> <espèce> <niveau> <pv> <pvmax> <sexe> <statut> <chroma> <œuf> <nom>` | 0.8 : champs d'une carte de l'écran d'équipe (sexe 0 mâle, 1 femelle, 2 asexué ; statut `-`, `KO`, `PAR`, `SOM`, `PSN`, `TOX`, `BRU`, `GEL`) |
+| `FMONX <i> <détail>` | 0.8 : détail du Pokémon (écran du haut), morceaux séparés par ` \| ` : nom (espèce), niveau et PV, nature, talent, objet, attaques |
 | `SLBLOCK [ec hex ...]` | pour le pilote, seulement avec `-soullink-bloquer` : liste complète des Pokémon à garder à 0 PV (vide = aucun) |
 | `SL <n>` puis `SLL <i> <texte>` | page Soul Link toute prête (24 lignes au plus) : état du run, Pokémon à mettre au PC, un lieu par ligne (0.7) |
 | `CHAT <texte>` | message ou emote, ajouté à l'historique du plugin (6 derniers). Tout l'historique est rejoué quand le plugin se reconnecte |
@@ -147,6 +149,14 @@ lieu → nom ; c'est l'indice « lieu de rencontre » enregistré dans chaque Po
 `zoneplaces.json` (zone → indice de lieu, pour le Soul Link). Le compagnon charge ces fichiers au démarrage ; sans lui, la ligne `TOP` affiche « zone N ».
 Sources dans le jeu : en-têtes de zone = dernier fichier de `a/0/1/2` (0x38 octets par zone, indice du nom
 en +0x1C sur 10 bits) ; noms = fichier de texte 72 de `a/0/7/<langue>` (2 ja, 4 en, 5 fr, 6 it, 7 de, 8 es, 9 ko).
+
+## Noms des attaques, talents, objets (écran d'équipe, 0.8)
+
+`coop lieux` écrit aussi `names.json` (listes `attaques`, `talents`, `objets`, `especes`, `natures`) lus dans les
+textes du jeu du joueur (`a/0/7/<langue>`, fichiers 13, 34, 96, 98, 51 d'après les outils publics de X/Y [H, à
+vérifier sur un vrai jeu ; 72 = lieux, déjà vérifié]). Un fichier dont le nombre d'entrées ne colle pas est
+ignoré : le détail affiche alors « attaque 33 ». Le compagnon retient le fichier du jeu (`jeu.json`) et relit
+ces tables tout seul quand une version en ajoute une.
 
 ## Apparence réelle de l'ami (tenue, coiffure, garçon ou fille)
 

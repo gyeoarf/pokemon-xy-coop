@@ -15,6 +15,7 @@ namespace Hud
 {
     bool enabled = true;
     bool details = false;
+    bool suspended = false;
 
     // Police de Screen::Draw : 6 px de large, 10 px de haut.
     static constexpr int kCharW = 6;
@@ -86,7 +87,7 @@ namespace Hud
         static int calls = 0;
         if (calls < 2) COOP_LOG("hud: premier dessin, ecran %s", screen.IsTop ? "haut" : "bas");
         calls++;
-        if (!enabled)
+        if (!enabled || suspended)
             return false;
         LocalLink::Snapshot st = LocalLink::Get();
         if (screen.IsTop)

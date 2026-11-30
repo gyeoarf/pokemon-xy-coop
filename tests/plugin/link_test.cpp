@@ -50,6 +50,23 @@ int main()
     L(s, "FTEAM -3");
     CHECK(s.teamCount == 0);
 
+    // Écran d'équipe : champs FMOND et détail FMONX, remis à zéro par FTEAM.
+    L(s, "FTEAM 2");
+    L(s, "FMONX 0 Feunnec | N. 6   PV 21 / 21 | - Griffe");
+    L(s, "FMOND 0 653 6 21 21 0 - 0 0 Feunnec");
+    L(s, "FMOND 1 661 3 0 14 1 KO 1 0 Passe rouge");
+    CHECK(s.cards[0].valid && s.cards[0].species == 653 && s.cards[0].level == 6 && s.cards[0].hp == 21);
+    CHECK(s.cards[0].gender == 0 && s.cards[0].status.empty() && s.cards[0].name == "Feunnec");
+    CHECK(s.cards[0].detail == "Feunnec | N. 6   PV 21 / 21 | - Griffe"); // détail gardé quand FMOND arrive après
+    CHECK(s.cards[1].status == "KO" && s.cards[1].shiny && s.cards[1].gender == 1 && s.cards[1].name == "Passe rouge");
+    L(s, "FMOND 9 1 1 1 1 0 - 0 0 hors limite");
+    L(s, "FMOND 2 1 2"); // tronquée
+    L(s, "FMOND x");
+    L(s, "FMONX 7 hors limite");
+    CHECK(!s.cards[2].valid);
+    L(s, "FTEAM 1");
+    CHECK(!s.cards[0].valid && s.cards[0].detail.empty());
+
     // Soul Link : SL fixe le nombre de lignes (24 au plus), SLL hors limites ignorée.
     L(s, "SL 2");
     L(s, "SLL 0 Run 30/11 : 1 lien(s)");

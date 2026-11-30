@@ -14,7 +14,7 @@ import (
 )
 
 // Noms des lieux : lus une seule fois dans le jeu du joueur (son propre fichier .3ds, sur sa machine),
-// écrits dans le dossier de données (zones.json, places.json, zoneplaces.json). Rien n'est copié ni envoyé.
+// écrits dans le dossier de données (zones.json, places.json, zoneplaces.json, names.json). Rien n'est copié ni envoyé.
 
 func zonesFile() string { return filepath.Join(app.DataDir(), "zones.json") }
 
@@ -56,6 +56,10 @@ func writePlaceNames(rom, lang string) (int, error) {
 		zb, _ := json.Marshal(zp)
 		os.WriteFile(filepath.Join(app.DataDir(), "zoneplaces.json"), zb, 0o644)
 	}
+	if gn, err := r.GameNames(lang); err == nil { // attaques, talents, objets... (écran d'équipe de l'ami)
+		nb, _ := json.Marshal(gn)
+		os.WriteFile(filepath.Join(app.DataDir(), "names.json"), nb, 0o644)
+	}
 	// Chemin du jeu gardé sur cet ordinateur seulement : une version suivante qui a besoin d'autres
 	// tables les relit toute seule, sans redemander le fichier.
 	jb, _ := json.Marshal(romChoice{Rom: rom, Lang: lang})
@@ -73,7 +77,8 @@ func romChoiceFile() string { return filepath.Join(app.DataDir(), "jeu.json") }
 func placeFilesPresent() bool {
 	_, e1 := os.Stat(zonesFile())
 	_, e2 := os.Stat(filepath.Join(app.DataDir(), "zoneplaces.json")) // ajouté en 0.7 (Soul Link)
-	return e1 == nil && e2 == nil
+	_, e3 := os.Stat(filepath.Join(app.DataDir(), "names.json"))      // ajouté en 0.8 (écran d'équipe)
+	return e1 == nil && e2 == nil && e3 == nil
 }
 
 // refreshFromRemembered relit les tables dans le jeu déjà donné une fois (jeu.json), sans rien demander.
