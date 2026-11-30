@@ -21,6 +21,7 @@ const (
 )
 
 type Fake struct {
+	Speed   float64 // vitesse d'émulation annoncée par GetPerfStats (0 = 1)
 	TitleID uint64
 	Zone    uint16
 	Center  [3]float32 // centre du cercle parcouru par le joueur
@@ -421,6 +422,13 @@ func (f *Fake) serve() {
 			le.PutUint64(out[8:], f.TitleID)
 			copy(out[16:], "kujira-1")
 		case tSetProc:
+		case tPerfStats:
+			out = make([]byte, 8*11)
+			sp := f.Speed
+			if sp == 0 {
+				sp = 1
+			}
+			binary.LittleEndian.PutUint64(out[8*perfSpeedIndex:], math.Float64bits(sp))
 		}
 		f.mu.Unlock()
 		resp := make([]byte, 16+len(out))
@@ -429,4 +437,23 @@ func (f *Fake) serve() {
 		copy(resp[16:], out)
 		f.conn.WriteToUDP(resp, from)
 	}
+}
+
+// AnimSpeed : vitesse d'animation écrite dans l'acteur du fantôme (0 si jamais écrite).
+func (f *Fake) AnimSpeed() float32 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	a := f.created
+	if a == 0 {
+		a = uint32(pool + fakeGhostIndex*slotSize)
+	}
+	act := binary.LittleEndian.Uint32(f.read(a+slotActorPointer, 4))
+	return math.Float32frombits(binary.LittleEndian.Uint32(f.read(act+actorAnimSpeed, 4)))
+}
+
+// SetSpeed change la vitesse d'émulation annoncée.
+func (f *Fake) SetSpeed(v float64) {
+	f.mu.Lock()
+	f.Speed = v
+	f.mu.Unlock()
 }

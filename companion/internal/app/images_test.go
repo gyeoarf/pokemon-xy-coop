@@ -41,3 +41,16 @@ func TestTextKeyLong(t *testing.T) {
 		t.Fatalf("clé longue : %s", long)
 	}
 }
+
+func TestSplitNote(t *testing.T) {
+	got := splitNote("Soul Link : Feunnec épargné, c'est votre dernier Pokémon valide")
+	if len(got) != 2 || got[0]+" "+got[1] != "Soul Link : Feunnec épargné, c'est votre dernier Pokémon valide" {
+		t.Fatalf("coupure : %q", got)
+	}
+	if d := len([]rune(got[0])) - len([]rune(got[1])); d > 12 || d < -12 {
+		t.Fatalf("lignes déséquilibrées : %q", got)
+	}
+	if got := splitNote("Bonjour"); len(got) != 1 {
+		t.Fatalf("un seul mot : %q", got)
+	}
+}

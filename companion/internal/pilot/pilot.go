@@ -114,17 +114,22 @@ func Run(ctx context.Context, o Options) error {
 	var buf []sample
 	hidden := true
 	var friendModel uint16    // modèle du héros de l'ami (GHOSTLOOK), 0 = inconnu
+	var friendSpeed float64   // vitesse du jeu de l'ami (GHOSTSPEED), 0 = inconnue
 	var friendLook []byte     // apparence complète de l'ami (en-tête + pièces), si connue
 	var block map[uint32]bool // Soul Link (SLBLOCK) : Pokémon à garder à 0 PV, expérimental
 	var conn net.Conn
-	send := func(s string) {
+	// sendOK envoie une ligne au compagnon ; faux si le lien n'est pas encore établi.
+	sendOK := func(s string) bool {
 		mu.Lock()
 		c := conn
 		mu.Unlock()
-		if c != nil {
-			c.Write([]byte(s + "\n"))
+		if c == nil {
+			return false
 		}
+		_, err := c.Write([]byte(s + "\n"))
+		return err == nil
 	}
+	send := func(s string) { sendOK(s) }
 	go func() {
 		<-ctx.Done()
 		mu.Lock()
@@ -150,6 +155,14 @@ func Run(ctx context.Context, o Options) error {
 			sc := bufio.NewScanner(c)
 			for sc.Scan() {
 				f := strings.Fields(sc.Text())
+				if len(f) >= 2 && f[0] == "GHOSTSPEED" { // GHOSTSPEED <vitesse du jeu de l'ami, 1 = 100 %>
+					if v, err := strconv.ParseFloat(f[1], 64); err == nil && v > 0 && v < 100 {
+						mu.Lock()
+						friendSpeed = v
+						mu.Unlock()
+					}
+					continue
+				}
 				if len(f) >= 2 && f[0] == "GHOSTLOOK" {
 					m, _ := strconv.ParseUint(f[1], 10, 16)
 					mu.Lock()
@@ -250,6 +263,12 @@ func Run(ctx context.Context, o Options) error {
 	var mapSince, lastSpawnTry time.Time // création du fantôme : carte stable depuis 700 ms, un essai toutes les 2 s
 	var friendHereSince time.Time
 	var loaded map[uint16]bool // modèles présents sur la carte (un modèle absent fige le jeu)
+	// Vitesse du jeu (Azahar, GetPerfStats) : envoyée à l'ami (SPEED) ; l'animation du fantôme suit le
+	// rapport vitesse de l'ami / vitesse locale, pour que ses pas ne glissent pas.
+	localSpeed, lastSpeedSent := 1.0, 0.0
+	var lastSpeedCheck, lastSpeedSend, lastGhostSpeed time.Time
+	speedFails := 0
+	var ghostSpeed float32 // vitesse d'animation écrite dans le fantôme actuel, 0 = pas encore
 	for ctx.Err() == nil {
 		// Azahar fermé ou jeu relancé : on attend de nouveau le jeu.
 		if failures > 50 {
@@ -333,6 +352,7 @@ func Run(ctx context.Context, o Options) error {
 					if (s.EventID == azrpc.GhostID || s.EventID == azrpc.GhostIDLook) && !gateRefused {
 						// Revenu avec la sauvegarde : déguisé en double du joueur, donc « simple ».
 						ghost, haveGhost, created, ghostReal = s, true, true, false
+						ghostSpeed = 0
 					}
 				}
 				// Sinon, il sera créé quand l'ami arrivera sur la carte, avec son apparence si possible.
@@ -344,17 +364,20 @@ func Run(ctx context.Context, o Options) error {
 				for _, s := range sl {
 					if s.Index == n && s.EventID != 0xFF {
 						ghost, haveGhost = s, true
+						ghostSpeed = 0
 					}
 				}
 			} else if mode == "auto" {
 				for _, s := range sl { // 1er choix : un PNJ au modèle du héros
 					if s.EventID != 0xFF && s.Model == 2 && !haveGhost {
 						ghost, haveGhost = s, true
+						ghostSpeed = 0
 					}
 				}
 				for _, s := range sl { // sinon un passant
 					if s.EventID != 0xFF && s.MoveCode == 0x2F && !haveGhost {
 						ghost, haveGhost = s, true
+						ghostSpeed = 0
 					}
 				}
 			}
@@ -427,6 +450,7 @@ func Run(ctx context.Context, o Options) error {
 							}
 						}
 						ghost, haveGhost, created, ghostReal = g, true, true, true
+						ghostSpeed = 0
 						ghostAnim = 0
 						lg.Printf("fantôme créé avec la vraie apparence de l'ami (emplacement %d, modèle %d)", g.Index, fm)
 						continue
@@ -446,6 +470,7 @@ func Run(ctx context.Context, o Options) error {
 					lg.Printf("création du fantôme : %v", err)
 				} else {
 					ghost, haveGhost, created, ghostReal = g, true, true, false
+					ghostSpeed = 0
 					lg.Printf("fantôme créé (emplacement %d, modèle %d)", g.Index, model)
 				}
 			}
@@ -453,6 +478,21 @@ func Run(ctx context.Context, o Options) error {
 		if time.Since(lastPos) >= time.Second/time.Duration(o.Hz) {
 			lastPos = time.Now()
 			send(fmt.Sprintf("POS %d %.2f %.2f %.2f %.4f %d", st.Zone, st.Pos[0], st.Pos[1], st.Pos[2], st.Yaw, st.Anim))
+		}
+
+		// Vitesse du jeu, mesurée toutes les 2 s (abandon après 3 échecs : Azahar sans GetPerfStats).
+		if speedFails < 3 && time.Since(lastSpeedCheck) > 2*time.Second {
+			lastSpeedCheck = time.Now()
+			if v, err := rd.EmulationSpeed(); err == nil {
+				speedFails, localSpeed = 0, v
+				if math.Abs(v-lastSpeedSent) > 0.04 || time.Since(lastSpeedSend) > 15*time.Second {
+					if sendOK(fmt.Sprintf("SPEED %.2f", v)) { // pas encore relié : réessai à la mesure suivante
+						lastSpeedSent, lastSpeedSend = v, time.Now()
+					}
+				}
+			} else {
+				speedFails++
+			}
 		}
 
 		// Fantôme : position de l'ami il y a « retard », interpolée entre deux messages.
@@ -519,6 +559,19 @@ func Run(ctx context.Context, o Options) error {
 				}
 				if err := wr.PlaceGhost(ghost, pos, yaw); err == nil {
 					ghostWrites++
+				}
+				mu.Lock()
+				fs := friendSpeed
+				mu.Unlock()
+				want := azrpc.AnimSpeedFor(fs, localSpeed)
+				if want != ghostSpeed || time.Since(lastGhostSpeed) > 10*time.Second {
+					lastGhostSpeed = time.Now()
+					if err := wr.SetAnimSpeed(ghost, want); err == nil {
+						if want != ghostSpeed {
+							lg.Printf("animation du fantôme à %.2f (jeu de l'ami à %.0f %%, le vôtre à %.0f %%)", want, 100*fs, 100*localSpeed)
+						}
+						ghostSpeed = want
+					}
 				}
 				// Un appel qui échoue (jeu en pause, chargement) attend 2 s : pas plus d'un essai par seconde.
 				if anim != ghostAnim && (anim == 2 || anim == 4 || anim == 5) && time.Since(lastAnimTry) > time.Second {

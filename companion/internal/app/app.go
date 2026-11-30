@@ -12,6 +12,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -25,7 +26,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.9.8"
+var AppVersion = "0.9.9"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -82,15 +83,16 @@ type Player struct {
 	myZone, friendZone int    // zone courante de chacun, -1 = inconnue
 	friendTeam         string // équipe de l'ami, déjà mise en texte
 	// Étape 2 : dernier état connu de chacun (renvoyé à la (re)connexion et toutes les 10 s).
-	myLook, friendLook *proto.Look
-	myTeam, friendMons []proto.TeamMon
-	iconsSent          map[string]bool // icônes déjà envoyées au plugin dans cette session
-	near               bool
-	chat               chatHistory
-	helpOnce           sync.Once
-	rtt                time.Duration
-	game               string
-	sl                 soulState
+	myLook, friendLook   *proto.Look
+	mySpeed, friendSpeed float64 // vitesses des jeux (SPEED), 0 = inconnue
+	myTeam, friendMons   []proto.TeamMon
+	iconsSent            map[string]bool // icônes déjà envoyées au plugin dans cette session
+	near                 bool
+	chat                 chatHistory
+	helpOnce             sync.Once
+	rtt                  time.Duration
+	game                 string
+	sl                   soulState
 }
 
 // connected : relié à l'hôte (sûr depuis un autre fil d'exécution, tests).
@@ -233,6 +235,15 @@ func (p *Player) Run(ctx context.Context) error {
 					p.mu.Unlock()
 					p.client.SendState(proto.State{Look: l})
 				}
+			case "SPEED": // SPEED <vitesse du jeu, 1 = 100 %> (pilote 0.9.9)
+				if len(args) >= 1 {
+					if v, err := strconv.ParseFloat(args[0], 64); err == nil && v > 0 && v < 100 {
+						p.mu.Lock()
+						p.mySpeed = v
+						p.mu.Unlock()
+						p.client.SendState(proto.State{Speed: v})
+					}
+				}
 			case "TEAMJ": // TEAMJ <json> : équipe complète (pilote 0.6)
 				var team []proto.TeamMon
 				if json.Unmarshal([]byte(strings.Join(args, " ")), &team) == nil {
@@ -258,7 +269,7 @@ func (p *Player) Run(ctx context.Context) error {
 						}
 					}
 					p.mu.Unlock()
-					p.showChat("Soul Link : "+name+" n'est pas bloque, c'est votre dernier Pokemon valide", true)
+					p.showChat("Soul Link : "+name+" épargné, c'est votre dernier Pokémon valide", true)
 				}
 			case "SLMISS": // menu Soul Link du plugin : rencontre ratée ici
 				p.notify(p.soulLinkMiss())
@@ -399,6 +410,15 @@ func (p *Player) Run(ctx context.Context) error {
 			p.mu.Unlock()
 			p.br.Send(s.Look.GhostLookLine())
 		}
+		if s.Speed > 0 {
+			p.mu.Lock()
+			changed := p.friendSpeed != s.Speed
+			p.friendSpeed = s.Speed
+			p.mu.Unlock()
+			if changed {
+				p.br.Send(fmt.Sprintf("GHOSTSPEED %.2f", s.Speed))
+			}
+		}
 		if s.NoTeam && s.Team == nil {
 			s.Team = []proto.TeamMon{}
 		}
@@ -511,11 +531,12 @@ func (p *Player) Run(ctx context.Context) error {
 // resendMine renvoie notre apparence et notre équipe (états non fiables : dernière valeur).
 func (p *Player) resendMine() {
 	p.mu.Lock()
-	look, team := p.myLook, p.myTeam
+	look, team, speed := p.myLook, p.myTeam, p.mySpeed
 	p.mu.Unlock()
-	if look != nil || team != nil {
+	if look != nil || team != nil || speed > 0 {
 		st := teamState(team)
 		st.Look = look
+		st.Speed = speed
 		p.client.SendState(st)
 	}
 }
@@ -523,12 +544,15 @@ func (p *Player) resendMine() {
 // replayToLocal : le plugin ou le pilote vient de se (re)connecter, on lui redonne tout.
 func (p *Player) replayToLocal() {
 	p.mu.Lock()
-	look, mons, near := p.friendLook, p.friendMons, p.near
+	look, mons, near, speed := p.friendLook, p.friendMons, p.near, p.friendSpeed
 	lines := append([]string{}, p.chat.lines...)
 	friend := p.friend
 	p.mu.Unlock()
 	if look != nil {
 		p.br.Send(look.GhostLookLine())
+	}
+	if speed > 0 {
+		p.br.Send(fmt.Sprintf("GHOSTSPEED %.2f", speed))
 	}
 	p.mu.Lock()
 	p.iconsSent = nil // le plugin a oublié ses images

@@ -81,6 +81,7 @@ func runEndToEnd(t *testing.T, noGate bool, periods [2]time.Duration) {
 			PlayerModel: uint16(1 + i), // côté 0 : héros modèle 1, côté 1 : modèle 2
 			Team:        []azrpc.FakeMon{{EC: uint32(100 + i), Species: 656, Met: 12, Level: 5, HP: 19, HPMax: 19, Name: "Grenousse"}}}
 		f.Period = periods[i]
+		f.Speed = float64(1 + i) // côté 0 à 100 %, côté 1 à 200 % (vitesse d'émulation d'Azahar)
 		if !noGate {
 			// Côté 0 : le modèle de l'ami (2) est présent sur la carte (un PNJ l'utilise) ; côté 1, absent.
 			// Dans les deux cas le fantôme doit prendre le modèle du joueur local (sécurité de la sauvegarde).
@@ -127,6 +128,10 @@ func runEndToEnd(t *testing.T, noGate bool, periods [2]time.Duration) {
 		}
 		if !noGate && anims[4] == 0 {
 			t.Fatalf("côté %d : l'animation de marche n'a jamais été demandée", i)
+		}
+		// Animation du fantôme : vitesse de l'ami / vitesse locale (2 chez le côté 0, 0,5 chez le côté 1).
+		if want := []float32{2, 0.5}[i]; !noGate && s.fake.AnimSpeed() != want {
+			t.Fatalf("côté %d : vitesse d'animation du fantôme %.2f, attendu %.2f", i, s.fake.AnimSpeed(), want)
 		}
 		if m := s.fake.CreatedModel(); !noGate && m != uint16(1+i) {
 			t.Fatalf("côté %d : fantôme créé avec le modèle %d, attendu celui du joueur local (%d)", i, m, 1+i)

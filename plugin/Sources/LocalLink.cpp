@@ -95,8 +95,17 @@ namespace LocalLink
             return;
         // Texte rendu avec la police du jeu et pas trop long : fenêtre du jeu dessinée par Hud ;
         // sinon notification simple de CTRPF.
-        auto img = key.empty() ? nullptr : GetImage(key);
-        if (img && img->w <= 340 && GetImage("ui:menu_win_lu"))
+        // NOTE <clé> ou NOTE <clé ligne 1> <clé ligne 2> : chaque ligne doit être là et tenir en largeur.
+        bool fits = !key.empty();
+        for (size_t a = 0; fits && a < key.size();)
+        {
+            size_t b = key.find(' ', a);
+            if (b == std::string::npos) b = key.size();
+            auto img = GetImage(key.substr(a, b - a));
+            fits = img && img->w <= 340;
+            a = b + 1;
+        }
+        if (fits && GetImage("ui:menu_win_lu"))
         {
             // Même message deux fois en moins de 3 s (« Compagnon connecté » à la connexion) : une seule fenêtre.
             static uint64_t lastAt = 0;

@@ -89,6 +89,8 @@ type State struct {
 	NoTeam bool `json:"no_team,omitempty"`
 	// Étape 2 : apparence choisie par le joueur (renvoyée régulièrement et à chaque connexion).
 	Look *Look `json:"look,omitempty"`
+	// 0.9.9 : vitesse du jeu du joueur (1 = 100 %), pour régler l'animation de son fantôme chez l'ami.
+	Speed float64 `json:"speed,omitempty"`
 	// Pour mesurer la latence de bout en bout (bench).
 	SentNs int64 `json:"sent_ns,omitempty"`
 }

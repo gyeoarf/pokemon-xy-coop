@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.9.8, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
+Version de test 0.9.9, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
 Vu dans le vrai jeu : les combats par le salon, le Soul Link (captures notées, rencontre ratée,
 lien rompu annoncé, blocage à 0 PV gardé après sauvegarde), l'écran d'équipe de l'ami, et une
 partie entre deux ordinateurs éloignés (Mac et Windows, kit 0.9.4). Pas encore vu : un échange.
@@ -10,6 +10,10 @@ Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
+
+Nouveau dans la 0.9.9 (pas encore vu à l'écran) : si l'un de vous joue en accéléré, les pas du
+personnage de l'ami suivent sa vitesse (plus de pieds qui glissent) ; notifications longues sur deux
+lignes ; carte d'un Pokémon K.O. teintée de rouge et PV « 60 / 120 » mieux espacés.
 
 Nouveau dans la 0.9.8 (vu à l'écran sur le Mac, pas encore essayé par un joueur) : le menu qui
 s'ouvre avec A devant l'ami est dessiné comme le menu d'un joueur du jeu (images et couleurs lues

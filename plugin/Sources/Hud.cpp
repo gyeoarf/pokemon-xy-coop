@@ -8,6 +8,7 @@
 #include "Log.hpp"
 #include <3ds.h>
 #include <CTRPluginFramework.hpp>
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -135,14 +136,24 @@ namespace Hud
         {
             if (st.toast[i].empty() || now - at[i] >= (uint64_t)kShowMs || !corner)
                 continue;
-            int tw = GameUi::TextWidth(st.toast[i]);
+            // Une ou deux lignes (clés séparées par une espace).
+            std::string line[2];
+            size_t sp = st.toast[i].find(' ');
+            line[0] = st.toast[i].substr(0, sp);
+            if (sp != std::string::npos)
+                line[1] = st.toast[i].substr(sp + 1);
+            int n = line[1].empty() ? 1 : 2;
+            int tw = 0;
+            for (int k = 0; k < n; k++)
+                tw = std::max(tw, GameUi::TextWidth(line[k]));
             if (tw == 0)
                 continue;
-            int w = tw + 2 * kCorner;
-            y -= kH + 2;
+            int w = tw + 2 * kCorner, h = kH + (n - 1) * 16;
+            y -= h + 2;
             int x = 400 - w - 4;
-            GameUi::Frame(s, *corner, nullptr, x, y, w, kH, nullptr, kCorner);
-            GameUi::Text(s, st.toast[i], x + kCorner, y + kH / 2, 0, &kBlack);
+            GameUi::Frame(s, *corner, nullptr, x, y, w, h, nullptr, kCorner);
+            for (int k = 0; k < n; k++)
+                GameUi::Text(s, line[k], x + kCorner, y + 16 + 16 * k, 0, &kBlack);
         }
     }
 

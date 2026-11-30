@@ -208,8 +208,48 @@ func (p *Player) notify(text string) {
 	}
 	p.noteMu.Lock()
 	defer p.noteMu.Unlock()
-	if k := p.textImage(text, 15, 0); k != "" {
-		p.br.Send("NOTE " + k)
+	lines := []string{text}
+	if p.Text != nil {
+		if img := p.Text(text, 15, 0); img != nil && img.Bounds().Dx() > noteWidth {
+			lines = splitNote(text)
+		}
+	}
+	var keys []string
+	for _, l := range lines {
+		k := p.textImage(l, 15, 0)
+		if k == "" {
+			keys = nil
+			break
+		}
+		keys = append(keys, k)
+	}
+	if keys != nil {
+		p.br.Send("NOTE " + strings.Join(keys, " "))
 	}
 	p.br.Send("NOTIFY " + text)
+}
+
+// noteWidth : largeur (px) au-delà de laquelle une notification passe sur deux lignes.
+const noteWidth = 320
+
+// splitNote coupe un texte en deux lignes à l'espace le plus proche du milieu.
+func splitNote(text string) []string {
+	r := []rune(text)
+	best := -1
+	for i, c := range r {
+		if c == ' ' && (best < 0 || abs(i-len(r)/2) < abs(best-len(r)/2)) {
+			best = i
+		}
+	}
+	if best <= 0 || best >= len(r)-1 {
+		return []string{text}
+	}
+	return []string{string(r[:best]), string(r[best+1:])}
+}
+
+func abs(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
 }

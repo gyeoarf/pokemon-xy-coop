@@ -35,3 +35,14 @@ func TestSplitJoinLook(t *testing.T) {
 		t.Fatal("apparence courte coupée")
 	}
 }
+
+func TestAnimSpeedFor(t *testing.T) {
+	for _, c := range []struct {
+		friend, local float64
+		want          float32
+	}{{1, 1, 1}, {2, 1, 2}, {1, 2, 0.5}, {0, 2, 0.5}, {3, 0, 3}, {10, 1, 4}, {0.1, 1, 0.25}, {1.02, 1, 1}, {1.5, 1, 1.5}} {
+		if got := AnimSpeedFor(c.friend, c.local); got != c.want {
+			t.Errorf("AnimSpeedFor(%v, %v) = %v, attendu %v", c.friend, c.local, got, c.want)
+		}
+	}
+}

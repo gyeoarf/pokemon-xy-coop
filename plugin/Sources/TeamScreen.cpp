@@ -326,8 +326,9 @@ namespace TeamScreen
         TeamLayout::Rect r = TeamLayout::Card(slot);
         const int cx = r.x + r.w / 2, cy = r.y + r.h / 2; // centre de la carte (repère du jeu)
         auto card = Ui(selected ? "pokelist_select" : "pokelist_0");
+        static const Color kKoTint(255, 168, 160); // carte d'un Pokémon K.O. : teintée de rouge comme dans le jeu
         if (card)
-            Blit(s, *card, r.x, r.y, r.w, r.h);
+            Blit(s, *card, r.x, r.y, r.w, r.h, 255, m.status == "KO" ? &kKoTint : nullptr);
         else
         {
             RoundRect(s, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 14, kCardEdge);
@@ -394,13 +395,24 @@ namespace TeamScreen
             else
                 s.DrawRect(cx - 41, cy + 8, fw, 4, c);
         }
-        // PV : actuels centrés en -35, « / » en -15, max en +5 (ligne cy + 20).
-        if (!TextImg(s, m.text[LocalLink::MonCard::kHp], cx - 35, cy + 20, 1))
+        // PV : « / » centré en -15 (ligne cy + 20) ; les PV actuels finissent 2 px avant, les PV max
+        // commencent 2 px après, quel que soit le nombre de chiffres (« 60 / 120 » restait collé).
+        auto hpImg = m.text[LocalLink::MonCard::kHp].empty() ? nullptr : LocalLink::GetImage(m.text[LocalLink::MonCard::kHp]);
+        auto slImg = m.text[LocalLink::MonCard::kSlash].empty() ? nullptr : LocalLink::GetImage(m.text[LocalLink::MonCard::kSlash]);
+        auto mxImg = m.text[LocalLink::MonCard::kHpMax].empty() ? nullptr : LocalLink::GetImage(m.text[LocalLink::MonCard::kHpMax]);
+        if (hpImg && slImg && mxImg)
+        {
+            const int sx = cx - 15, y = cy + 20, half = slImg->w / 2;
+            Blit(s, *slImg, sx - half, y - slImg->h / 2, slImg->w, slImg->h);
+            Blit(s, *hpImg, sx - half - 2 - hpImg->w, y - hpImg->h / 2, hpImg->w, hpImg->h);
+            Blit(s, *mxImg, sx - half + slImg->w + 2, y - mxImg->h / 2, mxImg->w, mxImg->h);
+        }
+        else
+        {
             OutlinedCenter(s, std::to_string(m.hp), cx - 35, cy + 20, Color::White);
-        if (!TextImg(s, m.text[LocalLink::MonCard::kSlash], cx - 15, cy + 20, 1))
             OutlinedCenter(s, "/", cx - 15, cy + 20, Color::White);
-        if (!TextImg(s, m.text[LocalLink::MonCard::kHpMax], cx + 5, cy + 20, 1))
             OutlinedCenter(s, std::to_string(m.hpMax), cx + 5, cy + 20, Color::White);
+        }
         if (selected) // curseur du jeu : quatre crochets rouges arrondis et épais, débordant un peu de la carte
         {
             static const Color kCursor(230, 40, 40);
