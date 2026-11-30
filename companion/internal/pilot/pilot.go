@@ -318,7 +318,8 @@ func Run(ctx context.Context, o Options) error {
 			}
 			if !havePlayer {
 				// Carte en cours de chargement, menu… ou adresses qui ne correspondent pas (jeu en 1.5).
-				if noPlayerSince.IsZero() {
+				if noPlayerSince.IsZero() || battle.in || time.Since(battle.lastSeen) < 5*time.Second {
+					// Pas de héros sur la carte pendant un combat : rien d'anormal.
 					noPlayerSince = time.Now()
 				} else if !warned && time.Since(noPlayerSince) > 20*time.Second {
 					warned = true

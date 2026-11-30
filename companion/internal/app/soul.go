@@ -16,14 +16,19 @@ import (
 // d'un lien annoncée en jeu, Pokémon à mettre au PC signalés. Le jeu n'est pas encore modifié.
 
 type soulState struct {
-	mu     sync.Mutex      // une seule mise à jour à la fois (pas de capture annoncée deux fois)
-	broken map[uint16]bool // lieux rompus déjà annoncés (nil = pas encore initialisé)
-	sent   string          // dernières lignes envoyées au plugin
-	block  string          // dernière ligne SLBLOCK envoyée au pilote
-	over   *bool           // run terminé déjà annoncé (nil = pas encore initialisé)
-	bt     *slBattle       // combat en cours (BATTLE du pilote)
-	btEnd  time.Time       // fin du dernier combat
+	mu        sync.Mutex      // une seule mise à jour à la fois (pas de capture annoncée deux fois)
+	broken    map[uint16]bool // lieux rompus déjà annoncés (nil = pas encore initialisé)
+	sent      string          // dernières lignes envoyées au plugin
+	block     string          // dernière ligne SLBLOCK envoyée au pilote
+	over      *bool           // run terminé déjà annoncé (nil = pas encore initialisé)
+	bt        *slBattle       // combat en cours (BATTLE du pilote)
+	btEnd     time.Time       // fin du dernier combat
+	lastCatch time.Time       // dernière capture notée (équipe ou PC)
 }
+
+// captureCheck : délai pour voir arriver le Pokémon d'un combat terminé par « capture » (équipe relue
+// toutes les 0,5 s, PC 1, 4 et 10 s après).
+var captureCheck = 20 * time.Second
 
 // slBattle : combat en cours, vu par le Soul Link.
 type slBattle struct {
@@ -36,7 +41,10 @@ type slBattle struct {
 // Pokémon offert) : elle va dans le lien « Don » du lieu si le run le demande.
 const giftWindow = 30 * time.Second
 
-func init() { soullink.PlaceName = zones.Place }
+func init() {
+	soullink.PlaceName = zones.Place
+	soullink.SpeciesName = gametext.Species
+}
 
 // soulLinkUpdate : à chaque équipe reçue du pilote (fromTeam) et à chaque événement Soul Link.
 func (p *Player) soulLinkUpdate(fromTeam bool) {
@@ -62,6 +70,7 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 			case soullink.CatchData:
 				p.Log.Printf("Soul Link : %s noté, rencontré à %s", d.Name, zones.Place(d.Loc))
 				caught = append(caught, d)
+				p.sl.lastCatch = time.Now()
 			case soullink.MonRef:
 				p.Log.Printf("Soul Link : K.O. noté (%08X)", d.EC)
 			}
@@ -350,7 +359,14 @@ func (p *Player) soulBattleEnd(outcome string) {
 	reg := soullink.Build(p.client.Journal.All())
 	run := reg.Runs[reg.Last]
 	me := p.client.Hello.PeerID
+	p.Log.Printf("Fin du combat : %s", outcome)
 	var msg string
+	if run != nil && bt != nil && bt.first && outcome == "capture" {
+		// Une fuite peut passer par le même écran qu'une capture (vu le 30/11) : sans Pokémon nouveau
+		// dans l'équipe ou le PC 20 s après, c'est une rencontre ratée.
+		end, loc, id := p.sl.btEnd, bt.loc, run.ID
+		time.AfterFunc(captureCheck, func() { p.soulCaptureCheck(end, id, loc) })
+	}
 	if run != nil {
 		if outcome == "perdu" && !run.Over {
 			p.client.Emit(soullink.KindWipe, soullink.MonRef{Run: run.ID})
@@ -430,6 +446,7 @@ func (p *Player) soulBox(mons []proto.TeamMon) {
 			p.client.Emit(soullink.KindCatch, d)
 			p.Log.Printf("Soul Link : %s noté (arrivé au PC), rencontré à %s", d.Name, zones.Place(d.Loc))
 			caught = append(caught, d)
+			p.sl.lastCatch = time.Now()
 		}
 	}
 	if len(caught) > 0 {
@@ -440,6 +457,21 @@ func (p *Player) soulBox(mons []proto.TeamMon) {
 				p.notify(n + " (PC)")
 			}
 		}
+	}
+	p.sl.mu.Unlock()
+	p.soulLinkUpdate(false)
+}
+
+// soulCaptureCheck : combat de première rencontre terminé par « capture » sans Pokémon nouveau depuis :
+// c'était une fuite, la rencontre est ratée.
+func (p *Player) soulCaptureCheck(end time.Time, runID string, loc uint16) {
+	p.sl.mu.Lock()
+	reg := soullink.Build(p.client.Journal.All())
+	run := reg.Runs[reg.Last]
+	me := p.client.Hello.PeerID
+	if run != nil && run.ID == runID && p.sl.lastCatch.Before(end) && !run.Taken(me, loc) {
+		p.client.Emit(soullink.KindMiss, soullink.MissData{Run: run.ID, Loc: loc})
+		p.Log.Printf("Soul Link : aucun Pokémon capturé à %s, rencontre ratée", zones.Place(loc))
 	}
 	p.sl.mu.Unlock()
 	p.soulLinkUpdate(false)

@@ -332,6 +332,24 @@ func (run *Run) Locs() []uint16 {
 // PlaceName : nom d'un lieu de rencontre (le compagnon y met les noms lus dans le jeu du joueur).
 var PlaceName = func(loc uint16) string { return fmt.Sprintf("lieu %d", loc) }
 
+// SpeciesName : nom d'une espèce (le compagnon y met les noms lus dans le jeu du joueur).
+var SpeciesName = func(sp uint16) string { return fmt.Sprintf("n° %d", sp) }
+
+// monName : surnom lisible, sinon nom de l'espèce (surnom vide, ou fait des symboles ♂ ♀ du jeu, qui
+// sont des caractères privés de sa police).
+func monName(m proto.TeamMon) string {
+	ok := strings.TrimSpace(m.Name) != ""
+	for _, r := range m.Name {
+		if r >= 0xE000 && r <= 0xF8FF {
+			ok = false
+		}
+	}
+	if ok {
+		return m.Name
+	}
+	return SpeciesName(m.Species)
+}
+
 // Place : nom d'un lieu de lien (« Don : <lieu> » pour un lien de dons).
 func Place(loc uint16) string {
 	if loc&GiftFlag != 0 {
@@ -414,7 +432,7 @@ func Observe(run *Run, me string, team []proto.TeamMon) []Out {
 			if m.HT || loc == 0 {
 				continue
 			}
-			out = append(out, Out{KindCatch, CatchData{Run: run.ID, Loc: loc, EC: m.EC, Species: m.Species, Name: m.Name, Shiny: m.Shiny, Gift: gift}})
+			out = append(out, Out{KindCatch, CatchData{Run: run.ID, Loc: loc, EC: m.EC, Species: m.Species, Name: monName(m), Shiny: m.Shiny, Gift: gift}})
 			continue
 		}
 		if run.Bonus[m.EC] != "" {

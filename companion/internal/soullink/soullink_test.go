@@ -212,3 +212,11 @@ func TestRunOptions(t *testing.T) {
 		t.Fatal("run sans options")
 	}
 }
+
+func TestMonName(t *testing.T) {
+	SpeciesName = func(sp uint16) string { return "espece" }
+	defer func() { SpeciesName = func(sp uint16) string { return "" } }()
+	if monName(proto.TeamMon{Name: "Rocky"}) != "Rocky" || monName(proto.TeamMon{Name: ""}) != "espece" || monName(proto.TeamMon{Name: " "}) != "espece" {
+		t.Fatal("nom")
+	}
+}

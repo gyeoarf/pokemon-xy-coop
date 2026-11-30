@@ -282,8 +282,8 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	if testing.Verbose() {
 		quiet = log.Default()
 	}
-	zones.SetForTest(nil, []string{"", "", "", "", "", "", "", "", "Bourg Croquis", "Route 3", "", "", "Route 2"},
-		map[uint16]uint16{5: 8, 6: 12, 7: 9})
+	zones.SetForTest(nil, []string{"", "", "", "", "", "", "", "", "Bourg Croquis", "Route 3", "Route 4", "", "Route 2"},
+		map[uint16]uint16{5: 8, 6: 12, 7: 9, 8: 10})
 	defer zones.SetForTest(nil, nil, nil)
 	hj, err := journal.Open(filepath.Join(t.TempDir(), "hub.jsonl"))
 	if err != nil {
@@ -405,4 +405,12 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	pa.send(`BOXNEW [{"sp":16,"lv":0,"hp":0,"hpmax":0,"name":"Roucool","ec":119,"met":9}]`)
 	pa.wait(t, k, "NOTIFY Soul Link : Roucool note a Route 3, en attente de l'ami (PC)", 5*time.Second)
 	pa.wait(t, k, "SLL 4 Route 3 : en attente | Moi Roucool, Tom -", 5*time.Second)
+
+	// Fuite vue comme une capture (même écran de fin, 30/11) : aucun Pokémon nouveau -> ratée.
+	captureCheck = 300 * time.Millisecond
+	defer func() { captureCheck = 20 * time.Second }()
+	k = pa.n()
+	pa.send("BATTLE 8 sauvage 13:3 mode:100")
+	pa.send("BATTLEEND capture 13 3")
+	pa.wait(t, k, "SLL 5 Route 4 : rompu | Moi rate, Tom -", 5*time.Second)
 }
