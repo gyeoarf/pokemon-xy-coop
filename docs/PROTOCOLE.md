@@ -178,7 +178,7 @@ Soul Link automatique (0.9.10, règles choisies par l'organisateur le 30/11) :
   inchangés, légendaires exclus, une espèce par horde) et l'écrit dans
   `<dossier d'Azahar>/load/mods/<TitleID>/romfs/a/0/1/2` (chargé à la place du fichier du jeu, vérifié le
   30/11 sur Mac), avec `coop-randomiseur.json` à côté. Le jeu doit être relancé. Hors run :
-  `coop randomiser <graine> [base|stade] [legendaires] [dresseurs] [starters] [ct] [objets]` / `coop randomiser retirer`. Une espèce d'origine
+  `coop randomiser <graine> [base|stade] [legendaires] [dresseurs] [starters] [ct] [objets] [apprenants|apprenants-famille]` / `coop randomiser retirer`. Une espèce d'origine
   d'une zone est toujours remplacée par la même espèce (chances d'apparition gardées). Options du run
   (`sl_run {rand}`) : `base` (formes de base seulement), `stade` (même stade d'évolution que l'espèce
   d'origine), `legendaires` ; stades calculés depuis a/2/1/5 (évolutions, vérifié sur X et Y).
@@ -195,6 +195,11 @@ Soul Link automatique (0.9.10, règles choisies par l'organisateur le 30/11) :
   à partir de 0xB04 (objets au sol) et entrée 26 à partir de 0xB18 (objets cachés), un u16 objet tous
   les 12 octets des données décompressées. Les objets ordinaires sont mélangés entre eux ; CT, CS, objets
   rares, Master Ball et objets inutilisés restent en place.
+- Options `apprenants` et `apprenants-famille` (0.9.16, format repris d'UPR ZX, pas encore essayées) :
+  a/2/1/8, une entrée de 0x40 octets par espèce puis par forme, plus une dernière entrée qui recopie
+  toutes les autres (réécrite aussi) ; bits des CT à 0x28 (CT01 = bit 0, CS01 à CS05 = bits 100 à 104).
+  Chaque Pokémon garde son nombre de CT apprenables, tirées au hasard ; CS inchangées. Avec `-famille`,
+  une évolution (ou une forme) peut apprendre toutes les CT de la forme précédente.
 
 Conflit entre deux captures « premières » sur un même lieu : tranché par l'ordre `(at, origin, n)`,
 identique chez les deux joueurs.

@@ -57,9 +57,10 @@ func readMark(dir string) (mark, bool) {
 func Build(r *romread.Rom, seed uint64, o Options) (map[string][]byte, Report, error) {
 	var stages map[uint16]int
 	var starters []uint16
-	if o.Stage != "" || o.Gifts {
-		evo, err := r.ReadFile(EvoPath)
-		if err != nil {
+	var evo []byte
+	if o.Stage != "" || o.Gifts || o.Learners != "" {
+		var err error
+		if evo, err = r.ReadFile(EvoPath); err != nil {
 			return nil, Report{}, err
 		}
 		if stages, err = Stages(evo); err != nil {
@@ -130,6 +131,17 @@ func Build(r *romread.Rom, seed uint64, o Options) (map[string][]byte, Report, e
 			return nil, rep, err
 		}
 		files["romfs/"+ScriptPath], rep.Items = out, n
+	}
+	if o.Learners != "" {
+		g, err := r.ReadFile(PersonalPath)
+		if err != nil {
+			return nil, rep, err
+		}
+		out, n, err := RandomizeTMCompat(g, evo, seed, o.Learners == "apprenants-famille")
+		if err != nil {
+			return nil, rep, err
+		}
+		files["romfs/"+PersonalPath], rep.Learners = out, n
 	}
 	return files, rep, nil
 }

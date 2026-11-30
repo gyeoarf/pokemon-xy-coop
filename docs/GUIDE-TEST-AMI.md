@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.9.15, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
+Version de test 0.9.16, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
 Vu dans le vrai jeu : les combats par le salon, le Soul Link (captures notées, rencontre ratée,
 lien rompu annoncé, blocage à 0 PV gardé après sauvegarde), l'écran d'équipe de l'ami, et une
 partie entre deux ordinateurs éloignés (Mac et Windows, kit 0.9.4). Pas encore vu : un échange.
@@ -11,7 +11,11 @@ Deux joueurs, chacun sur son ordinateur
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
 
-Nouveau dans la 0.9.15 (pas encore essayé dans le vrai jeu) : option « objets » (objets au sol et cachés
+Nouveau dans la 0.9.16 (pas encore essayé dans le vrai jeu) : options « apprenants » (qui peut
+apprendre chaque CT, tiré au hasard ; chaque Pokémon garde autant de CT) et « apprenants-famille »
+(pareil, mais une évolution garde les CT de la forme précédente).
+
+Nouveau dans la 0.9.15 : option « objets » (objets au sol et cachés
 mélangés entre eux ; CT et objets rares à leur place).
 
 Nouveau dans la 0.9.14 : trois options de plus pour l'aléatoire,
