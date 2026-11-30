@@ -52,6 +52,10 @@ Compagnon → plugin
 | `FTEAM <n>` puis `FMON <i> <texte>` | équipe de l'ami, une ligne lisible par Pokémon (page texte, plugins 0.6/0.7) |
 | `FMOND <i> <espèce> <niveau> <pv> <pvmax> <sexe> <statut> <chroma> <œuf> <nom>` | 0.8 : champs d'une carte de l'écran d'équipe (sexe 0 mâle, 1 femelle, 2 asexué ; statut `-`, `KO`, `PAR`, `SOM`, `PSN`, `TOX`, `BRU`, `GEL`) |
 | `FMONX <i> <détail>` | 0.8 : détail du Pokémon (écran du haut), morceaux séparés par ` \| ` : nom (espèce), niveau et PV, nature, talent, objet, attaques |
+| `IMG <clé> <l> <h>` | 0.9 : début d'une image RGBA8 (l x h, lignes de haut en bas) lue dans le jeu du joueur ; clés `icon:<espèce>`, `icon:egg` |
+| `IMGD <clé> <base64>` | 0.9 : morceau de pixels (600 caractères au plus par ligne, envoyé sans repli d'accents ni coupure à 200) |
+| `IMGE <clé>` | 0.9 : fin de l'image, visible si complète ; renvoyées à chaque reconnexion du plugin ; budget plugin 2 Mo |
+| `IMGX` | 0.9 : oublier toutes les images |
 | `SLBLOCK [ec hex ...]` | pour le pilote, seulement avec `-soullink-bloquer` : liste complète des Pokémon à garder à 0 PV (vide = aucun) |
 | `SL <n>` puis `SLL <i> <texte>` | page Soul Link toute prête (24 lignes au plus) : état du run, Pokémon à mettre au PC, un lieu par ligne (0.7) |
 | `CHAT <texte>` | message ou emote, ajouté à l'historique du plugin (6 derniers). Tout l'historique est rejoué quand le plugin se reconnecte |

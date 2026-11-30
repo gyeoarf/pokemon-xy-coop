@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"image"
 	"log"
 	"os"
 	"path/filepath"
@@ -64,6 +65,8 @@ type Player struct {
 	Log        *log.Logger
 	Dir        string // dossier de données (défaut DataDir()), pour plusieurs joueurs dans un même processus
 	SoulBlock  bool   // Soul Link : le pilote met à 0 PV les Pokémon d'un lien rompu (expérimental)
+	// Icon : icône d'un Pokémon lue dans le jeu du joueur (nil = pas d'icônes, le plugin dessine une pastille).
+	Icon func(species uint16, form uint8, egg bool) *image.NRGBA
 
 	client             *peer.Client
 	br                 *bridge.Bridge
@@ -75,6 +78,7 @@ type Player struct {
 	// Étape 2 : dernier état connu de chacun (renvoyé à la (re)connexion et toutes les 10 s).
 	myLook, friendLook *proto.Look
 	myTeam, friendMons []proto.TeamMon
+	iconsSent          map[string]bool // icônes déjà envoyées au plugin dans cette session
 	near               bool
 	chat               chatHistory
 	helpOnce           sync.Once
@@ -384,6 +388,7 @@ func (p *Player) Run(ctx context.Context) error {
 			p.friendMons = s.Team
 			p.mu.Unlock()
 			if changed {
+				p.sendIcons(s.Team)
 				for _, l := range teamLines(s.Team) {
 					p.br.Send(l)
 				}
@@ -500,7 +505,11 @@ func (p *Player) replayToLocal() {
 			p.br.Send(fmt.Sprintf("GHOSTLOOK %d", look.Model))
 		}
 	}
+	p.mu.Lock()
+	p.iconsSent = nil // le plugin a oublié ses images
+	p.mu.Unlock()
 	if mons != nil {
+		p.sendIcons(mons)
 		for _, l := range teamLines(mons) {
 			p.br.Send(l)
 		}

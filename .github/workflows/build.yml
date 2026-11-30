@@ -26,6 +26,9 @@ jobs:
           g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -Iplugin/Includes \
             plugin/Sources/TeamLayout.cpp tests/plugin/layout_test.cpp -o layout_test
           ./layout_test
+          g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -Iplugin/Includes \
+            plugin/Sources/ImageStore.cpp tests/plugin/image_test.cpp -o image_test
+          ./image_test
       - name: Image de compilation (Docker, versions figées)
         run: docker build -f docker/plugin.Dockerfile -t xycoop-plugin-builder .
       - name: Compilation du plugin

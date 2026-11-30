@@ -2,7 +2,7 @@
 // écran du bas, 6 cartes (niveau, nom, sexe, barre de PV, statut) ; écran du haut, détail du Pokémon
 // choisi (nature, talent, objet, attaques). Jeu en pause pendant l'affichage. Chaque image redessine
 // entièrement les deux écrans puis échange les tampons : pas d'image à moitié dessinée (scintillement).
-// Pas encore d'icônes ni de textures du jeu : elles viendront du jeu du joueur (comme les noms des lieux).
+// Icônes : images lues par le compagnon dans le jeu du joueur (lignes IMG), dessinées si présentes.
 #include "TeamScreen.hpp"
 #include "TeamLayout.hpp"
 #include "Hud.hpp"
@@ -64,6 +64,43 @@ namespace TeamScreen
         s.Draw(txt, x + 4, y + 1, fg, Color(0, 0, 0, 0));
     }
 
+    // Image du jeu (envoyée par le compagnon), agrandie scale fois, centrée en (cx, cy), avec transparence.
+    static void DrawImage(const Screen &s, const Image &img, int cx, int cy, int scale, int maxX, int maxY)
+    {
+        const int x0 = cx - img.w * scale / 2, y0 = cy - img.h * scale / 2;
+        for (int y = 0; y < img.h; y++)
+            for (int x = 0; x < img.w; x++)
+            {
+                const uint8_t *p = img.At(x, y);
+                if (p[3] == 0)
+                    continue;
+                for (int dy = 0; dy < scale; dy++)
+                    for (int dx = 0; dx < scale; dx++)
+                    {
+                        int px = x0 + x * scale + dx, py = y0 + y * scale + dy;
+                        if (px < 0 || py < 0 || px >= maxX || py >= maxY)
+                            continue;
+                        if (p[3] == 255)
+                        {
+                            s.DrawPixel(px, py, Color(p[0], p[1], p[2]));
+                            continue;
+                        }
+                        Color bg;
+                        s.ReadPixel(px, py, bg);
+                        const int a = p[3];
+                        s.DrawPixel(px, py, Color((p[0] * a + bg.r * (255 - a)) / 255, (p[1] * a + bg.g * (255 - a)) / 255,
+                                                  (p[2] * a + bg.b * (255 - a)) / 255));
+                    }
+            }
+    }
+
+    static std::shared_ptr<const Image> IconFor(const LocalLink::MonCard &m)
+    {
+        char key[32];
+        snprintf(key, sizeof(key), m.egg ? "icon:egg" : "icon:%d", m.species);
+        return LocalLink::GetImage(key);
+    }
+
     static void DrawCard(const Screen &s, int slot, const LocalLink::MonCard &m, bool selected)
     {
         TeamLayout::Rect r = TeamLayout::Card(slot);
@@ -75,10 +112,15 @@ namespace TeamScreen
         }
         RoundRect(s, r.x, r.y, r.w, r.h, 16, kCardEdge);
         RoundRect(s, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 13, selected ? kCardSel : kCardFill);
-        // Emplacement de l'icône (en attendant les icônes du jeu) : rond avec l'initiale.
-        RoundRect(s, r.x + 8, r.y + 8, 22, 22, 11, m.shiny ? Color(250, 214, 90) : Color(196, 214, 196));
-        if (!m.name.empty())
-            s.Draw(std::string(1, m.name[0]), r.x + 16, r.y + 14, kDark, Color(0, 0, 0, 0));
+        // Icône du jeu du joueur si le compagnon l'a envoyée ; sinon rond avec l'initiale.
+        if (auto icon = IconFor(m))
+            DrawImage(s, *icon, r.x + 19, r.y + 19, 1, 320, 240);
+        else
+        {
+            RoundRect(s, r.x + 8, r.y + 8, 22, 22, 11, m.shiny ? Color(250, 214, 90) : Color(196, 214, 196));
+            if (!m.name.empty())
+                s.Draw(std::string(1, m.name[0]), r.x + 16, r.y + 14, kDark, Color(0, 0, 0, 0));
+        }
         char buf[32];
         if (!m.egg)
         {
@@ -136,6 +178,8 @@ namespace TeamScreen
                 if (sep == std::string::npos) break;
                 pos = sep + 3;
             }
+            if (auto icon = IconFor(st.cards[sel]))
+                DrawImage(s, *icon, 330, 100, 2, 400, 240);
             int y = 52;
             for (size_t i = 0; i < parts.size(); i++)
             {

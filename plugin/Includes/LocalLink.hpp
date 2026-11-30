@@ -6,6 +6,8 @@
 #include <3ds.h>
 #include <string>
 #include <vector>
+#include <memory>
+#include "ImageStore.hpp"
 #include "LinkState.hpp"
 
 namespace LocalLink
@@ -19,4 +21,7 @@ namespace LocalLink
 
     // Envoie une ligne au compagnon (sans '\n'). Ignoré si non connecté.
     void        SendLine(const std::string &line);
+
+    // Image envoyée par le compagnon (lignes IMG…), ou nullptr. L'image ne change plus une fois rendue.
+    std::shared_ptr<const Image> GetImage(const std::string &key);
 }

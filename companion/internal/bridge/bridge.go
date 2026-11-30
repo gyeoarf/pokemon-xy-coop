@@ -91,6 +91,19 @@ func (b *Bridge) Send(line string) {
 	if len(line) > 200 {
 		line = line[:200]
 	}
+	b.write(line)
+}
+
+// SendRaw envoie une ligne ASCII sans la replier ni la couper à 200 caractères (images en base64,
+// lignes de 1000 caractères au plus : tampon de ligne du plugin).
+func (b *Bridge) SendRaw(line string) {
+	if len(line) > 1000 || strings.ContainsAny(line, "\r\n") {
+		return
+	}
+	b.write(line)
+}
+
+func (b *Bridge) write(line string) {
 	b.mu.Lock()
 	cs := make([]net.Conn, 0, len(b.conns))
 	for c := range b.conns {

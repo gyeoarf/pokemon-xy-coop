@@ -65,8 +65,26 @@ namespace LocalLink
     }
 
     // Traite une ligne reçue du compagnon (LinkState.cpp, testé sur l'ordinateur).
+    static ImageStore           s_images;   // protégé par s_imgLock (gros, à part du Snapshot)
+    static LightLock            s_imgLock;
+
+    std::shared_ptr<const Image> GetImage(const std::string &key)
+    {
+        LightLock_Lock(&s_imgLock);
+        auto img = s_images.Get(key);
+        LightLock_Unlock(&s_imgLock);
+        return img;
+    }
+
     static void HandleLine(const char *line, u64 pingSentAt, u32 pingSeq)
     {
+        if (line[0] == 'I' && line[1] == 'M' && line[2] == 'G')
+        {
+            LightLock_Lock(&s_imgLock);
+            bool done = s_images.ApplyLine(line);
+            LightLock_Unlock(&s_imgLock);
+            if (done) return;
+        }
         LightLock_Lock(&s_lock);
         std::string notify = ApplyLine(s_state, line, pingSeq, pingSentAt, NowMs());
         LightLock_Unlock(&s_lock);
@@ -105,23 +123,29 @@ namespace LocalLink
 
         while (s_run)
         {
-            // 1) lecture non bloquante
-            char tmp[256];
-            int n = MiniSoc::Recv(fd, tmp, sizeof(tmp));
-            if (n == 0) { SetError("compagnon parti", 0); break; }
-            if (n < 0 && n != MiniSoc::kEAGAIN) { SetError("recv", n); break; }
-            for (int i = 0; i < n; i++)
+            // 1) lecture non bloquante, jusqu'à vider la socket (images : quelques dizaines de Ko d'un coup)
+            bool lost = false;
+            for (int rounds = 0; rounds < 256; rounds++)
             {
-                char c = tmp[i];
-                if (c == '\r') continue;
-                if (c == '\n' || rxLen == sizeof(rx) - 1)
+                char tmp[1024];
+                int n = MiniSoc::Recv(fd, tmp, sizeof(tmp));
+                if (n == 0) { SetError("compagnon parti", 0); lost = true; break; }
+                if (n < 0 && n != MiniSoc::kEAGAIN) { SetError("recv", n); lost = true; break; }
+                if (n <= 0) break;
+                for (int i = 0; i < n; i++)
                 {
-                    rx[rxLen] = 0;
-                    if (rxLen) HandleLine(rx, pingSentAt, pingSeq);
-                    rxLen = 0;
+                    char c = tmp[i];
+                    if (c == '\r') continue;
+                    if (c == '\n' || rxLen == sizeof(rx) - 1)
+                    {
+                        rx[rxLen] = 0;
+                        if (rxLen) HandleLine(rx, pingSentAt, pingSeq);
+                        rxLen = 0;
+                    }
+                    else rx[rxLen++] = c;
                 }
-                else rx[rxLen++] = c;
             }
+            if (lost) break;
 
             // 2) ping toutes les secondes (mesure de l'aller-retour local)
             u64 now = NowMs();
@@ -172,6 +196,7 @@ namespace LocalLink
     {
         if (s_run) return;
         LightLock_Init(&s_lock);
+        LightLock_Init(&s_imgLock);
         LoadPort();
         s_run = true;
         s_thread = new ThreadEx(ThreadMain, 0x4000, 0x30, -1);
