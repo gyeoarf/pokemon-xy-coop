@@ -14,7 +14,8 @@ import (
 )
 
 func TestBattleKindAndOutcome(t *testing.T) {
-	if battleKind(1) != "?" || battleKind(5) != "horde" || battleKind(2) != "dresseur" || battleKind(3) != "dresseur" {
+	if battleKind("?", 1) != "?" || battleKind("?", 5) != "horde" || battleKind("?", 2) != "dresseur" || battleKind("?", 3) != "dresseur" ||
+		battleKind("sauvage", 1) != "sauvage" || battleKind("dresseur", 1) != "dresseur" || battleKind("sauvage", 5) != "horde" {
 		t.Fatal("genre de combat")
 	}
 	a := []azrpc.BattleMon{{Species: 653, HPMax: 21, HP: 10, Level: 7}}
@@ -85,9 +86,10 @@ func TestPilotReportsBattle(t *testing.T) {
 	}
 	wait("TEAMJ ") // équipe lue : le pilote peut relier les Pokémon de combat
 	time.Sleep(700 * time.Millisecond)
+	f.SetBattleFlags(0x126) // sauvage (relevé du 30/11)
 	f.SetBattle([]azrpc.BattleMon{{Species: 653, HPMax: 21, HP: 21, Level: 7}, {Species: 661, HPMax: 16, HP: 16, Level: 4}},
 		[]azrpc.BattleMon{{Species: 13, HPMax: 14, HP: 14, Level: 3}})
-	if l := wait("BATTLE "); l != "BATTLE 259 ? 13:3" {
+	if l := wait("BATTLE "); l != "BATTLE 259 sauvage 13:3" {
 		t.Fatalf("début : %q", l)
 	}
 	f.SetBattle([]azrpc.BattleMon{{Species: 653, HPMax: 21, HP: 0, Level: 7}, {Species: 661, HPMax: 16, HP: 16, Level: 4}},

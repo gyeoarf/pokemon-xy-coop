@@ -13,6 +13,9 @@ import (
 // pointeurs à +0x04, nombre à +0x1C) et l'équipe adverse (6 pointeurs à +0x20, nombre à +0x38). Chaque
 // Pokémon de combat : +0x0C espèce, +0x0E PV max, +0x10 PV, +0x18 niveau. Ces PV sont à jour à chaque
 // tour, alors que l'équipe normale n'est réécrite qu'à la fin du combat.
+// Genre du combat (relevé du 30/11 au soir, X 1.0) : u32 de drapeaux à b+0x08 (recopié à b+0x74).
+// Sauvage 0x126 (5 combats), dresseur 0x12E puis 0x12F : bit 3 = dresseur. Un seul dresseur relevé,
+// pas encore de horde ni de vérification sur Y [H].
 // Hors combat ces zones contiennent n'importe quoi : on ne suit le chemin qu'avec la table du combat,
 // et on valide chaque valeur.
 const (
@@ -23,6 +26,8 @@ const (
 	vtCatchAnim   = 0x00599014
 	vtCatchDex    = 0x00599054
 	bContainerOff = 0x15C
+	bFlagsOff     = 0x08
+	flagTrainer   = 0x08
 )
 
 // ProcKind : ce que fait le jeu en ce moment.
@@ -46,6 +51,19 @@ type BattleMon struct {
 // Battle : état d'un combat en cours.
 type Battle struct {
 	Mine, Foes []BattleMon
+	Flags      uint32 // drapeaux du combat (b+0x08)
+}
+
+// Kind : « dresseur » ou « sauvage » d'après les drapeaux ; « ? » s'ils ne ressemblent pas aux valeurs
+// relevées (0x1xx).
+func (b *Battle) Kind() string {
+	switch {
+	case b.Flags&^0xFF != 0x100:
+		return "?"
+	case b.Flags&flagTrainer != 0:
+		return "dresseur"
+	}
+	return "sauvage"
 }
 
 // Proc renvoie le type du processus courant du jeu.
@@ -145,5 +163,9 @@ func (c *Client) ReadBattle() (*Battle, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Battle{Mine: mine, Foes: foes}, nil
+	fl, err := c.Read(b+bFlagsOff, 4)
+	if err != nil {
+		return nil, err
+	}
+	return &Battle{Mine: mine, Foes: foes, Flags: binary.LittleEndian.Uint32(fl)}, nil
 }
