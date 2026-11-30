@@ -30,8 +30,8 @@ const (
 	modelCount  = npcMgr + 0x14BC
 	modelTable  = npcMgr + 0x14C0
 	modelResMgr = npcMgr + 0x14B0
-	fnLoadModel = 0x0019AD8C // (gestionnaire de ressources, entrée de la table des modèles)
-	scratchLook = scratch + 0x60
+	fnLoadModel = 0x0019AD8C     // (gestionnaire de ressources, entrée de la table des modèles)
+	scratchLook = scratch + 0x40 // 0x10 + 0x40 octets, après l'entrée de zone de spawn (0x30)
 )
 
 // Entrées de la table des modèles pour le héros (2) et l'héroïne (1), relevées dans le jeu.
@@ -153,14 +153,11 @@ func (c *Client) SpawnGhostLook(player Slot, zone uint16, model uint16, look []b
 	// {en-tête, pointeur vers la liste} puis la liste, dans une zone libre le temps de l'appel
 	// (le jeu en garde sa propre copie dans l'emplacement créé).
 	// Apparence courte (kit 0.9.x de l'autre côté) : même écriture qu'en 0.9.x, vérifiée dans le jeu.
-	blk := make([]byte, 0x10+len(look)-lookHead)
-	copy(blk, look[:lookHead])
-	binary.LittleEndian.PutUint32(blk[lookHead:], scratchLook+0x10)
-	copy(blk[0x10:], look[lookHead:])
-	if err := c.Write(scratchLook, blk); err != nil {
+	p, err := c.writeLook(look)
+	if err != nil {
 		return g, err
 	}
-	addr, err := c.spawn(player, zone, model, GhostIDLook, scratchLook)
+	addr, err := c.spawn(player, zone, model, GhostIDLook, p)
 	if err != nil {
 		return g, err
 	}

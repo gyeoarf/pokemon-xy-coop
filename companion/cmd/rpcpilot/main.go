@@ -20,11 +20,12 @@ func main() {
 	hz := flag.Int("hz", 20, "positions envoyées par seconde")
 	delay := flag.Duration("retard", 150*time.Millisecond, "retard d'affichage du fantôme (interpolation)")
 	ghostMode := flag.String("fantome", "auto", "auto, aucun, ou numéro d'emplacement du PNJ à emprunter")
+	autre := flag.Bool("autre-sexe", false, "essai : vrai personnage d'un ami de l'autre sexe (tenue préchargée, pas encore validé en jeu)")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	lg := log.New(os.Stderr, "[rpcpilot] ", log.Ltime)
-	if err := pilot.Run(ctx, pilot.Options{RPCAddr: *rpcAddr, Link: *link, Hz: *hz, Delay: *delay, GhostMode: *ghostMode, Log: lg}); err != nil && ctx.Err() == nil {
+	if err := pilot.Run(ctx, pilot.Options{RPCAddr: *rpcAddr, Link: *link, Hz: *hz, Delay: *delay, GhostMode: *ghostMode, OppositeSex: *autre, Log: lg}); err != nil && ctx.Err() == nil {
 		lg.Fatal(err)
 	}
 }

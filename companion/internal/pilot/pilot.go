@@ -33,7 +33,10 @@ type Options struct {
 	Hz        int           // positions envoyées par seconde (défaut 20)
 	Delay     time.Duration // retard d'affichage du fantôme (défaut 150 ms)
 	GhostMode string        // "cree" (défaut : personnage créé par le jeu, repli sur "auto"), "auto" (emprunte un PNJ), "aucun", ou numéro d'emplacement
-	Log       *log.Logger
+	// OppositeSex : essai du vrai personnage d'un ami de l'autre sexe (tenue préchargée en mode léger).
+	// Désactivé par défaut tant que ce n'est pas validé dans le jeu (variable COOP_AUTRE_SEXE=1).
+	OppositeSex bool
+	Log         *log.Logger
 }
 
 type sample struct {
@@ -403,7 +406,11 @@ func Run(ctx context.Context, o Options) error {
 				lastSpawnTry = time.Now()
 				// D'abord le vrai personnage de l'ami (garçon ou fille, tenue, coiffure).
 				if (fm == 1 || fm == 2) && azrpc.LookOK(fl) && !lookRefused {
-					if g, err := wr.SpawnGhostLook(player, st.Zone, fm, fl); err == nil {
+					spawnLook := wr.SpawnGhostLook
+					if fm != player.Model && o.OppositeSex {
+						spawnLook = wr.SpawnGhostOutfit // garçon chez une joueuse ou l'inverse
+					}
+					if g, err := spawnLook(player, st.Zone, fm, fl); err == nil {
 						if upgrade { // l'ancien fantôme simple est rangé sous le sol
 							wr.PlaceGhost(ghost, [3]float32{st.Pos[0], st.Pos[1] - 3000, st.Pos[2]}, 0)
 						}

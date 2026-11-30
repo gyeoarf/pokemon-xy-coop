@@ -1,0 +1,177 @@
+package azrpc
+
+import (
+	"bytes"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// Personnage de l'ami quand il est de l'autre sexe que le joueur local (X/Y 1.0).
+//
+// Le jeu ne construit un héros habillé que si sa tenue a été demandée à l'avance au gestionnaire de
+// ressources (protocole relevé dans le code par le fil du Mac le 30/11, PAS ENCORE VALIDÉ EN JEU) :
+//   - demande 0x19A704(resMgr, apparence), libération 0x19A6FC(resMgr, apparence) ;
+//   - table des tenues : 20 entrées de 16 octets en resMgr+0x1DF8 : +0 demande (1 charger, 4 libérer),
+//     +1 état (0 libre, 2 en cours, 3 chargée, 5 libération), +4 les 8 octets d'en-tête, +0xC copie de la liste ;
+//   - l'octet 3 de l'en-tête vaut 1 chez le joueur (mode « joueur » : deux tas dédiés, impossibles à
+//     créer une seconde fois : plantage « Undefined Instruction, LR = 0x46F390 »). Les dresseurs habillables
+//     du jeu utilisent 0 (mode léger) : on force 0, à l'identique pour la demande et pour la création.
+//
+// La table est reconstruite par le jeu à chaque changement de carte : tout refaire sur la nouvelle carte.
+const (
+	fnOutfitRequest = 0x0019A704
+	fnOutfitRelease = 0x0019A6FC
+	outfitTable     = 0x1DF8 // depuis resMgr
+	outfitEntries   = 20
+	outfitEntrySize = 16
+	outfitLoaded    = 3
+)
+
+// OutfitTimeout : délai maximal de chargement d'une tenue demandée.
+var OutfitTimeout = 5 * time.Second
+
+// lightLook renvoie l'apparence de l'ami en mode léger (octet 3 de l'en-tête à 0), après vérification
+// qu'elle est complète et cohérente avec le modèle (octet 1 : 1 garçon, 0 fille ; modèle 2 garçon, 1 fille).
+func lightLook(model uint16, look []byte) ([]byte, error) {
+	if !LookFull(look) {
+		return nil, errors.New("apparence de l'ami incomplète (kit 0.9.x en face ?)")
+	}
+	if binary.LittleEndian.Uint32(look[4:]) != 0xFFFFFFFF || binary.LittleEndian.Uint16(look[lookHead:]) == 0 {
+		return nil, errors.New("apparence de l'ami inattendue")
+	}
+	want := map[uint16]byte{2: 1, 1: 0}
+	if g, ok := want[model]; !ok || look[1] != g {
+		return nil, fmt.Errorf("apparence (sexe %d) et modèle %d de l'ami ne correspondent pas", look[1], model)
+	}
+	l := append([]byte{}, look...)
+	l[3] = 0
+	return l, nil
+}
+
+// writeLook écrit {en-tête, pointeur vers la liste, liste} en scratchLook et renvoie son adresse.
+func (c *Client) writeLook(look []byte) (uint32, error) {
+	blk := make([]byte, 0x10+len(look)-lookHead)
+	copy(blk, look[:lookHead])
+	binary.LittleEndian.PutUint32(blk[lookHead:], scratchLook+0x10)
+	copy(blk[0x10:], look[lookHead:])
+	return scratchLook, c.Write(scratchLook, blk)
+}
+
+func (c *Client) resMgr() (uint32, error) {
+	rm, err := c.Read(modelResMgr, 4)
+	if err != nil {
+		return 0, err
+	}
+	if u32(rm) == 0 {
+		return 0, errors.New("gestionnaire de ressources introuvable")
+	}
+	return u32(rm), nil
+}
+
+// outfitState renvoie l'état (0 si absente) de l'entrée de la table des tenues portant cet en-tête.
+func (c *Client) outfitState(rm uint32, head []byte) (byte, error) {
+	t, err := c.Read(rm+outfitTable, outfitEntries*outfitEntrySize)
+	if err != nil {
+		return 0, err
+	}
+	var st byte
+	for i := 0; i < outfitEntries; i++ {
+		e := t[i*outfitEntrySize:]
+		if bytes.Equal(e[4:4+lookHead], head[:lookHead]) && e[1] > st {
+			st = e[1]
+		}
+	}
+	return st, nil
+}
+
+// SpawnGhostOutfit crée le personnage de l'ami de l'autre sexe : modèle chargé, tenue demandée puis
+// attendue (mode léger), et création avec exactement la même apparence. En cas d'échec, rien n'est
+// créé (ou l'emplacement est libéré) et l'appelant se rabat sur le double du joueur local.
+func (c *Client) SpawnGhostOutfit(player Slot, zone uint16, model uint16, look []byte) (Slot, error) {
+	var g Slot
+	l, err := lightLook(model, look)
+	if err != nil {
+		return g, err
+	}
+	if model == player.Model {
+		return g, errors.New("ami du même sexe : SpawnGhostLook suffit")
+	}
+	rm, err := c.resMgr()
+	if err != nil {
+		return g, err
+	}
+	ok, err := c.EnsureHeroModel(model)
+	if err != nil || !ok {
+		return g, errors.New("modèle de l'ami impossible à charger ici")
+	}
+	st, err := c.outfitState(rm, l)
+	if err != nil {
+		return g, err
+	}
+	if st != outfitLoaded {
+		p, err := c.writeLook(l)
+		if err != nil {
+			return g, err
+		}
+		if _, err := c.Call(fnOutfitRequest, rm, p); err != nil {
+			return g, err
+		}
+		deadline := time.Now().Add(OutfitTimeout)
+		for st != outfitLoaded && time.Now().Before(deadline) {
+			time.Sleep(100 * time.Millisecond)
+			if st, err = c.outfitState(rm, l); err != nil {
+				return g, err
+			}
+		}
+		if st != outfitLoaded {
+			return g, fmt.Errorf("tenue de l'ami non chargée en %v (état %d)", OutfitTimeout, st)
+		}
+	}
+	p, err := c.writeLook(l)
+	if err != nil {
+		return g, err
+	}
+	addr, err := c.spawn(player, zone, model, GhostIDLook, p)
+	if err != nil {
+		return g, err
+	}
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
+		sl, err := c.Slots()
+		if err != nil {
+			return g, err
+		}
+		for _, s := range sl {
+			if s.Addr == addr && s.EventID == GhostIDLook {
+				return s, nil
+			}
+		}
+	}
+	c.DropForeignGhostSlots(player)
+	c.ReleaseOutfit(model, look)
+	return g, errors.New("le jeu n'a pas construit le personnage de l'ami malgré sa tenue chargée")
+}
+
+// ReleaseOutfit rend au jeu une tenue demandée par SpawnGhostOutfit (après avoir libéré l'emplacement).
+func (c *Client) ReleaseOutfit(model uint16, look []byte) error {
+	l, err := lightLook(model, look)
+	if err != nil {
+		return err
+	}
+	rm, err := c.resMgr()
+	if err != nil {
+		return err
+	}
+	if st, err := c.outfitState(rm, l); err != nil || st != outfitLoaded {
+		return err // rien à rendre (ou déjà en cours de libération)
+	}
+	p, err := c.writeLook(l)
+	if err != nil {
+		return err
+	}
+	_, err = c.Call(fnOutfitRelease, rm, p)
+	return err
+}

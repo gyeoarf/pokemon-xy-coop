@@ -5,6 +5,7 @@ package azrpc
 // Un joueur marche en rond ; un PNJ au modèle du héros sert de fantôme. Aucun fichier du jeu.
 
 import (
+	"bytes"
 	"encoding/binary"
 	"math"
 	"net"
@@ -48,7 +49,11 @@ type Fake struct {
 	frozen       bool   // jeu figé (modèle non chargé demandé)
 	createdModel uint16
 	anims        map[uint16]int
+	// Tenues demandées (en-têtes reçus par la demande de tenue) et libérées.
+	outfitAsked, outfitFreed [][]byte
 }
+
+const fakeResMgr = 0x08E00000
 
 const fakeCreatedAct = 0x09002000
 
@@ -136,6 +141,7 @@ func StartFake(addr string, f *Fake) (string, error) {
 		f.w32(s.act, actorVT)
 	}
 	f.w32(fakeGhostAct+0x4C, 2) // fantôme à l'arrêt
+	f.w32(modelResMgr, fakeResMgr)
 	f.anims = map[uint16]int{}
 	if !f.NoGate {
 		f.w32(gateSite, gateOrigBL) // code d'origine de X/Y 1.0 à l'endroit de la porte
@@ -236,14 +242,40 @@ func (f *Fake) frame() {
 		return
 	}
 	mb := f.read(gateMbox, 24)
-	fn, r0, r1 := le.Uint32(mb[4:]), le.Uint32(mb[8:]), le.Uint32(mb[12:])
+	fn, r0, r1, r3 := le.Uint32(mb[4:]), le.Uint32(mb[8:]), le.Uint32(mb[12:]), le.Uint32(mb[20:])
 	var ret uint32
 	switch fn {
+	case fnOutfitRequest, fnOutfitRelease:
+		if r0 != fakeResMgr {
+			f.frozen = true
+			return
+		}
+		h := append([]byte{}, f.read(r1, lookHead)...)
+		if fn == fnOutfitRequest && h[3] == 1 {
+			f.frozen = true // mode « joueur » : deuxième jeu de tas impossible, plantage (vu le 30/11)
+			return
+		}
+		for i := uint32(0); i < outfitEntries; i++ {
+			a := fakeResMgr + outfitTable + i*outfitEntrySize
+			e := f.read(a, outfitEntrySize)
+			mine := bytes.Equal(e[4:4+lookHead], h)
+			if fn == fnOutfitRelease && mine {
+				f.write(a, make([]byte, outfitEntrySize))
+				f.outfitFreed = append(f.outfitFreed, h)
+				break
+			}
+			if fn == fnOutfitRequest && e[1] == 0 {
+				f.write(a, []byte{1, outfitLoaded})
+				f.write(a+4, h)
+				f.outfitAsked = append(f.outfitAsked, h)
+				break
+			}
+		}
 	case fnAddNPC:
 		if r0 == npcMgr && f.created == 0 {
 			e := f.read(r1, 0x30)
 			m := le.Uint16(e[2:])
-			if m != f.PlayerModel && m != f.NPCModel {
+			if m != f.PlayerModel && m != f.NPCModel && !f.outfitReady(m, r3) {
 				f.frozen = true // le vrai jeu ne revient jamais de la création
 				return
 			}
@@ -264,6 +296,36 @@ func (f *Fake) frame() {
 	}
 	f.w32(gateMbox+24, ret)
 	f.w32(gateMbox, 0)
+}
+
+// outfitReady : modèle ajouté à la table de la carte et tenue chargée avec exactement l'en-tête passé.
+func (f *Fake) outfitReady(m uint16, look uint32) bool {
+	le := binary.LittleEndian
+	if look == 0 {
+		return false
+	}
+	n := le.Uint32(f.read(modelCount, 4))
+	inTable := false
+	for i := uint32(0); i < n && i < 32; i++ {
+		if le.Uint16(f.read(modelTable+0x18*i, 2)) == m {
+			inTable = true
+		}
+	}
+	h := f.read(look, lookHead)
+	for i := uint32(0); i < outfitEntries && inTable; i++ {
+		e := f.read(fakeResMgr+outfitTable+i*outfitEntrySize, outfitEntrySize)
+		if e[1] == outfitLoaded && bytes.Equal(e[4:4+lookHead], h) {
+			return true
+		}
+	}
+	return false
+}
+
+// Outfits renvoie les en-têtes des tenues demandées puis libérées.
+func (f *Fake) Outfits() (asked, freed [][]byte) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.outfitAsked, f.outfitFreed
 }
 
 // Ghost renvoie la position actuelle du PNJ fantôme et le nombre d'écritures reçues.

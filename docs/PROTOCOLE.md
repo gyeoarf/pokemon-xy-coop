@@ -180,6 +180,11 @@ ces tables tout seul quand une version en ajoute une.
   Si le modèle (1 héroïne, 2 héros) n'est pas chargé sur la carte, il l'ajoute à la table des modèles et
   demande son chargement. Si le jeu ne construit pas le personnage en 4 s, repli sur l'apparence locale.
 - Un fantôme simple déjà présent est remplacé dès que l'apparence de l'ami est connue.
+- Ami de l'autre sexe (ESSAI, désactivé par défaut, `COOP_AUTRE_SEXE=1` ou `rpcpilot -autre-sexe`) : il faut
+  l'apparence complète. Le pilote charge le modèle de l'ami, demande sa tenue au gestionnaire de ressources
+  (0x19A704) en mode léger (octet 3 de l'en-tête à 0 ; la valeur 1 du joueur fait planter le jeu), attend
+  qu'elle soit chargée (5 s au plus), puis crée le personnage avec exactement la même apparence. Sinon, repli
+  sur le double du joueur local. Pas encore validé dans le jeu.
 - Vérifié à deux jeux avec deux héros garçons.
 - Garçon et fille ensemble (essayé avec une vraie partie fille) : le jeu ne construit PAS le personnage de
   l'autre sexe, ses pièces n'étant pas chargées. Le pilote le refuse donc d'emblée et garde l'apparence
