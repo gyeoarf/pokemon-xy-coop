@@ -93,7 +93,9 @@ Durée de la préparation : 10 à 15 minutes la première fois, 1 minute ensuite
 1. CE QU'IL FAUT (CHACUN DE SON CÔTÉ)
 -------------------------------------
 
-- L'émulateur Azahar, gratuit : https://azahar-emu.org (testé avec la version 2127).
+- L'émulateur Azahar, gratuit : https://azahar-emu.org (testé avec la version 2127). Sous Windows,
+  prenez la variante « msvc » (fichier .zip ou installateur dont le nom contient msvc) : c'est celle
+  que vérifie le test automatique avec le vrai Azahar (2127.0.1).
 - Votre propre copie de Pokémon X ou Pokémon Y, version 1.0, décryptée (fichier .3ds,
   .cci ou .cxi tiré de votre cartouche). Le mod ne contient aucun fichier du jeu et
   n'en fournit pas : ne vous échangez jamais vos jeux. X et Y peuvent jouer ensemble.
