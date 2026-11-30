@@ -35,19 +35,22 @@ var uiWanted = map[string]bool{
 // Ordre des sous-fichiers par langue dans a/2/3/9 (vérifié sur hp_bar et les pastilles).
 var langSub = map[string]int{"ja": 0, "en": 1, "fr": 2, "it": 3, "de": 4, "es": 5, "ko": 6}
 
-// Police du jeu (cbf_std_kujira.bcfnt) : emplacement pas encore trouvé [à chercher avec
-// « romgfx -signature CFNT »]. Format « chemin[:entrée[:sous-fichier]][@position] » ; la variable
-// d'environnement COOP_POLICE le remplace pour essayer sans recompiler (COOP_POLICE_RETOURNEE=1 si les
-// glyphes sortent à l'envers).
-var FontSpec = ""
+// Polices du jeu, trouvées dans X 1.0 le 30/11 [V] (a/1/8/5, positions depuis le début du fichier) :
+// FontSpec = texte courant (cbf_std_kujira : nom et sexe des cartes, cellule 24x30, A4) ;
+// OutlineFontSpec = police à contour en pixels (niveau et PV : blanc cerné de noir, cellule 13x15, LA4).
+// Format « chemin[:entrée[:sous-fichier]][@position] ». Les variables d'environnement COOP_POLICE et
+// COOP_POLICE_CONTOUR les remplacent pour essayer sans recompiler (COOP_POLICE_RETOURNEE=1 : feuilles
+// retournées).
+var FontSpec, OutlineFontSpec = "a/1/8/5@216", "a/1/8/5@2567076"
 
 type Source struct {
-	Font  *gfx.Font // nil : le plugin écrit avec sa propre police
-	table *romread.IconTable
-	icons [][]byte // entrées de a/0/9/3 (compressées)
-	mu    sync.Mutex
-	cache map[int]*image.NRGBA
-	UI    map[string]*image.NRGBA
+	Font        *gfx.Font // nil : le plugin écrit avec sa propre police
+	OutlineFont *gfx.Font // police à contour (niveau, PV) ; nil : contour ajouté à Font
+	table       *romread.IconTable
+	icons       [][]byte // entrées de a/0/9/3 (compressées)
+	mu          sync.Mutex
+	cache       map[int]*image.NRGBA
+	UI          map[string]*image.NRGBA
 }
 
 // Load lit le jeu du joueur. Une partie absente n'empêche pas le reste (icônes sans textures, etc.) ;
@@ -80,15 +83,22 @@ func Load(romPath, lang string) (*Source, error) {
 			miss = append(miss, src.path+" : "+err.Error())
 		}
 	}
-	spec := FontSpec
-	if v := os.Getenv("COOP_POLICE"); v != "" {
-		spec = v
-	}
-	if spec != "" {
-		if f, err := loadFont(r, spec, os.Getenv("COOP_POLICE_RETOURNEE") == "1"); err != nil {
-			miss = append(miss, "police : "+err.Error())
+	flip := os.Getenv("COOP_POLICE_RETOURNEE") == "1"
+	for _, ff := range []struct {
+		spec, env string
+		dst       **gfx.Font
+	}{{FontSpec, "COOP_POLICE", &s.Font}, {OutlineFontSpec, "COOP_POLICE_CONTOUR", &s.OutlineFont}} {
+		spec := ff.spec
+		if v := os.Getenv(ff.env); v != "" {
+			spec = v
+		}
+		if spec == "" {
+			continue
+		}
+		if f, err := loadFont(r, spec, flip); err != nil {
+			miss = append(miss, "police "+spec+" : "+err.Error())
 		} else {
-			s.Font = f
+			*ff.dst = f
 		}
 	}
 	if s.table == nil || s.icons == nil {
@@ -170,7 +180,7 @@ func (s *Source) String() string {
 	if s == nil {
 		return "aucune image du jeu"
 	}
-	return fmt.Sprintf("icônes : %v, images d'interface : %d, police du jeu : %v", s.HasIcons(), len(s.UI), s.Font != nil)
+	return fmt.Sprintf("icônes : %v, images d'interface : %d, police du jeu : %v, police à contour : %v", s.HasIcons(), len(s.UI), s.Font != nil, s.OutlineFont != nil)
 }
 
 // loadFont lit la police à l'emplacement spec (voir FontSpec).
@@ -207,4 +217,16 @@ func loadFont(r *romread.Rom, spec string, flip bool) (*gfx.Font, error) {
 		return nil, errors.New("position hors du fichier")
 	}
 	return gfx.ParseFont(d[off:], flip)
+}
+
+// Text écrit un texte des cartes avec les polices du jeu : outline > 0 = niveau et PV (police à contour,
+// taille d'origine ; à défaut, police courante cernée de noir), sinon police courante à la hauteur voulue.
+func (s *Source) Text(text string, height, outline int) *image.NRGBA {
+	if outline > 0 && s.OutlineFont != nil {
+		return s.OutlineFont.Render(text, 0, 0)
+	}
+	if s.Font == nil {
+		return nil
+	}
+	return s.Font.Render(text, height, outline)
 }

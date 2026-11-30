@@ -63,7 +63,7 @@ func ParseFont(d []byte, flip bool) (*Font, error) {
 	if !ok {
 		return nil, fmt.Errorf("format de feuille inconnu : %d", format)
 	}
-	if nSheets <= 0 || nSheets > 64 || f.cols <= 0 || f.rows <= 0 || data+nSheets*sheetSize > len(d) {
+	if nSheets <= 0 || nSheets > 4096 || f.cols <= 0 || f.rows <= 0 || data+nSheets*sheetSize > len(d) {
 		return nil, errors.New("feuilles de glyphes hors du fichier")
 	}
 	for i := 0; i < nSheets; i++ {
@@ -138,20 +138,22 @@ func (f *Font) glyph(r rune) (int, glyphWidth) {
 	return i, w
 }
 
-// alphaAt : couverture (0..255) du pixel (x, y) de la cellule du glyphe i.
-func (f *Font) alphaAt(i, x, y int) int {
+// pixelAt : luminance et couverture (0..255) du pixel (x, y) de la cellule du glyphe i. Les polices à
+// contour (LA4) gardent leur luminance : 0 = contour noir, 255 = intérieur blanc.
+func (f *Font) pixelAt(i, x, y int) (lum, alpha int) {
 	per := f.cols * f.rows
 	sheet := i / per
 	if sheet < 0 || sheet >= len(f.sheets) {
-		return 0
+		return 0, 0
 	}
 	c := i % per
 	px, py := (c%f.cols)*(f.CellW+1)+1+x, (c/f.cols)*(f.CellH+1)+1+y
 	s := f.sheets[sheet]
 	if px >= s.Rect.Dx() || py >= s.Rect.Dy() {
-		return 0
+		return 0, 0
 	}
-	return int(s.Pix[py*s.Stride+4*px+3])
+	o := py*s.Stride + 4*px
+	return int(s.Pix[o]), int(s.Pix[o+3])
 }
 
 // Width : largeur du texte à la taille d'origine.
@@ -164,39 +166,35 @@ func (f *Font) Width(text string) int {
 	return w
 }
 
-// Render écrit le texte en blanc (transparence = couverture) à la hauteur voulue (px, la hauteur de
-// ligne du jeu), avec un contour noir d'épaisseur outline (0 = sans).
+// Render écrit le texte (blanc, ou blanc cerné de noir pour une police à contour) à la hauteur voulue en
+// pixels pour une cellule (0 = taille d'origine), avec en plus un contour noir d'épaisseur outline.
 func (f *Font) Render(text string, height int, outline int) *image.NRGBA {
-	h0 := f.LineFeed
-	if h0 <= 0 {
-		h0 = f.CellH
-	}
-	// masque à la taille d'origine
+	h0 := f.CellH
 	w0 := f.Width(text)
 	if w0 <= 0 {
 		w0 = 1
 	}
-	mask := make([]int, w0*h0)
+	alpha := make([]int, w0*h0)
+	lum := make([]int, w0*h0)
 	pen := 0
 	for _, r := range text {
 		i, g := f.glyph(r)
-		for y := 0; y < f.CellH && y < h0; y++ {
+		for y := 0; y < h0; y++ {
 			for x := 0; x < g.Glyph && x < f.CellW; x++ {
 				X := pen + g.Left + x
 				if X < 0 || X >= w0 {
 					continue
 				}
-				if a := f.alphaAt(i, x, y); a > mask[y*w0+X] {
-					mask[y*w0+X] = a
+				if l, a := f.pixelAt(i, x, y); a > alpha[y*w0+X] {
+					alpha[y*w0+X], lum[y*w0+X] = a, l
 				}
 			}
 		}
 		pen += g.Char
 	}
-	// mise à l'échelle (moyenne des pixels sources couverts)
-	scale := float64(height) / float64(h0)
-	if height <= 0 {
-		scale = 1
+	scale := 1.0
+	if height > 0 {
+		scale = float64(height) / float64(h0)
 	}
 	w1, h1 := int(math.Ceil(float64(w0)*scale)), int(math.Ceil(float64(h0)*scale))
 	if w1 < 1 {
@@ -205,20 +203,33 @@ func (f *Font) Render(text string, height int, outline int) *image.NRGBA {
 	if h1 < 1 {
 		h1 = 1
 	}
+	// mise à l'échelle : moyenne des pixels sources couverts (luminance pondérée par la couverture)
 	a := make([]int, w1*h1)
+	l := make([]int, w1*h1)
 	for y := 0; y < h1; y++ {
 		for x := 0; x < w1; x++ {
 			sx0, sx1 := int(float64(x)/scale), int(math.Ceil(float64(x+1)/scale))
 			sy0, sy1 := int(float64(y)/scale), int(math.Ceil(float64(y+1)/scale))
-			sum, n := 0, 0
+			if sx1 <= sx0 {
+				sx1 = sx0 + 1
+			}
+			if sy1 <= sy0 {
+				sy1 = sy0 + 1
+			}
+			sa, sl, n := 0, 0, 0
 			for sy := sy0; sy < sy1 && sy < h0; sy++ {
 				for sx := sx0; sx < sx1 && sx < w0; sx++ {
-					sum += mask[sy*w0+sx]
+					v := alpha[sy*w0+sx]
+					sa += v
+					sl += lum[sy*w0+sx] * v
 					n++
 				}
 			}
 			if n > 0 {
-				a[y*w1+x] = sum / n
+				a[y*w1+x] = sa / n
+			}
+			if sa > 0 {
+				l[y*w1+x] = sl / sa
 			}
 		}
 	}
@@ -247,10 +258,9 @@ func (f *Font) Render(text string, height int, outline int) *image.NRGBA {
 				continue
 			}
 			bg := out.NRGBAAt(x+o, y+o)
-			// blanc posé sur le contour : mélange selon la couverture
-			r := (255*v + int(bg.R)*(255-v)) / 255
+			c := (l[y*w1+x]*v + int(bg.R)*(255-v)) / 255
 			al := v + int(bg.A)*(255-v)/255
-			out.SetNRGBA(x+o, y+o, color.NRGBA{uint8(r), uint8(r), uint8(r), uint8(al)})
+			out.SetNRGBA(x+o, y+o, color.NRGBA{uint8(c), uint8(c), uint8(c), uint8(al)})
 		}
 	}
 	return out

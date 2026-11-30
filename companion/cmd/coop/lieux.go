@@ -219,8 +219,8 @@ func attachGameImages(p *app.Player) {
 		}
 	}
 	p.UI = src.UI
-	if src.Font != nil {
-		p.Text = src.Font.Render
+	if src.Font != nil || src.OutlineFont != nil {
+		p.Text = src.Text
 	}
 	fmt.Printf("Images du jeu lues dans votre fichier (%s).\n", src)
 }

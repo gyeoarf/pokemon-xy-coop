@@ -254,21 +254,23 @@ namespace TeamScreen
         }
     }
 
-    // Crochet arrondi épais du curseur du jeu, au coin (x, y) ; (dx, dy) pointe vers l'intérieur de la carte.
+    // Crochet arrondi plein du curseur du jeu (arc de 3 px d'épaisseur), au coin (x, y) de la carte ;
+    // (dx, dy) pointe vers l'intérieur de la carte.
     static void Bracket(const Screen &s, int x, int y, int dx, int dy, const Color &c)
     {
         const int R = 9, T = 3, L = 5;
-        const int ox = x + dx * R, oy = y + dy * R; // centre de l'arc
-        for (int j = 0; j <= R; j++)
-            for (int i = 0; i <= R; i++)
+        const int ox = x + dx * R, oy = y + dy * R; // centre de l'arc (coin intérieur)
+        for (int j = 0; j < R; j++)
+            for (int i = 0; i < R; i++)
             {
-                int d2 = i * i + j * j;
-                if (d2 <= R * R && d2 >= (R - T) * (R - T))
-                    s.DrawPixel(ox - dx * i, oy - dy * j, c);
+                // distance au centre de l'arc mesurée au centre du pixel (en demi-pixels)
+                int d2 = (2 * i + 1) * (2 * i + 1) + (2 * j + 1) * (2 * j + 1);
+                if (d2 <= 4 * R * R && d2 >= 4 * (R - T) * (R - T))
+                    s.DrawPixel(ox - dx * (i + 1), oy - dy * (j + 1), c);
             }
         // bras droits prolongeant l'arc le long des bords
-        s.DrawRect(dx > 0 ? ox : ox - L, dy > 0 ? y : y - T + 1, L, T, c);
-        s.DrawRect(dx > 0 ? x : x - T + 1, dy > 0 ? oy : oy - L, T, L, c);
+        s.DrawRect(dx > 0 ? ox : ox - L + 1, dy > 0 ? y : y - T + 1, L, T, c);
+        s.DrawRect(dx > 0 ? x : x - T + 1, dy > 0 ? oy : oy - L + 1, T, L, c);
     }
 
     static std::shared_ptr<const Image> IconFor(const LocalLink::MonCard &m)
@@ -401,11 +403,12 @@ namespace TeamScreen
             OutlinedCenter(s, std::to_string(m.hpMax), cx + 5, cy + 20, Color::White);
         if (selected) // curseur du jeu : quatre crochets rouges arrondis et épais, débordant un peu de la carte
         {
-            const int x0 = r.x - 1, y0 = r.y - 2, x1 = r.x + r.w, y1 = r.y + r.h + 1;
-            Bracket(s, x0, y0, 1, 1, kSelMark);
-            Bracket(s, x1, y0, -1, 1, kSelMark);
-            Bracket(s, x0, y1, 1, -1, kSelMark);
-            Bracket(s, x1, y1, -1, -1, kSelMark);
+            static const Color kCursor(230, 40, 40);
+            const int x0 = r.x, y0 = r.y, x1 = r.x + r.w - 1, y1 = r.y + r.h - 1; // collés à la carte
+            Bracket(s, x0, y0, 1, 1, kCursor);
+            Bracket(s, x1, y0, -1, 1, kCursor);
+            Bracket(s, x0, y1, 1, -1, kCursor);
+            Bracket(s, x1, y1, -1, -1, kCursor);
         }
     }
 
