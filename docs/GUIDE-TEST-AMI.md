@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.9.1, KIT À ESSAYER. Vu dans le vrai jeu (deux jeux sur le Mac de
+Version de test 0.9.2, KIT À ESSAYER. Vu dans le vrai jeu (deux jeux sur le Mac de
 l'organisateur) : les combats par le salon, le Soul Link (captures notées, rencontre ratée,
 lien rompu annoncé, blocage à 0 PV gardé après sauvegarde). Pas encore vu : le nouvel écran
 d'équipe de l'ami, la page Soul Link du plugin, un échange, deux ordinateurs éloignés.
@@ -10,6 +10,11 @@ Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
+
+Nouveau dans la 0.9.2 (pas encore vu à l'écran) :
+- Curseur de la carte choisie : crochets rouges arrondis, comme le jeu.
+- Préparé, pas encore actif : textes des cartes écrits avec la police du jeu (en attente de
+  l'emplacement de cette police dans le jeu).
 
 Nouveau dans la 0.9 :
 - L'équipe de l'ami s'affiche comme votre propre équipe dans le jeu : mêmes cartes, socles, fond,

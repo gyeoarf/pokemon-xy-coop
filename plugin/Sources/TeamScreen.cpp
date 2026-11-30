@@ -210,6 +210,36 @@ namespace TeamScreen
         s.DrawSysfont(t, x + 1, y, c);
     }
 
+    // Texte rendu avec la police du jeu (image envoyée par le compagnon) : align 0 = bord gauche en x,
+    // 1 = centré sur x ; toujours centré verticalement sur y. tint : couleur (le texte est blanc).
+    static bool TextImg(const Screen &s, const std::string &key, int x, int y, int align, const Color *tint = nullptr)
+    {
+        if (key.empty())
+            return false;
+        auto img = LocalLink::GetImage(key);
+        if (!img)
+            return false;
+        Blit(s, *img, align == 1 ? x - img->w / 2 : x, y - img->h / 2, img->w, img->h, 255, tint);
+        return true;
+    }
+
+    // Crochet arrondi épais du curseur du jeu, au coin (x, y) ; (dx, dy) pointe vers l'intérieur de la carte.
+    static void Bracket(const Screen &s, int x, int y, int dx, int dy, const Color &c)
+    {
+        const int R = 9, T = 3, L = 5;
+        const int ox = x + dx * R, oy = y + dy * R; // centre de l'arc
+        for (int j = 0; j <= R; j++)
+            for (int i = 0; i <= R; i++)
+            {
+                int d2 = i * i + j * j;
+                if (d2 <= R * R && d2 >= (R - T) * (R - T))
+                    s.DrawPixel(ox - dx * i, oy - dy * j, c);
+            }
+        // bras droits prolongeant l'arc le long des bords
+        s.DrawRect(dx > 0 ? ox : ox - L, dy > 0 ? y : y - T + 1, L, T, c);
+        s.DrawRect(dx > 0 ? x : x - T + 1, dy > 0 ? oy : oy - L, T, L, c);
+    }
+
     static std::shared_ptr<const Image> IconFor(const LocalLink::MonCard &m)
     {
         return m.icon.empty() ? nullptr : LocalLink::GetImage(m.icon);
@@ -279,12 +309,18 @@ namespace TeamScreen
             if (auto it = Ui("item_hold_icon"))
                 Blit(s, *it, cx - 50, cy - 5, 10, 10);
         // Nom (gauche à cx - 40, centre vertical cy - 5) et sexe (centré en cx + 66).
-        BoldText(s, m.name.substr(0, 12), cx - 40, cy - 13, Color(0, 0, 0));
+        static const Color kBlack(0, 0, 0), kBlue(0, 112, 248), kPink(248, 72, 128);
+        if (!TextImg(s, m.text[LocalLink::MonCard::kName], cx - 40, cy - 5, 0, &kBlack))
+            BoldText(s, m.name.substr(0, 12), cx - 40, cy - 13, kBlack);
         if (!m.egg && m.gender < 2)
         {
-            const char *g = m.gender == 0 ? "♂" : "♀";
-            int gw = (int)OSD::GetTextWidth(true, g);
-            BoldText(s, g, cx + 66 - gw / 2, cy - 13, m.gender == 0 ? Color(0, 112, 248) : Color(248, 72, 128));
+            const Color &gc = m.gender == 0 ? kBlue : kPink;
+            if (!TextImg(s, m.text[LocalLink::MonCard::kSex], cx + 66, cy - 5, 1, &gc))
+            {
+                const char *g = m.gender == 0 ? "♂" : "♀";
+                int gw = (int)OSD::GetTextWidth(true, g);
+                BoldText(s, g, cx + 66 - gw / 2, cy - 13, gc);
+            }
         }
         if (m.egg)
             return;
@@ -296,8 +332,10 @@ namespace TeamScreen
             Pill(s, cx, cy - 29, m.status, m.status == "KO" ? kSelMark : Color(200, 150, 40), Color::White);
         else
         {
-            OutlinedCenter(s, "N.", cx + 10, cy - 23, Color::White);
-            OutlinedText(s, std::to_string(m.level), cx + 20, cy - 31, Color::White, true);
+            if (!TextImg(s, m.text[LocalLink::MonCard::kN], cx + 10, cy - 23, 1))
+                OutlinedCenter(s, "N.", cx + 10, cy - 23, Color::White);
+            if (!TextImg(s, m.text[LocalLink::MonCard::kLevel], cx + 20, cy - 23, 0))
+                OutlinedText(s, std::to_string(m.level), cx + 20, cy - 31, Color::White, true);
         }
         // Barre de PV : cadre 80 x 10 en (-15, +10) ; jauge 64 x 4 partant de x = -41.
         if (auto bar = Ui("hp_bar"))
@@ -328,16 +366,19 @@ namespace TeamScreen
                 s.DrawRect(cx - 41, cy + 8, fw, 4, c);
         }
         // PV : actuels centrés en -35, « / » en -15, max en +5 (ligne cy + 20).
-        OutlinedCenter(s, std::to_string(m.hp), cx - 35, cy + 20, Color::White);
-        OutlinedCenter(s, "/", cx - 15, cy + 20, Color::White);
-        OutlinedCenter(s, std::to_string(m.hpMax), cx + 5, cy + 20, Color::White);
-        if (selected) // curseur du jeu : quatre crochets rouges aux coins de la carte
+        if (!TextImg(s, m.text[LocalLink::MonCard::kHp], cx - 35, cy + 20, 1))
+            OutlinedCenter(s, std::to_string(m.hp), cx - 35, cy + 20, Color::White);
+        if (!TextImg(s, m.text[LocalLink::MonCard::kSlash], cx - 15, cy + 20, 1))
+            OutlinedCenter(s, "/", cx - 15, cy + 20, Color::White);
+        if (!TextImg(s, m.text[LocalLink::MonCard::kHpMax], cx + 5, cy + 20, 1))
+            OutlinedCenter(s, std::to_string(m.hpMax), cx + 5, cy + 20, Color::White);
+        if (selected) // curseur du jeu : quatre crochets rouges arrondis et épais, débordant un peu de la carte
         {
-            const int L = 12, T = 3, x0 = r.x + 1, y0 = r.y, x1 = r.x + r.w - 1, y1 = r.y + r.h;
-            s.DrawRect(x0, y0, L, T, kSelMark);         s.DrawRect(x0, y0, T, L, kSelMark);
-            s.DrawRect(x1 - L, y0, L, T, kSelMark);     s.DrawRect(x1 - T, y0, T, L, kSelMark);
-            s.DrawRect(x0, y1 - T, L, T, kSelMark);     s.DrawRect(x0, y1 - L, T, L, kSelMark);
-            s.DrawRect(x1 - L, y1 - T, L, T, kSelMark); s.DrawRect(x1 - T, y1 - L, T, L, kSelMark);
+            const int x0 = r.x - 1, y0 = r.y - 2, x1 = r.x + r.w, y1 = r.y + r.h + 1;
+            Bracket(s, x0, y0, 1, 1, kSelMark);
+            Bracket(s, x1, y0, -1, 1, kSelMark);
+            Bracket(s, x0, y1, 1, -1, kSelMark);
+            Bracket(s, x1, y1, -1, -1, kSelMark);
         }
     }
 
@@ -426,6 +467,8 @@ namespace TeamScreen
                 const LocalLink::MonCard &m = st.cards[i];
                 sig += "|" + std::to_string(m.valid) + m.name + std::to_string(m.hp) + "/" + std::to_string(m.level) +
                        m.status + m.icon + (IconFor(m) ? "+" : "-") + std::to_string(m.detail.size());
+                for (int k = 0; k < LocalLink::MonCard::kTexts; k++)
+                    sig += m.text[k] + (m.text[k].empty() || LocalLink::GetImage(m.text[k]) ? "" : "?");
             }
             sig += Ui("pokelist_0") ? "T" : "t";
             sig += Ui("hp_bar") ? "H" : "h";

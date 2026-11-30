@@ -29,12 +29,22 @@ var (
 	size   = flag.String("cherche", "", "parcourir tout a/*/*/* et lister les images de cette taille (ex. 32x32, ou * pour toutes)")
 	ecran  = flag.Bool("ecran-equipe", false, "lire comme coop les images de l'écran d'équipe (icônes et interface) ; avec -o, les enregistrer")
 	langue = flag.String("langue", "fr", "langue du jeu (pour -ecran-equipe)")
+	sig    = flag.String("signature", "", "chercher cette signature (ex. CFNT) dans tous les fichiers du jeu, archives et compression comprises")
+	police = flag.String("police", "", "police à essayer : chemin[:entrée[:sous-fichier]][@position], écrit un échantillon PNG avec -o")
 )
 
 func main() {
 	rom := flag.String("rom", "", "votre dump déchiffré (.3ds/.cci/.cxi)")
 	path := flag.String("chemin", "", "fichier du RomFS, ex. a/0/9/3")
 	flag.Parse()
+	if *rom != "" && *sig != "" {
+		searchSig(*rom, *sig)
+		return
+	}
+	if *rom != "" && *police != "" {
+		tryFont(*rom, *police)
+		return
+	}
 	if *rom != "" && *ecran {
 		teamScreen(*rom)
 		return
@@ -222,4 +232,119 @@ func writePNG(name string, img *image.NRGBA) {
 	}
 	defer f.Close()
 	png.Encode(f, img)
+}
+
+// searchSig : parcourt tout le RomFS (fichiers jusqu'à 256 Mo), entre dans les GARC (tous les
+// sous-fichiers) et la compression LZ, et donne chaque position de la signature.
+func searchSig(rom, magic string) {
+	r, err := romread.Open(rom)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer r.Close()
+	var paths []string
+	r.Walk(func(p string, size int64) {
+		if size > 0 && size <= 256<<20 {
+			paths = append(paths, p)
+		}
+	})
+	found := 0
+	look := func(where string, d []byte) {
+		for off := 0; ; {
+			i := strings.Index(string(d[off:]), magic)
+			if i < 0 {
+				return
+			}
+			off += i
+			size := 0
+			if off+0x10 <= len(d) {
+				size = int(uint32(d[off+0xC]) | uint32(d[off+0xD])<<8 | uint32(d[off+0xE])<<16 | uint32(d[off+0xF])<<24)
+			}
+			fmt.Printf("%s@%d : %s (taille annoncée %d)\n", where, off, magic, size)
+			found++
+			off += len(magic)
+		}
+	}
+	for _, p := range paths {
+		d, err := r.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		look(p, d)
+		if len(d) < 4 || string(d[:4]) != "CRAG" {
+			if u, err := gfx.Decompress(d); err == nil {
+				look(p+" (LZ)", u)
+			}
+			continue
+		}
+		for i := 0; ; i++ {
+			subs, err := romread.GarcEntry(d, i)
+			if err != nil {
+				break
+			}
+			for j, s := range subs {
+				if len(s) > 0 && (s[0] == 0x10 || s[0] == 0x11) {
+					if u, err := gfx.Decompress(s); err == nil {
+						look(fmt.Sprintf("%s:%d:%d (LZ)", p, i, j), u)
+						continue
+					}
+				}
+			}
+		}
+	}
+	fmt.Printf("%d trouvé(s) dans %d fichiers\n", found, len(paths))
+}
+
+// tryFont : lit une police à l'endroit donné et écrit un échantillon (dans les deux sens de feuille).
+func tryFont(rom, spec string) {
+	r, err := romread.Open(rom)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	defer r.Close()
+	off := 0
+	if at := strings.LastIndex(spec, "@"); at >= 0 {
+		fmt.Sscan(spec[at+1:], &off)
+		spec = spec[:at]
+	}
+	parts := strings.Split(spec, ":")
+	d, err := r.ReadFile(parts[0])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if len(parts) > 1 {
+		var e, s int
+		fmt.Sscan(parts[1], &e)
+		if len(parts) > 2 {
+			fmt.Sscan(parts[2], &s)
+		}
+		subs, err := romread.GarcEntry(d, e)
+		if err != nil || s >= len(subs) {
+			fmt.Fprintln(os.Stderr, "entrée introuvable", err)
+			os.Exit(1)
+		}
+		d = gfx.MaybeDecompress(subs[s])
+	} else {
+		d = gfx.MaybeDecompress(d)
+	}
+	if off > len(d) {
+		fmt.Fprintln(os.Stderr, "position hors du fichier")
+		os.Exit(1)
+	}
+	for _, flip := range []bool{false, true} {
+		f, err := gfx.ParseFont(d[off:], flip)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Printf("police : hauteur de ligne %d, cellule %dx%d, ligne de base %d\n", f.LineFeed, f.CellW, f.CellH, f.Baseline)
+		name := "police_endroit"
+		if flip {
+			name = "police_retournee"
+		}
+		writePNG(name, f.Render("Grenousse N. 36  21 / 21  ♂ ♀ Éé", 38, 2))
+	}
 }

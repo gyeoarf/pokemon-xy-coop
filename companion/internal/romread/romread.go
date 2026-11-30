@@ -290,3 +290,31 @@ func (r *Rom) GameNames(lang string) (map[string][]string, error) {
 	}
 	return out, nil
 }
+
+// Walk appelle fn pour chaque fichier du RomFS (chemin complet, taille).
+func (r *Rom) Walk(fn func(path string, size int64)) {
+	var walk func(dir uint32, prefix string, depth int)
+	walk = func(dir uint32, prefix string, depth int) {
+		if depth > 16 || int(dir)+24 > len(r.dirMeta) {
+			return
+		}
+		child, file := le.Uint32(r.dirMeta[dir+8:]), le.Uint32(r.dirMeta[dir+12:])
+		for fo, n := file, 0; fo != 0xFFFFFFFF && int(fo)+32 <= len(r.fileMeta) && n < 100000; n++ {
+			nl := le.Uint32(r.fileMeta[fo+28:])
+			if int(fo+32+nl) > len(r.fileMeta) {
+				break
+			}
+			fn(prefix+name16(r.fileMeta[fo+32:fo+32+nl]), int64(le.Uint64(r.fileMeta[fo+16:])))
+			fo = le.Uint32(r.fileMeta[fo+4:])
+		}
+		for c, n := child, 0; c != 0xFFFFFFFF && int(c)+24 <= len(r.dirMeta) && n < 100000; n++ {
+			nl := le.Uint32(r.dirMeta[c+20:])
+			if int(c+24+nl) > len(r.dirMeta) {
+				break
+			}
+			walk(c, prefix+name16(r.dirMeta[c+24:c+24+nl])+"/", depth+1)
+			c = le.Uint32(r.dirMeta[c+4:])
+		}
+	}
+	walk(0, "", 0)
+}

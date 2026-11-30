@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"os"
 	"path"
 	"strings"
 	"sync"
@@ -34,7 +35,14 @@ var uiWanted = map[string]bool{
 // Ordre des sous-fichiers par langue dans a/2/3/9 (vérifié sur hp_bar et les pastilles).
 var langSub = map[string]int{"ja": 0, "en": 1, "fr": 2, "it": 3, "de": 4, "es": 5, "ko": 6}
 
+// Police du jeu (cbf_std_kujira.bcfnt) : emplacement pas encore trouvé [à chercher avec
+// « romgfx -signature CFNT »]. Format « chemin[:entrée[:sous-fichier]][@position] » ; la variable
+// d'environnement COOP_POLICE le remplace pour essayer sans recompiler (COOP_POLICE_RETOURNEE=1 si les
+// glyphes sortent à l'envers).
+var FontSpec = ""
+
 type Source struct {
+	Font  *gfx.Font // nil : le plugin écrit avec sa propre police
 	table *romread.IconTable
 	icons [][]byte // entrées de a/0/9/3 (compressées)
 	mu    sync.Mutex
@@ -70,6 +78,17 @@ func Load(romPath, lang string) (*Source, error) {
 	}{{"a/0/0/2", 1, 0}, {"a/2/3/9", 0, sub}, {"a/0/9/7", -1, 0}, {"a/0/9/8", -1, 0}} {
 		if err := s.loadUI(r, src.path, src.entry, src.sub); err != nil {
 			miss = append(miss, src.path+" : "+err.Error())
+		}
+	}
+	spec := FontSpec
+	if v := os.Getenv("COOP_POLICE"); v != "" {
+		spec = v
+	}
+	if spec != "" {
+		if f, err := loadFont(r, spec, os.Getenv("COOP_POLICE_RETOURNEE") == "1"); err != nil {
+			miss = append(miss, "police : "+err.Error())
+		} else {
+			s.Font = f
 		}
 	}
 	if s.table == nil || s.icons == nil {
@@ -151,5 +170,41 @@ func (s *Source) String() string {
 	if s == nil {
 		return "aucune image du jeu"
 	}
-	return fmt.Sprintf("icônes : %v, images d'interface : %d", s.HasIcons(), len(s.UI))
+	return fmt.Sprintf("icônes : %v, images d'interface : %d, police du jeu : %v", s.HasIcons(), len(s.UI), s.Font != nil)
+}
+
+// loadFont lit la police à l'emplacement spec (voir FontSpec).
+func loadFont(r *romread.Rom, spec string, flip bool) (*gfx.Font, error) {
+	off := 0
+	if at := strings.LastIndex(spec, "@"); at >= 0 {
+		if _, err := fmt.Sscan(spec[at+1:], &off); err != nil {
+			return nil, err
+		}
+		spec = spec[:at]
+	}
+	parts := strings.Split(spec, ":")
+	d, err := r.ReadFile(parts[0])
+	if err != nil {
+		return nil, err
+	}
+	if len(parts) > 1 {
+		var e, sub int
+		fmt.Sscan(parts[1], &e)
+		if len(parts) > 2 {
+			fmt.Sscan(parts[2], &sub)
+		}
+		subs, err := romread.GarcEntry(d, e)
+		if err != nil {
+			return nil, err
+		}
+		if sub >= len(subs) {
+			return nil, errors.New("sous-fichier absent")
+		}
+		d = subs[sub]
+	}
+	d = gfx.MaybeDecompress(d)
+	if off < 0 || off >= len(d) {
+		return nil, errors.New("position hors du fichier")
+	}
+	return gfx.ParseFont(d[off:], flip)
 }

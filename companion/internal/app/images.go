@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"image"
 	"sort"
+	"strings"
 
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gametext"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 )
 
@@ -33,11 +35,18 @@ func imageLines(key string, img *image.NRGBA) []string {
 // sendIcons envoie au plugin les icônes de l'équipe qu'il n'a pas encore reçues dans cette session et
 // renvoie les lignes FMONI (icône de chaque emplacement), à envoyer après FTEAM/FMON.
 func (p *Player) sendIcons(team []proto.TeamMon) []string {
-	if p.Icon == nil {
-		return nil
-	}
 	var slots []string
 	for i, m := range team {
+		name := m.Name
+		if m.Egg {
+			if name = gametext.Species(0); name == "" || strings.HasPrefix(name, "n° ") {
+				name = "Oeuf"
+			}
+		}
+		slots = append(slots, p.textFields(i, m, name)...)
+		if p.Icon == nil {
+			continue
+		}
 		key, img := p.Icon(m)
 		if img == nil {
 			continue
@@ -72,4 +81,53 @@ func (p *Player) sendUI() {
 			p.br.SendRaw(l)
 		}
 	}
+}
+
+// Champs de texte d'une carte rendus avec la police du jeu (FMONT <i> <champ> <clé>) : nom (blanc, teint
+// en noir par le plugin), sexe (blanc, teint en bleu ou rose), niveau et PV (blancs cernés de noir).
+// Tailles de la mise en page du jeu : nom et sexe 19 px, niveau et PV 16 px.
+func (p *Player) textFields(i int, m proto.TeamMon, name string) []string {
+	if p.Text == nil {
+		return nil
+	}
+	type field struct {
+		id, text      string
+		size, outline int
+	}
+	fs := []field{{"nom", name, 19, 0}}
+	if !m.Egg {
+		if m.Gender < 2 {
+			fs = append(fs, field{"sexe", map[uint8]string{0: "♂", 1: "♀"}[m.Gender], 19, 0})
+		}
+		fs = append(fs, field{"n", "N.", 16, 1}, field{"niv", fmt.Sprint(m.Level), 16, 1},
+			field{"pv", fmt.Sprint(m.HP), 16, 1}, field{"slash", "/", 16, 1}, field{"pvmax", fmt.Sprint(m.HPMax), 16, 1})
+	}
+	var out []string
+	for _, f := range fs {
+		if f.text == "" {
+			continue
+		}
+		key := fmt.Sprintf("txt:%d:%d:%x", f.size, f.outline, []byte(f.text))
+		if len(key) > 60 {
+			continue
+		}
+		p.mu.Lock()
+		if p.iconsSent == nil {
+			p.iconsSent = map[string]bool{}
+		}
+		done := p.iconsSent[key]
+		p.iconsSent[key] = true
+		p.mu.Unlock()
+		if !done {
+			img := p.Text(f.text, f.size, f.outline)
+			if img == nil {
+				continue
+			}
+			for _, l := range imageLines(key, img) {
+				p.br.SendRaw(l)
+			}
+		}
+		out = append(out, fmt.Sprintf("FMONT %d %s %s", i, f.id, key))
+	}
+	return out
 }

@@ -190,6 +190,7 @@ func TestStep2Syncs(t *testing.T) {
 		return "icon:812", image.NewNRGBA(image.Rect(0, 0, 40, 30))
 	}
 	b.UI = map[string]*image.NRGBA{"pokelist_0": image.NewNRGBA(image.Rect(0, 0, 160, 60))}
+	b.Text = func(text string, h, o int) *image.NRGBA { return image.NewNRGBA(image.Rect(0, 0, 8*len(text), h)) }
 	go a.Run(ctx)
 	go b.Run(ctx)
 	pa, pb := dialPlugin(t, a.BridgeAddr), dialPlugin(t, b.BridgeAddr)
@@ -216,6 +217,9 @@ func TestStep2Syncs(t *testing.T) {
 		t.Fatal("FMONI avant la fin de l'équipe")
 	}
 	pb.wait(t, 0, "IMGE ui:pokelist_0", 2*time.Second)
+	pb.wait(t, i, "FMONT 0 nom txt:19:0:4772656e6f75737365", 2*time.Second) // « Grenousse »
+	pb.wait(t, i, "FMONT 0 pvmax txt:16:1:3334", 2*time.Second)
+	pb.wait(t, 0, "IMGE txt:19:0:4772656e6f75737365", 2*time.Second)
 	if l := pb.line(pb.wait(t, i, "FMON 0 ", 2*time.Second)); l != "FMON 0 Grenousse N12 PV 0/34 KO, Rigide, 2 attaque(s)" {
 		t.Fatalf("ligne d'équipe : %q", l)
 	}

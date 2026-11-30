@@ -25,7 +25,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.9.1"
+var AppVersion = "0.9.2"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -69,6 +69,8 @@ type Player struct {
 	// une pastille). UI : images d'interface du jeu (cartes, barres, pastilles), par nom.
 	Icon func(m proto.TeamMon) (string, *image.NRGBA)
 	UI   map[string]*image.NRGBA
+	// Text : texte rendu avec la police du jeu du joueur (nil = police du plugin).
+	Text func(text string, height, outline int) *image.NRGBA
 
 	client             *peer.Client
 	br                 *bridge.Bridge

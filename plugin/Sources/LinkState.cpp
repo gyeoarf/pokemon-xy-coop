@@ -4,6 +4,15 @@
 
 namespace LocalLink
 {
+    int TextField(const char *name, size_t len)
+    {
+        static const char *const names[MonCard::kTexts] = {"nom", "sexe", "n", "niv", "pv", "slash", "pvmax"};
+        for (int k = 0; k < MonCard::kTexts; k++)
+            if (strlen(names[k]) == len && !strncmp(names[k], name, len))
+                return k;
+        return -1;
+    }
+
     std::string ApplyLine(Snapshot &s, const char *line, uint32_t pingSeq, uint64_t pingSentAt, uint64_t now)
     {
         s.linesIn++;
@@ -59,6 +68,17 @@ namespace LocalLink
         {
             int n = (int)strtol(line + 3, nullptr, 10);
             s.soul.assign(n < 0 ? 0 : (n > 24 ? 24 : n), std::string());
+        }
+        else if (!strncmp(line, "FMONT ", 6))
+        {
+            // FMONT <i> <champ> <clé> : texte de la carte rendu avec la police du jeu ; après FMOND.
+            char *end = nullptr;
+            long i = strtol(line + 6, &end, 10);
+            const char *f = end && *end == ' ' ? end + 1 : nullptr;
+            const char *sp = f ? strchr(f, ' ') : nullptr;
+            int k = sp ? TextField(f, sp - f) : -1;
+            if (k >= 0 && i >= 0 && i < 6 && s.cards[i].valid && sp[1])
+                s.cards[i].text[k] = sp + 1;
         }
         else if (!strncmp(line, "FMONI ", 6))
         {

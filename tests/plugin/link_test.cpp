@@ -63,8 +63,15 @@ int main()
     L(s, "FMONI 2 icon:1");  // emplacement vide : ignoré
     L(s, "FMONI 7 icon:1");
     CHECK(s.cards[0].icon == "icon:812" && s.cards[2].icon.empty());
+    L(s, "FMONT 0 nom txt:19:0:466575");
+    L(s, "FMONT 0 pvmax txt:16:1:3231");
+    L(s, "FMONT 0 inconnu txt:x");
+    L(s, "FMONT 0 niv");          // sans clé
+    L(s, "FMONT 3 nom txt:y");    // emplacement vide
+    CHECK(s.cards[0].text[MonCard::kName] == "txt:19:0:466575" && s.cards[0].text[MonCard::kHpMax] == "txt:16:1:3231");
+    CHECK(s.cards[0].text[MonCard::kLevel].empty() && s.cards[3].text[MonCard::kName].empty());
     L(s, "FMOND 0 653 6 20 21 0 - 0 0 Feunnec");
-    CHECK(s.cards[0].icon.empty()); // FMONI suit toujours FMOND
+    CHECK(s.cards[0].icon.empty() && s.cards[0].text[MonCard::kName].empty()); // FMONI/FMONT suivent toujours FMOND
     L(s, "FMOND 9 1 1 1 1 0 - 0 0 hors limite");
     L(s, "FMOND 2 1 2"); // tronquée
     L(s, "FMOND x");
