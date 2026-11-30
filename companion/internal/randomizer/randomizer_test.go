@@ -45,7 +45,7 @@ func garcOf(files [][]byte) []byte {
 	return append(out, data...)
 }
 
-// zone : données d'une zone avec un bloc de rencontres (Roucool N2-3 partout, case 1 vide).
+// zone : données d'une zone avec un bloc de rencontres (une espèce pour deux cases, case 1 vide).
 func zone() []byte {
 	d := make([]byte, 0x20+blockSize+8)
 	binary.LittleEndian.PutUint32(d[0x10:], 0x10)
@@ -54,7 +54,7 @@ func zone() []byte {
 			continue
 		}
 		p := 0x20 + 4*s
-		binary.LittleEndian.PutUint16(d[p:], 16|1<<11)
+		binary.LittleEndian.PutUint16(d[p:], uint16(10+s/2)|1<<11)
 		d[p+2], d[p+3] = 2, 3
 	}
 	return d
@@ -99,12 +99,12 @@ func TestRandomize(t *testing.T) {
 			continue
 		case sp == 0 || legendary[sp] || v>>11 != 0 || d[p+2] != 2 || d[p+3] != 3:
 			t.Fatalf("case %d : %04X niveaux %d-%d", s, v, d[p+2], d[p+3])
-		case sp != SpeciesFor(42, 259, s):
+		case sp != SpeciesFor(42, 259, uint16(10+s/2)):
 			t.Fatalf("case %d : espèce %d", s, sp)
 		}
 		seen[sp] = true
-		if s >= hordeStart && sp != binary.LittleEndian.Uint16(d[0x20+4*(hordeStart+(s-hordeStart)/5*5):])&0x7FF {
-			t.Fatalf("horde %d : espèces différentes", s)
+		if s%2 == 1 && sp != binary.LittleEndian.Uint16(d[0x20+4*(s-1):])&0x7FF && s != 1 {
+			t.Fatalf("case %d : même espèce d'origine, espèces différentes", s)
 		}
 	}
 	if len(seen) < 20 {

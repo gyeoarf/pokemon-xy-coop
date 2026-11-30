@@ -34,7 +34,7 @@ func installRandom(seed uint64) (bool, error) {
 	}
 	a, err := azsetup.Find()
 	if err != nil {
-		return false, errors.New("dossier d'Azahar introuvable")
+		return false, err
 	}
 	changed, _, err := randomizer.Install(a.UserDir, rom, seed)
 	return changed, err
@@ -51,7 +51,7 @@ func cmdRandom(args []string) error {
 	}
 	a, err := azsetup.Find()
 	if err != nil {
-		return errors.New("dossier d'Azahar introuvable")
+		return err
 	}
 	switch {
 	case len(args) == 0:

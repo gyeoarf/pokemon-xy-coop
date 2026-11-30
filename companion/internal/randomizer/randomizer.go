@@ -10,10 +10,12 @@
 // (espèce sur 11 bits, forme sur 5, niveau min, niveau max) dans l'ordre herbe 12, fleurs jaunes 12,
 // violettes 12, rouges 12, hautes herbes 12, surf 5, éclate-roc 5, cannes 3 + 3 + 3, hordes 3 × 5.
 //
-// Tirage : chaque case reçoit une espèce tirée de (graine, zone, case) seulement. Avec la même graine,
-// deux joueurs ont donc les mêmes Pokémon sur chaque case, même l'un sur X et l'autre sur Y. Les 5 cases
-// d'une horde partagent une espèce. Les niveaux ne changent pas ; une case vide reste vide. Légendaires et
-// fabuleux exclus ; forme 0 (forme de base, toujours valide).
+// Tirage : dans une zone, chaque espèce d'origine est remplacée par une espèce tirée de (graine, zone,
+// espèce d'origine). Une espèce présente sur plusieurs cases garde donc ses chances d'apparition (essai du
+// 30/11 : tirer chaque case à part donnait 12 espèces différentes par herbe), une horde reste d'une seule
+// espèce, et deux joueurs avec la même graine ont les mêmes Pokémon, même l'un sur X et l'autre sur Y
+// (leurs tables ne diffèrent que par quelques formes et niveaux, relevé du 30/11). Les niveaux ne
+// changent pas ; une case vide reste vide. Légendaires et fabuleux exclus ; forme 0 (toujours valide).
 package randomizer
 
 import (
@@ -71,13 +73,10 @@ func splitmix64(x uint64) uint64 {
 	return x ^ (x >> 31)
 }
 
-// SpeciesFor : espèce de la case slot de la zone zone pour cette graine.
-func SpeciesFor(seed uint64, zone, slot int) uint16 {
-	if slot >= hordeStart {
-		slot = hordeStart + (slot-hordeStart)/5*5 // une espèce par horde
-	}
+// SpeciesFor : espèce qui remplace l'espèce orig dans la zone zone pour cette graine.
+func SpeciesFor(seed uint64, zone int, orig uint16) uint16 {
 	pool := Pool()
-	h := splitmix64(seed ^ splitmix64(uint64(zone)<<16|uint64(slot)))
+	h := splitmix64(seed ^ splitmix64(uint64(zone)<<16|uint64(orig)))
 	return pool[h%uint64(len(pool))]
 }
 
@@ -120,7 +119,7 @@ func Randomize(garc []byte, seed uint64) ([]byte, Report, error) {
 			if sp == 0 || sp > maxSpecies {
 				continue
 			}
-			le.PutUint16(d[p:], SpeciesFor(seed, zone, s))
+			le.PutUint16(d[p:], SpeciesFor(seed, zone, sp))
 			rep.Slots++
 			changed = true
 		}

@@ -16,7 +16,11 @@ const marker = "coop-randomiseur.json"
 
 type mark struct {
 	Seed uint64 `json:"seed"`
+	Algo int    `json:"algo,omitempty"` // version du tirage : un tirage plus ancien est refait
 }
+
+// algo : version du tirage (2 : une espèce de remplacement par espèce d'origine, 30/11).
+const algo = 2
 
 func modDir(userDir, title string) string { return filepath.Join(userDir, "load", "mods", title) }
 
@@ -44,7 +48,7 @@ func Install(userDir, rom string, seed uint64) (bool, Report, error) {
 	dst := filepath.Join(dir, "romfs", filepath.FromSlash(Path))
 	var m mark
 	b, merr := os.ReadFile(filepath.Join(dir, marker))
-	if merr == nil && json.Unmarshal(b, &m) == nil && m.Seed == seed {
+	if merr == nil && json.Unmarshal(b, &m) == nil && m.Seed == seed && m.Algo == algo {
 		if _, err := os.Stat(dst); err == nil {
 			return false, Report{}, nil
 		}
@@ -71,7 +75,7 @@ func Install(userDir, rom string, seed uint64) (bool, Report, error) {
 	if err := os.WriteFile(dst, out, 0o644); err != nil {
 		return false, rep, err
 	}
-	mb, _ := json.Marshal(mark{Seed: seed})
+	mb, _ := json.Marshal(mark{Seed: seed, Algo: algo})
 	return true, rep, os.WriteFile(filepath.Join(dir, marker), mb, 0o644)
 }
 
