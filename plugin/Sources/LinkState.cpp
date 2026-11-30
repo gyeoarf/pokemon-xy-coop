@@ -1,0 +1,94 @@
+#include "LinkState.hpp"
+#include <cstdlib>
+#include <cstring>
+
+namespace LocalLink
+{
+    std::string ApplyLine(Snapshot &s, const char *line, uint32_t pingSeq, uint64_t pingSentAt, uint64_t now)
+    {
+        s.linesIn++;
+        if (!strncmp(line, "PONG ", 5))
+        {
+            if ((uint32_t)strtoul(line + 5, nullptr, 10) == pingSeq)
+                s.rttMs = (uint32_t)(now - pingSentAt);
+        }
+        else if (!strncmp(line, "TOP ", 4))
+            s.top = line + 4;
+        else if (!strncmp(line, "BOT ", 4))
+            s.bottom = line + 4;
+        else if (!strncmp(line, "MARK ", 5))
+        {
+            if (line[5] == '-')
+                s.markVisible = false;
+            else
+            {
+                char *end = nullptr;
+                s.markX = (int)strtol(line + 5, &end, 10);
+                s.markY = (int)strtol(end, &end, 10);
+                while (end && *end == ' ') end++;
+                s.markLabel = end ? end : "";
+                s.markVisible = true;
+            }
+        }
+        else if (!strncmp(line, "CHAT ", 5))
+        {
+            s.chat.push_back(line + 5);
+            if (s.chat.size() > 6)
+                s.chat.erase(s.chat.begin());
+        }
+        else if (!strncmp(line, "NEAR ", 5))
+        {
+            s.near = line[5] == '1';
+            s.nearName = (s.near && strlen(line) > 7) ? line + 7 : "";
+        }
+        else if (!strncmp(line, "FTEAM ", 6))
+        {
+            int n = (int)strtol(line + 6, nullptr, 10);
+            s.teamCount = n < 0 ? 0 : (n > 6 ? 6 : n);
+            for (auto &t : s.team) t.clear();
+        }
+        else if (!strncmp(line, "SLL ", 4))
+        {
+            char *end = nullptr;
+            int i = (int)strtol(line + 4, &end, 10);
+            if (i >= 0 && i < (int)s.soul.size() && end && *end == ' ')
+                s.soul[i] = end + 1;
+        }
+        else if (!strncmp(line, "SL ", 3))
+        {
+            int n = (int)strtol(line + 3, nullptr, 10);
+            s.soul.assign(n < 0 ? 0 : (n > 24 ? 24 : n), std::string());
+        }
+        else if (!strncmp(line, "FMON ", 5))
+        {
+            char *end = nullptr;
+            int i = (int)strtol(line + 5, &end, 10);
+            if (i >= 0 && i < 6 && end && *end == ' ')
+                s.team[i] = end + 1;
+        }
+        if (!strncmp(line, "NOTIFY ", 7))
+            return line + 7;
+        return std::string();
+    }
+
+    std::vector<std::string> WrapPanel(const std::string &src, size_t maxChars, int maxLines)
+    {
+        std::vector<std::string> lines;
+        size_t pos = 0;
+        while (pos < src.size() && (int)lines.size() < maxLines)
+        {
+            size_t sep = src.find(" | ", pos);
+            std::string part = src.substr(pos, sep == std::string::npos ? std::string::npos : sep - pos);
+            pos = sep == std::string::npos ? src.size() : sep + 3;
+            if (!lines.empty() && lines.back().size() + 3 + part.size() <= maxChars)
+                lines.back() += " | " + part;
+            else
+            {
+                if (part.size() > maxChars)
+                    part.resize(maxChars);
+                lines.push_back(part);
+            }
+        }
+        return lines;
+    }
+}

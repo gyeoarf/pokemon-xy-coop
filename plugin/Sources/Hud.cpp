@@ -68,25 +68,10 @@ namespace Hud
         // (équipe de l'ami, « A | B | C ») est coupée aux « | » pour tenir dans 320 px.
         static constexpr int kMaxChars = (320 - 8) / kCharW; // 52
         static constexpr int kMaxLines = 4;
-        std::string lines[kMaxLines];
-        int n = 0;
         const std::string &src = !st.bottom.empty() ? st.bottom
                                : (!st.connected ? st.lastError : st.bottom);
-        size_t pos = 0;
-        while (pos < src.size() && n < kMaxLines)
-        {
-            size_t sep = src.find(" | ", pos);
-            std::string part = src.substr(pos, sep == std::string::npos ? std::string::npos : sep - pos);
-            pos = sep == std::string::npos ? src.size() : sep + 3;
-            if (n > 0 && lines[n - 1].size() + 3 + part.size() <= (size_t)kMaxChars)
-                lines[n - 1] += " | " + part;
-            else
-            {
-                if (part.size() > (size_t)kMaxChars)
-                    part.resize(kMaxChars);
-                lines[n++] = part;
-            }
-        }
+        std::vector<std::string> lines = LocalLink::WrapPanel(src, kMaxChars, kMaxLines);
+        int n = (int)lines.size();
         s.DrawRect(0, 0, 320, 14 + 12 * n, Color(16, 24, 64, 255));
         char line[64];
         snprintf(line, sizeof(line), "Coop XY | lien local %lu ms", (unsigned long)st.rttMs);

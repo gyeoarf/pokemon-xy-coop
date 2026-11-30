@@ -18,6 +18,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+      - name: Tests du traitement des lignes (sur l'ordinateur, sans la 3DS)
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -Iplugin/Includes \
+            plugin/Sources/LinkState.cpp tests/plugin/link_test.cpp -o link_test
+          ./link_test
       - name: Image de compilation (Docker, versions figées)
         run: docker build -f docker/plugin.Dockerfile -t xycoop-plugin-builder .
       - name: Compilation du plugin

@@ -1,0 +1,88 @@
+// Tests sur l'ordinateur du traitement des lignes du compagnon par le plugin (plugin/Sources/LinkState.cpp).
+//   g++ -std=c++17 -Wall -Iplugin/Includes plugin/Sources/LinkState.cpp tests/plugin/link_test.cpp -o link_test && ./link_test
+#include "LinkState.hpp"
+#include <cstdio>
+#include <string>
+
+using namespace LocalLink;
+static int fails = 0;
+#define CHECK(c) do { if (!(c)) { std::printf("ECHEC ligne %d : %s\n", __LINE__, #c); fails++; } } while (0)
+
+static std::string L(Snapshot &s, const char *line) { return ApplyLine(s, line, 7, 1000, 1042); }
+
+int main()
+{
+    Snapshot s;
+    CHECK(L(s, "PONG 7").empty() && s.rttMs == 42);
+    L(s, "PONG 6");
+    CHECK(s.rttMs == 42); // ancien ping : ignoré
+    L(s, "TOP Lea : Route 2");
+    CHECK(s.top == "Lea : Route 2");
+    L(s, "MARK 12 34 Lea");
+    CHECK(s.markVisible && s.markX == 12 && s.markY == 34 && s.markLabel == "Lea");
+    L(s, "MARK -");
+    CHECK(!s.markVisible);
+    CHECK(L(s, "NOTIFY Bonjour") == "Bonjour");
+
+    // Discussion : 6 dernières lignes seulement.
+    for (int i = 0; i < 9; i++)
+        L(s, ("CHAT m" + std::to_string(i)).c_str());
+    CHECK(s.chat.size() == 6 && s.chat.front() == "m3" && s.chat.back() == "m8");
+
+    L(s, "NEAR 1 Lea");
+    CHECK(s.near && s.nearName == "Lea");
+    L(s, "NEAR 0");
+    CHECK(!s.near && s.nearName.empty());
+    L(s, "NEAR 1"); // sans nom
+    CHECK(s.near && s.nearName.empty());
+
+    // Équipe : bornes, index hors limites ignorés, remise à zéro par FTEAM.
+    CHECK(s.teamCount == -1);
+    L(s, "FTEAM 9");
+    CHECK(s.teamCount == 6);
+    L(s, "FMON 0 Grenousse N12");
+    L(s, "FMON 6 hors limite");
+    L(s, "FMON -1 hors limite");
+    L(s, "FMON 2");
+    CHECK(s.team[0] == "Grenousse N12" && s.team[2].empty());
+    L(s, "FTEAM 0");
+    CHECK(s.teamCount == 0 && s.team[0].empty());
+    L(s, "FTEAM -3");
+    CHECK(s.teamCount == 0);
+
+    // Soul Link : SL fixe le nombre de lignes (24 au plus), SLL hors limites ignorée.
+    L(s, "SL 2");
+    L(s, "SLL 0 Run 30/11 : 1 lien(s)");
+    L(s, "SLL 1 Route 2 : vivant | Moi Chenipan, Lea Aspicot");
+    L(s, "SLL 2 de trop");
+    L(s, "SLL x pas un nombre");
+    CHECK(s.soul.size() == 2 && s.soul[1] == "Route 2 : vivant | Moi Chenipan, Lea Aspicot");
+    L(s, "SL 500");
+    CHECK(s.soul.size() == 24 && s.soul[0].empty());
+    L(s, "SL -1");
+    CHECK(s.soul.empty());
+    L(s, "SLL 0 sans page");
+    CHECK(s.soul.empty());
+
+    // Lignes inconnues ou vides : rien ne casse.
+    L(s, "");
+    L(s, "GHOST 5 1 2 3 0 2");
+    L(s, "SLX");
+    CHECK(s.linesIn > 0);
+
+    // Panneau du bas : découpe aux « | », 52 caractères, 4 lignes au plus.
+    auto w = WrapPanel("Lea : Grenousse N12 34/34 | Passerouge N8 20/20 | Chenipan N3 KO", 52, 4);
+    CHECK(w.size() == 2 && w[0] == "Lea : Grenousse N12 34/34 | Passerouge N8 20/20" && w[1] == "Chenipan N3 KO");
+    w = WrapPanel(std::string(80, 'x'), 52, 4);
+    CHECK(w.size() == 1 && w[0].size() == 52);
+    std::string many;
+    for (int i = 0; i < 10; i++)
+        many += (i ? " | " : "") + std::string(30, 'a' + i);
+    CHECK(WrapPanel(many, 52, 4).size() == 4);
+    CHECK(WrapPanel("", 52, 4).empty());
+
+    if (fails)
+        return 1;
+    std::printf("plugin : traitement des lignes du compagnon OK\n");
+    return 0;
+}

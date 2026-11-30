@@ -64,74 +64,14 @@ namespace LocalLink
         LightLock_Unlock(&s_lock);
     }
 
-    // Traite une ligne reçue du compagnon.
+    // Traite une ligne reçue du compagnon (LinkState.cpp, testé sur l'ordinateur).
     static void HandleLine(const char *line, u64 pingSentAt, u32 pingSeq)
     {
         LightLock_Lock(&s_lock);
-        s_state.linesIn++;
-        if (!strncmp(line, "PONG ", 5))
-        {
-            if ((u32)strtoul(line + 5, nullptr, 10) == pingSeq)
-                s_state.rttMs = (u32)(NowMs() - pingSentAt);
-        }
-        else if (!strncmp(line, "TOP ", 4))
-            s_state.top = line + 4;
-        else if (!strncmp(line, "BOT ", 4))
-            s_state.bottom = line + 4;
-        else if (!strncmp(line, "MARK ", 5))
-        {
-            if (line[5] == '-')
-                s_state.markVisible = false;
-            else
-            {
-                char *end = nullptr;
-                s_state.markX = (int)strtol(line + 5, &end, 10);
-                s_state.markY = (int)strtol(end, &end, 10);
-                while (end && *end == ' ') end++;
-                s_state.markLabel = end ? end : "";
-                s_state.markVisible = true;
-            }
-        }
-        else if (!strncmp(line, "CHAT ", 5))
-        {
-            s_state.chat.push_back(line + 5);
-            if (s_state.chat.size() > 6)
-                s_state.chat.erase(s_state.chat.begin());
-        }
-        else if (!strncmp(line, "NEAR ", 5))
-        {
-            s_state.near = line[5] == '1';
-            s_state.nearName = (s_state.near && strlen(line) > 7) ? line + 7 : "";
-        }
-        else if (!strncmp(line, "FTEAM ", 6))
-        {
-            int n = (int)strtol(line + 6, nullptr, 10);
-            s_state.teamCount = n < 0 ? 0 : (n > 6 ? 6 : n);
-            for (auto &t : s_state.team) t.clear();
-        }
-        else if (!strncmp(line, "SLL ", 4))
-        {
-            char *end = nullptr;
-            int i = (int)strtol(line + 4, &end, 10);
-            if (i >= 0 && i < (int)s_state.soul.size() && end && *end == ' ')
-                s_state.soul[i] = end + 1;
-        }
-        else if (!strncmp(line, "SL ", 3))
-        {
-            int n = (int)strtol(line + 3, nullptr, 10);
-            s_state.soul.assign(n < 0 ? 0 : (n > 24 ? 24 : n), std::string());
-        }
-        else if (!strncmp(line, "FMON ", 5))
-        {
-            char *end = nullptr;
-            int i = (int)strtol(line + 5, &end, 10);
-            if (i >= 0 && i < 6 && end && *end == ' ')
-                s_state.team[i] = end + 1;
-        }
+        std::string notify = ApplyLine(s_state, line, pingSeq, pingSentAt, NowMs());
         LightLock_Unlock(&s_lock);
-
-        if (!strncmp(line, "NOTIFY ", 7))
-            OSD::Notify(line + 7);
+        if (!notify.empty())
+            OSD::Notify(notify);
     }
 
     // Une session : connexion, échanges, jusqu'à la coupure.
