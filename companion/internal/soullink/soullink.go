@@ -423,6 +423,9 @@ func (run *Run) Summary(names func(string) string) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
+// DescribeRand : options du randomiseur en clair (donné par le compagnon ; nil = texte brut).
+var DescribeRand func(string) string
+
 // Options : règles du run, pour l'affichage.
 func (run *Run) Options() string {
 	var o []string
@@ -439,7 +442,11 @@ func (run *Run) Options() string {
 		o = append(o, "rencontres aléatoires, identiques")
 	}
 	if run.Seed != 0 && run.RandOpts != "" {
-		o = append(o, "tirage : "+run.RandOpts)
+		d := run.RandOpts
+		if DescribeRand != nil {
+			d = DescribeRand(d)
+		}
+		o = append(o, "tirage : "+d)
 	}
 	if len(o) == 0 {
 		return ""

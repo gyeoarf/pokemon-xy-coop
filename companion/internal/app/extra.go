@@ -153,6 +153,16 @@ func (h *chatHistory) add(line string) {
 func recent(at int64) bool { return time.Since(time.UnixMilli(at)) < 10*time.Minute }
 
 // helpText : commandes de la fenêtre coop.
+func init() {
+	soullink.DescribeRand = func(s string) string {
+		o, err := randomizer.ParseOptions(s)
+		if err != nil || o.Describe() == "" {
+			return s
+		}
+		return o.Describe()
+	}
+}
+
 func helpText() string {
 	var ids []string
 	for _, e := range proto.Emotes {

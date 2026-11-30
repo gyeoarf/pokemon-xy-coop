@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -25,6 +26,7 @@ type soulState struct {
 	btEnd     time.Time       // fin du dernier combat
 	lastCatch time.Time       // dernière capture notée (équipe ou PC)
 	randSeed  string          // graine et options du randomiseur déjà demandées
+	window    string          // dernier état envoyé à la fenêtre
 }
 
 // captureCheck : délai pour voir arriver le Pokémon d'un combat terminé par « capture » (équipe relue
@@ -88,6 +90,7 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 	}
 	if run == nil {
 		p.sendSoulLines([]string{"Aucun run Soul Link. Dans la fenetre coop : /soullink nouveau"})
+		p.toWindow(nil, nil)
 		return
 	}
 	if seed := run.SeedFor(me); seed != 0 && p.Randomize != nil {
@@ -137,7 +140,9 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 		p.Log.Printf("%s", msg) // aussi dans le journal : un joueur sans plugin le voit
 		p.showChat(msg, true)
 	}
-	p.sendSoulLines(p.soulLines(run, me, team))
+	lines := p.soulLines(run, me, team)
+	p.sendSoulLines(lines)
+	p.toWindow(run, lines)
 	if p.SoulBlock && p.br != nil {
 		line := "SLBLOCK"
 		for _, w := range soullink.Warnings(run, me, team) {
@@ -164,6 +169,7 @@ func (p *Player) soulApplied(ecHex string) {
 			if m := l.Mons[p.client.Hello.PeerID]; m != nil && m.EC == ec && !m.Applied && l.State == soullink.Broken {
 				p.client.Emit(soullink.KindApplied, soullink.MonRef{Run: run.ID, EC: ec})
 				p.Log.Printf("Soul Link : %s rendu inutilisable dans le jeu (0 PV)", m.Name)
+				p.notify("Soul Link : " + m.Name + " bloque (0 PV)")
 			}
 		}
 	}
@@ -215,6 +221,34 @@ func (p *Player) soulLines(run *soullink.Run, me string, team []proto.TeamMon) [
 		lines = append(lines, fmt.Sprintf("%s : %s | %s", soullink.Place(loc), l.State, strings.Join(who, ", ")))
 	}
 	return lines
+}
+
+// WindowSoul : état du run pour la fenêtre Coop XY (ligne « @soullink <json> » du journal).
+type WindowSoul struct {
+	Actif     bool     `json:"actif"`
+	Nom       string   `json:"nom,omitempty"`
+	Regles    string   `json:"regles,omitempty"`
+	Aleatoire bool     `json:"aleatoire,omitempty"`
+	Termine   bool     `json:"termine,omitempty"`
+	Lignes    []string `json:"lignes,omitempty"`
+}
+
+// toWindow : envoie l'état du run à la fenêtre, seulement s'il a changé.
+func (p *Player) toWindow(run *soullink.Run, lines []string) {
+	if !p.Window {
+		return
+	}
+	w := WindowSoul{}
+	if run != nil {
+		w = WindowSoul{Actif: true, Nom: run.Name, Regles: strings.Trim(run.Options(), " []"), Aleatoire: run.Seed != 0,
+			Termine: run.Over, Lignes: lines}
+	}
+	b, _ := json.Marshal(w)
+	if string(b) == p.sl.window {
+		return
+	}
+	p.sl.window = string(b)
+	p.Log.Printf("@soullink %s", b)
 }
 
 // sendSoulLines : SL <n> puis SLL <i> <texte>, seulement si la page a changé.

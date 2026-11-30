@@ -64,6 +64,22 @@ input:focus, select:focus { outline: 2px solid var(--vert-clair); border-color: 
 .barre { height: 6px; background: var(--trait); border-radius: 3px; overflow: hidden; margin-top: 8px; }
 .barre div { height: 100%; width: 0; background: var(--vert); transition: width .2s; }
 .cache { display: none !important; }
+.soul { margin-top: 16px; border-top: 1px solid var(--trait); padding-top: 14px; }
+.soul h3 { font-size: 15px; margin: 0; }
+.soul-tete { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.soul-etat { margin-top: 8px; font-size: 13.5px; }
+.soul-etat div { padding: 3px 0; border-top: 1px solid var(--trait); }
+.soul-etat div:first-child { border-top: 0; font-weight: 600; }
+.soul-etat .rompu { color: var(--erreur); } .soul-etat .alerte { color: var(--attention); font-weight: 600; }
+.soul-etat .attente { color: var(--doux); }
+.form-run { margin-top: 12px; background: var(--fond); border: 1px solid var(--trait); border-radius: 10px; padding: 12px 14px; }
+.form-run fieldset { border: 0; margin: 0 0 10px; padding: 0; }
+.form-run fieldset:disabled { opacity: .45; }
+.form-run legend { font-weight: 600; font-size: 13.5px; padding: 0; margin-bottom: 4px; }
+.form-run label { display: flex; gap: 8px; align-items: baseline; font-size: 14px; padding: 2px 0; }
+.form-run .col2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+@media (max-width: 760px) { .form-run .col2 { grid-template-columns: 1fr; } }
+.resume { background: var(--vert-clair); border-radius: 8px; padding: 9px 12px; font-size: 13.5px; margin-top: 6px; }
 #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--texte); color: #fff;
   padding: 9px 16px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
 #toast.vu { opacity: 1; }
@@ -140,6 +156,52 @@ input:focus, select:focus { outline: 2px solid var(--vert-clair); border-color: 
         <button class="second" id="b-envoyer">Envoyer</button>
         <button class="second" id="b-arreter">Arrêter</button>
       </div>
+      <div class="soul" id="soul">
+        <div class="soul-tete"><h3>Soul Link</h3><span class="note" id="soul-regles" style="margin:0"></span></div>
+        <div class="soul-etat" id="soul-etat">Aucun run pour l'instant.</div>
+        <div class="rangee">
+          <button id="b-run">Nouveau run…</button>
+          <button class="second" id="b-rate" title="La rencontre de la carte où vous êtes est ratée (Pokémon enfui ou K.O. sans capture), si le mod ne l'a pas notée seul">Rencontre ratée ici</button>
+          <button class="second" id="b-continuer" title="Après une fin de run, poursuivre quand même">Continuer le run</button>
+          <button class="second" id="b-retirer" title="Retire les Pokémon, dresseurs, objets… tirés au hasard du dossier d'Azahar">Revenir au jeu normal</button>
+        </div>
+        <div class="form-run cache" id="form-run">
+          <fieldset>
+            <legend>Règles</legend>
+            <label><input type="checkbox" id="r-doublons" checked> Clause doublons : une espèce que vous avez déjà ne compte pas comme rencontre du lieu</label>
+            <label><input type="checkbox" id="r-dons" checked> Starter, dons, œufs et fossiles dans un lien « Don » à part (sinon ils comptent pour le lieu)</label>
+          </fieldset>
+          <fieldset>
+            <legend>Pokémon sauvages</legend>
+            <label><input type="radio" name="alea" value="" checked> Ceux du jeu</label>
+            <label><input type="radio" name="alea" value="identique"> Tirés au hasard, les mêmes pour vous deux (même entre X et Y)</label>
+            <label><input type="radio" name="alea" value="chacun"> Tirés au hasard, différents pour chacun</label>
+          </fieldset>
+          <fieldset id="f-alea" disabled>
+            <legend>Randomiseur</legend>
+            <div class="col2">
+              <div>
+                <label><input type="radio" name="especes" value="" checked> Toutes les espèces</label>
+                <label><input type="radio" name="especes" value="base"> Formes de base seulement</label>
+                <label><input type="radio" name="especes" value="stade"> Même stade d'évolution que l'original</label>
+                <label><input type="checkbox" id="r-legendes"> Légendaires possibles</label>
+                <label><input type="checkbox" id="r-dresseurs"> Pokémon des dresseurs</label>
+                <label><input type="checkbox" id="r-starters"> Starters, dons et Pokémon fixes</label>
+              </div>
+              <div>
+                <label><input type="checkbox" id="r-ct"> Attaque de chaque CT</label>
+                <label><input type="radio" name="apprenants" value="" checked> CT apprenables : celles du jeu</label>
+                <label><input type="radio" name="apprenants" value="apprenants"> CT apprenables : tirées au hasard</label>
+                <label><input type="radio" name="apprenants" value="apprenants-famille"> CT apprenables : tirées, gardées en évoluant</label>
+                <label><input type="checkbox" id="r-objets"> Objets au sol et cachés mélangés</label>
+              </div>
+            </div>
+          </fieldset>
+          <div class="resume" id="resume"></div>
+          <p class="note">Votre ami doit être connecté : il reçoit les mêmes réglages. Avec le hasard, fermez le jeu dans Azahar et relancez-le quand le journal le demande. Faites une copie de votre sauvegarde avant.</p>
+          <div class="rangee"><button id="b-creer">Créer le run avec mon ami</button><button class="second" id="b-annuler">Annuler</button></div>
+        </div>
+      </div>
       <p class="note">Échanges et combats : dans Azahar, l'organisateur fait Multiplayer › Create Room (type Unlisted) ; l'ami fait Multiplayer › Direct Connect to Room avec l'adresse indiquée dans le journal. Pseudos Azahar différents, 4 caractères au moins.</p>
     </div>
   </section>
@@ -195,12 +257,59 @@ function afficher(e) {
   $("pendant").classList.toggle("cache", !e.enCours);
   if (e.enCours) {
     montrerLien(e.lien);
+    if (e.soul !== undefined) afficherSoul(e.soul);
     $("etat-partie").textContent = e.mode === "hote"
       ? (e.lien ? "Envoyez ce lien à votre ami. La partie continue tant que cette fenêtre reste ouverte." : "Création du lien (jusqu'à une minute)…")
       : "Connecté par le lien reçu. La partie continue tant que cette fenêtre reste ouverte.";
   }
 }
 
+let soul = null, confirmer = false;
+function choix(name) { const e = document.querySelector('input[name="' + name + '"]:checked'); return e ? e.value : ""; }
+function optionsRun() {
+  return { doublons: $("r-doublons").checked, donsAPart: $("r-dons").checked, aleatoire: choix("alea"),
+    especes: choix("especes"), legendes: $("r-legendes").checked, dresseurs: $("r-dresseurs").checked,
+    starters: $("r-starters").checked, ct: $("r-ct").checked, apprenants: choix("apprenants"), objets: $("r-objets").checked };
+}
+function majForm() {
+  const o = optionsRun();
+  $("f-alea").disabled = !o.aleatoire;
+  const r = [];
+  r.push(o.doublons ? "clause doublons" : "sans clause doublons");
+  r.push(o.donsAPart ? "dons à part" : "dons comptés au lieu");
+  if (!o.aleatoire) r.push("Pokémon du jeu");
+  else {
+    r.push(o.aleatoire === "identique" ? "Pokémon sauvages au hasard, les mêmes pour vous deux" : "Pokémon sauvages au hasard, différents pour chacun");
+    r.push({ "": "toutes espèces", base: "formes de base", stade: "même stade" }[o.especes]);
+    if (o.legendes) r.push("légendaires"); else r.push("sans légendaires");
+    if (o.dresseurs) r.push("dresseurs");
+    if (o.starters) r.push("starters et dons");
+    if (o.ct) r.push("attaques des CT");
+    if (o.apprenants === "apprenants") r.push("CT apprenables au hasard");
+    if (o.apprenants === "apprenants-famille") r.push("CT apprenables au hasard, gardées en évoluant");
+    if (o.objets) r.push("objets mélangés");
+  }
+  $("resume").textContent = "Run : " + r.join(", ") + ".";
+  confirmer = false;
+  $("b-creer").textContent = "Créer le run avec mon ami";
+}
+function afficherSoul(s) {
+  soul = s;
+  const actif = !!(s && s.actif);
+  $("soul-regles").textContent = actif ? (s.regles || "") : "";
+  const box = $("soul-etat"); box.innerHTML = "";
+  if (!actif) box.textContent = "Aucun run pour l'instant. « Nouveau run… » pour en créer un avec votre ami : captures, K.O. et rencontres ratées sont ensuite notés tout seuls.";
+  else (s.lignes || []).forEach(l => {
+    const d = document.createElement("div"); d.textContent = l;
+    if (/^(BLOQUE|AU PC)/.test(l)) d.className = "alerte";
+    else if (/rompu|RUN TERMINE/.test(l) && !/^Run /.test(l)) d.className = "rompu";
+    else if (/en attente/.test(l) && !/^Run /.test(l)) d.className = "attente";
+    box.appendChild(d);
+  });
+  $("b-rate").disabled = !actif;
+  $("b-continuer").disabled = !(actif && s.termine);
+  $("b-run").textContent = actif ? "Nouveau run…" : "Créer un run…";
+}
 function montrerLien(l) { $("lien-boite").classList.toggle("cache", !l); $("lien").textContent = l || ""; }
 
 function ajouterJournal(l) {
@@ -239,9 +348,23 @@ $("b-envoyer").onclick = envoyer;
 $("message").addEventListener("keydown", (ev) => { if (ev.key === "Enter") envoyer(); });
 $("b-arreter").onclick = async () => { $("b-arreter").disabled = true; try { await appel("Arreter"); } catch (e) {} $("b-arreter").disabled = false; rafraichir(); };
 
+document.querySelectorAll("#form-run input").forEach(i => i.addEventListener("change", majForm));
+$("b-run").onclick = () => { $("form-run").classList.toggle("cache"); majForm(); };
+$("b-annuler").onclick = () => { $("form-run").classList.add("cache"); };
+$("b-creer").onclick = async () => {
+  if (soul && soul.actif && !confirmer) { confirmer = true; $("b-creer").textContent = "Confirmer : remplacer le run en cours"; return; }
+  try { await appel("NouveauRun", optionsRun()); $("form-run").classList.add("cache"); toast("Run créé : votre ami le reçoit aussi."); } catch (e) {}
+  majForm();
+};
+$("b-rate").onclick = async () => { try { await appel("RencontreRatee"); } catch (e) {} };
+$("b-continuer").onclick = async () => { try { await appel("ContinuerRun"); } catch (e) {} };
+$("b-retirer").onclick = async () => {
+  try { const t = await appel("RetirerAleatoire"); toast(t || "Jeu normal : relancez le jeu dans Azahar."); } catch (e) {}
+};
 function brancher() {
   if (!window.runtime || !window.go) { setTimeout(brancher, 50); return; }
   window.runtime.EventsOn("journal", ajouterJournal);
+  window.runtime.EventsOn("soullink", (j) => { try { afficherSoul(JSON.parse(j)); } catch (e) {} });
   window.runtime.EventsOn("lien", (l) => { montrerLien(l); rafraichir(); });
   window.runtime.EventsOn("fin", (err) => { toast(err ? "Partie arrêtée : " + err : "Partie arrêtée."); rafraichir(); });
   window.runtime.EventsOn("copie", (pc) => { $("copie-barre").classList.remove("cache"); $("copie-barre").firstElementChild.style.width = pc + "%"; });

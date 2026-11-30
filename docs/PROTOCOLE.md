@@ -199,6 +199,11 @@ Soul Link automatique (0.9.10, règles choisies par l'organisateur le 30/11) :
   mélange se fait dans chaque liste, entre objets de même taille compressée (scripts de taille identique),
   et la recompression doit redonner exactement le script d'origine. `COOP_OBJETS_ESSAI=identite` réécrit
   les scripts sans rien changer (contrôle).
+- Fenêtre Coop XY (0.9.19) : coop lancé par la fenêtre (`COOP_FENETRE=1`) écrit l'état du run dans son
+  journal, en `@soullink {"actif","nom","regles","aleatoire","termine","lignes"}` à chaque changement ;
+  la fenêtre l'affiche et crée un run par `/soullink nouveau …` (cases à cocher).
+- Notifications en jeu : `NOTE <clé 1> [<clé 2> [<clé 3>]]` (jusqu'à trois lignes de 320 px, coupées
+  au pixel près avec la police du jeu) ; plus long : notification simple du plugin.
 - 30/11 : le gel venait en fait du fichier des rencontres a/0/1/2, recompressé jusqu'en 0.9.17 en LZ11
   « littéral seul » (forêt de Neuvartault : 8 087 octets dans le jeu, 19 152 dans le fichier, plus que ses
   17 020 octets décompressés). Depuis 0.9.18 : vraie compression LZ11 (découpage optimal).

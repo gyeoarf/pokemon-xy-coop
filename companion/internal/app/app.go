@@ -26,7 +26,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.9.18"
+var AppVersion = "0.9.19"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -70,6 +70,7 @@ type Player struct {
 	// Donné par le programme coop, qui connaît le jeu du joueur ; nil = pas de randomiseur.
 	Randomize func(seed uint64, opts string) (bool, error)
 	QuitOnEOF bool // s'arrêter quand l'entrée standard se ferme (coop lancé par la fenêtre)
+	Window    bool // lancé par la fenêtre Coop XY : état du Soul Link écrit en « @soullink <json> »
 	// Icon : clé et icône d'un Pokémon lue dans le jeu du joueur (nil = pas d'icônes, le plugin dessine
 	// une pastille). UI : images d'interface du jeu (cartes, barres, pastilles), par nom.
 	Icon func(m proto.TeamMon) (string, *image.NRGBA)

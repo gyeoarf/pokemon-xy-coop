@@ -159,7 +159,7 @@ func cmdHost(ctx context.Context, args []string) error {
 		os.WriteFile(*linkFile, []byte(link+"\n"), 0o644)
 	}
 	// L'hôte joue aussi : il se connecte à son propre serveur, en local.
-	p := &app.Player{Name: *name, URL: fmt.Sprintf("ws://127.0.0.1:%d/ws", *port), UseBridge: !*noBridge, BridgeAddr: *pluginAddr, Log: logger, SoulBlock: *slBlock, QuitOnEOF: os.Getenv("COOP_FENETRE") == "1"}
+	p := &app.Player{Name: *name, URL: fmt.Sprintf("ws://127.0.0.1:%d/ws", *port), UseBridge: !*noBridge, BridgeAddr: *pluginAddr, Log: logger, SoulBlock: *slBlock, QuitOnEOF: os.Getenv("COOP_FENETRE") == "1", Window: os.Getenv("COOP_FENETRE") == "1"}
 	if !*noBridge {
 		attachGameImages(p)
 	}
@@ -205,7 +205,7 @@ func cmdJoin(ctx context.Context, args []string) error {
 	ctx, cancel := withDuration(ctx, *dur)
 	defer cancel()
 	logger.Printf("connexion à %s", url)
-	p := &app.Player{Name: *name, URL: url, UseBridge: !*noBridge, BridgeAddr: *pluginAddr, Log: logger, SoulBlock: *slBlock, QuitOnEOF: os.Getenv("COOP_FENETRE") == "1"}
+	p := &app.Player{Name: *name, URL: url, UseBridge: !*noBridge, BridgeAddr: *pluginAddr, Log: logger, SoulBlock: *slBlock, QuitOnEOF: os.Getenv("COOP_FENETRE") == "1", Window: os.Getenv("COOP_FENETRE") == "1"}
 	if !*noBridge {
 		attachGameImages(p)
 	}

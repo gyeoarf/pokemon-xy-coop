@@ -39,6 +39,7 @@ type App struct {
 	mode    string
 	link    string
 	journal []string
+	soul    json.RawMessage
 	copying bool
 }
 
@@ -72,6 +73,8 @@ type Etat struct {
 	Mode    string   `json:"mode"`
 	Lien    string   `json:"lien"`
 	Journal []string `json:"journal"`
+	// Soul : état du run Soul Link envoyé par coop (voir app.WindowSoul), nil avant le premier.
+	Soul json.RawMessage `json:"soul"`
 }
 
 type prefs struct {
@@ -168,6 +171,7 @@ func (a *App) Etat() Etat {
 	e.EnCours = a.child != nil
 	e.Mode, e.Lien = a.mode, a.link
 	e.Journal = append([]string{}, a.journal...)
+	e.Soul = a.soul
 	a.mu.Unlock()
 	return e
 }
@@ -313,7 +317,7 @@ func (a *App) start(mode string, args []string, pseudo string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	a.child, a.stdin, a.mode, a.link, a.journal = cmd, in, mode, "", nil
+	a.child, a.stdin, a.mode, a.link, a.journal, a.soul = cmd, in, mode, "", nil, nil
 	a.done = make(chan struct{})
 	go func() {
 		sc := bufio.NewScanner(r)
@@ -340,6 +344,16 @@ func (a *App) start(mode string, args []string, pseudo string) error {
 func (a *App) line(l string) {
 	l = strings.TrimRight(l, "\r")
 	if strings.TrimSpace(l) == "" {
+		return
+	}
+	if i := strings.Index(l, "@soullink "); i >= 0 {
+		raw := json.RawMessage(l[i+len("@soullink "):])
+		if json.Valid(raw) {
+			a.mu.Lock()
+			a.soul = raw
+			a.mu.Unlock()
+			a.emit("soullink", string(raw))
+		}
 		return
 	}
 	a.mu.Lock()
@@ -414,4 +428,77 @@ func (a *App) Arreter() {
 		cmd.Process.Kill()
 		<-done
 	}
+}
+
+// RunOptions : réglages d'un nouveau run choisis dans la fenêtre.
+type RunOptions struct {
+	Doublons   bool   `json:"doublons"`   // clause doublons
+	DonsAPart  bool   `json:"donsAPart"`  // dons dans un lien « Don » à part
+	Aleatoire  string `json:"aleatoire"`  // "", "identique" ou "chacun"
+	Especes    string `json:"especes"`    // "", "base" ou "stade"
+	Legendes   bool   `json:"legendes"`   // légendaires possibles
+	Dresseurs  bool   `json:"dresseurs"`  // Pokémon des dresseurs
+	Starters   bool   `json:"starters"`   // starters, dons et Pokémon fixes
+	CT         bool   `json:"ct"`         // attaques des CT
+	Apprenants string `json:"apprenants"` // "", "apprenants" ou "apprenants-famille"
+	Objets     bool   `json:"objets"`     // objets au sol et cachés
+}
+
+// commandeRun : la commande « /soullink nouveau … » équivalente (options du randomiseur seulement avec
+// des rencontres aléatoires).
+func commandeRun(o RunOptions) string {
+	w := []string{"/soullink", "nouveau"}
+	if !o.Doublons {
+		w = append(w, "sans-doublons")
+	}
+	if !o.DonsAPart {
+		w = append(w, "dons-au-lieu")
+	}
+	switch o.Aleatoire {
+	case "identique":
+		w = append(w, "aleatoire")
+	case "chacun":
+		w = append(w, "aleatoire-chacun")
+	default:
+		return strings.Join(w, " ")
+	}
+	if o.Especes == "base" || o.Especes == "stade" {
+		w = append(w, o.Especes)
+	}
+	for _, f := range []struct {
+		on bool
+		w  string
+	}{{o.Legendes, "legendaires"}, {o.Dresseurs, "dresseurs"}, {o.Starters, "starters"}, {o.CT, "ct"}, {o.Objets, "objets"}} {
+		if f.on {
+			w = append(w, f.w)
+		}
+	}
+	if o.Apprenants == "apprenants" || o.Apprenants == "apprenants-famille" {
+		w = append(w, o.Apprenants)
+	}
+	return strings.Join(w, " ")
+}
+
+// NouveauRun crée un run Soul Link avec l'ami (les deux joueurs doivent être connectés).
+func (a *App) NouveauRun(o RunOptions) error { return a.Envoyer(commandeRun(o)) }
+
+// RencontreRatee note une rencontre ratée sur la carte où vous êtes.
+func (a *App) RencontreRatee() error { return a.Envoyer("/soullink rate") }
+
+// ContinuerRun poursuit un run terminé.
+func (a *App) ContinuerRun() error { return a.Envoyer("/soullink continuer") }
+
+// RetirerAleatoire remet le jeu normal (fichiers du randomiseur retirés du dossier d'Azahar).
+func (a *App) RetirerAleatoire() (string, error) {
+	bin, err := coopBinary()
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.Command(bin, "randomiser", "retirer")
+	hideWindow(cmd)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return "", fmt.Errorf("%s", strings.TrimSpace(string(out)))
+	}
+	return strings.TrimSpace(string(out)), nil
 }

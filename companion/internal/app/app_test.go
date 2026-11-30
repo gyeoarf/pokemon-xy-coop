@@ -296,7 +296,8 @@ func TestSoulLinkFromTeams(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := &Player{Name: "Lea", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
-	b := &Player{Name: "Tom", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir(), SoulBlock: true}
+	win := &lockedBuf{}
+	b := &Player{Name: "Tom", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: log.New(win, "", log.Ltime), Dir: t.TempDir(), SoulBlock: true, Window: true}
 	go a.Run(ctx)
 	go b.Run(ctx)
 	pa, pb := dialPlugin(t, a.BridgeAddr), dialPlugin(t, b.BridgeAddr)
@@ -430,4 +431,25 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	if r := soullink.Build(a.client.Journal.All()); r.Runs[r.Last].Over {
 		t.Fatal("fin du run annoncée deux fois pour la même équipe")
 	}
+	if w := win.String(); !strings.Contains(w, `@soullink {"actif":true,"nom":`) || !strings.Contains(w, `"termine":true`) {
+		t.Fatalf("état du run pour la fenêtre absent : %.400s", w)
+	}
+}
+
+// lockedBuf : journal d'un joueur lu par le test pendant qu'il écrit.
+type lockedBuf struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedBuf) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuf) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }

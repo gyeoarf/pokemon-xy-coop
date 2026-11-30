@@ -116,7 +116,7 @@ namespace Hud
 
     // Notifications (« Compagnon connecté », « Lea a rejoint la partie », messages) dans la fenêtre des
     // choix du jeu (menu_win_lu, coins réduits à 16 px), texte noir, en bas à droite de l'écran du haut,
-    // empilées vers le haut au-dessus de l'invite A ; chacune reste 5 s.
+    // empilées vers le haut au-dessus de l'invite A ; chacune reste 5 s (1,5 s de plus par ligne).
     static void Toasts(const Screen &s, const LocalLink::Snapshot &st, uint64_t now, int bottom)
     {
         static const Color kBlack(0, 0, 0);
@@ -134,15 +134,21 @@ namespace Hud
         int y = bottom;
         for (int i = 0; i < kN; i++)
         {
-            if (st.toast[i].empty() || now - at[i] >= (uint64_t)kShowMs || !corner)
+            if (st.toast[i].empty() || now - at[i] >= (uint64_t)(kShowMs + 3000) || !corner)
                 continue;
-            // Une ou deux lignes (clés séparées par une espace).
-            std::string line[2];
-            size_t sp = st.toast[i].find(' ');
-            line[0] = st.toast[i].substr(0, sp);
-            if (sp != std::string::npos)
-                line[1] = st.toast[i].substr(sp + 1);
-            int n = line[1].empty() ? 1 : 2;
+            // Une à trois lignes (clés séparées par une espace) ; un peu plus longtemps à l'écran.
+            static constexpr int kLines = 3;
+            std::string line[kLines];
+            int n = 0;
+            for (size_t a = 0; a < st.toast[i].size() && n < kLines;)
+            {
+                size_t b = st.toast[i].find(' ', a);
+                if (b == std::string::npos) b = st.toast[i].size();
+                line[n++] = st.toast[i].substr(a, b - a);
+                a = b + 1;
+            }
+            if (n == 0 || now - at[i] >= (uint64_t)(kShowMs + 1500 * (n - 1)))
+                continue;
             int tw = 0;
             for (int k = 0; k < n; k++)
                 tw = std::max(tw, GameUi::TextWidth(line[k]));

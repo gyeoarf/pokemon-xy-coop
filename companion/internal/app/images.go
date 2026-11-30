@@ -210,9 +210,12 @@ func (p *Player) notify(text string) {
 	defer p.noteMu.Unlock()
 	lines := []string{text}
 	if p.Text != nil {
-		if img := p.Text(text, 15, 0); img != nil && img.Bounds().Dx() > noteWidth {
-			lines = splitNote(text)
-		}
+		lines = wrapNote(text, func(s string) int {
+			if img := p.Text(s, 15, 0); img != nil {
+				return img.Bounds().Dx()
+			}
+			return 0
+		})
 	}
 	var keys []string
 	for _, l := range lines {
@@ -229,27 +232,49 @@ func (p *Player) notify(text string) {
 	p.br.Send("NOTIFY " + text)
 }
 
-// noteWidth : largeur (px) au-delà de laquelle une notification passe sur deux lignes.
-const noteWidth = 320
+// noteWidth : largeur (px) d'une ligne de notification ; noteLines : lignes au plus (le plugin en
+// dessine trois, sinon il montre une notification simple).
+const (
+	noteWidth = 320
+	noteLines = 3
+)
 
-// splitNote coupe un texte en deux lignes à l'espace le plus proche du milieu.
-func splitNote(text string) []string {
-	r := []rune(text)
-	best := -1
-	for i, c := range r {
-		if c == ' ' && (best < 0 || abs(i-len(r)/2) < abs(best-len(r)/2)) {
-			best = i
-		}
-	}
-	if best <= 0 || best >= len(r)-1 {
+// wrapNote coupe un texte en lignes d'au plus noteWidth px (mesurées avec la police du jeu), en
+// équilibrant les lignes : le moins de lignes possible, puis la plus longue la plus courte possible.
+func wrapNote(text string, width func(string) int) []string {
+	words := strings.Fields(text)
+	if len(words) == 0 || width(text) <= noteWidth {
 		return []string{text}
 	}
-	return []string{string(r[:best]), string(r[best+1:])}
-}
-
-func abs(x int) int {
-	if x < 0 {
-		return -x
+	best := []string{text}
+	bestW := -1
+	// Toutes les coupures en 2 puis 3 lignes (messages courts : peu de mots).
+	for n := 2; n <= noteLines && bestW < 0; n++ {
+		var try func(start, left int, acc []string)
+		try = func(start, left int, acc []string) {
+			if left == 1 {
+				l := strings.Join(words[start:], " ")
+				w := width(l)
+				if w > noteWidth {
+					return
+				}
+				for _, a := range acc {
+					w = max(w, width(a))
+				}
+				if bestW < 0 || w < bestW {
+					bestW, best = w, append(append([]string{}, acc...), l)
+				}
+				return
+			}
+			for end := start + 1; end <= len(words)-left+1; end++ {
+				l := strings.Join(words[start:end], " ")
+				if width(l) > noteWidth {
+					break
+				}
+				try(end, left-1, append(acc, l))
+			}
+		}
+		try(0, n, nil)
 	}
-	return x
+	return best
 }

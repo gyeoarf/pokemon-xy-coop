@@ -42,15 +42,30 @@ func TestTextKeyLong(t *testing.T) {
 	}
 }
 
-func TestSplitNote(t *testing.T) {
-	got := splitNote("Soul Link : Feunnec épargné, c'est votre dernier Pokémon valide")
-	if len(got) != 2 || got[0]+" "+got[1] != "Soul Link : Feunnec épargné, c'est votre dernier Pokémon valide" {
-		t.Fatalf("coupure : %q", got)
+func TestWrapNote(t *testing.T) {
+	px := func(s string) int { return 7 * len([]rune(s)) } // police simulée : 7 px par caractère
+	if got := wrapNote("Bonjour", px); len(got) != 1 {
+		t.Fatalf("court : %q", got)
+	}
+	two := "Soul Link : Feunnec épargné, c'est votre dernier Pokémon valide" // 63 car. = 441 px
+	got := wrapNote(two, px)
+	if len(got) != 2 || strings.Join(got, " ") != two {
+		t.Fatalf("deux lignes : %q", got)
 	}
 	if d := len([]rune(got[0])) - len([]rune(got[1])); d > 12 || d < -12 {
 		t.Fatalf("lignes déséquilibrées : %q", got)
 	}
-	if got := splitNote("Bonjour"); len(got) != 1 {
-		t.Fatalf("un seul mot : %q", got)
+	three := "Soul Link : toute l'equipe de Lea est K.O., fin du run (/soullink continuer pour poursuivre)"
+	got = wrapNote(three, px)
+	if len(got) != 3 || strings.Join(got, " ") != three {
+		t.Fatalf("trois lignes : %q", got)
+	}
+	for _, l := range got {
+		if px(l) > noteWidth {
+			t.Fatalf("ligne trop large : %q", l)
+		}
+	}
+	if got := wrapNote(strings.Repeat("mot ", 60), px); len(got) != 1 {
+		t.Fatal("trop long pour trois lignes : texte laissé entier (notification simple)")
 	}
 }
