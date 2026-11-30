@@ -190,3 +190,11 @@ func (p *Player) sendBanner(line1, line2, friendName string) {
 		p.br.Send("UITXT ami " + k)
 	}
 }
+
+// sendSide envoie le texte court de la petite fenêtre du menu A (« Même carte », « En ligne » ou le
+// nom du lieu de l'ami) : UITXT lieu <clé>, 15 px comme dans selectmenu_lower.
+func (p *Player) sendSide(text string) {
+	if k := p.textImage(text, 15, 0); k != "" {
+		p.br.Send("UITXT lieu " + k)
+	}
+}

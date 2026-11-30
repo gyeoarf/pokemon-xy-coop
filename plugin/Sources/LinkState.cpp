@@ -15,7 +15,7 @@ namespace LocalLink
 
     int UiTextId(const char *name, size_t len)
     {
-        static const char *const names[Snapshot::kUiTexts] = {"titre", "equipe", "messages", "emotes", "echange", "soullink", "ami", "touche"};
+        static const char *const names[Snapshot::kUiTexts] = {"titre", "equipe", "messages", "emotes", "echange", "soullink", "ami", "touche", "lieu"};
         for (int k = 0; k < Snapshot::kUiTexts; k++)
             if (strlen(names[k]) == len && !strncmp(names[k], name, len))
                 return k;

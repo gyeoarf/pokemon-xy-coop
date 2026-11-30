@@ -50,7 +50,7 @@ namespace LocalLink
         // Soul Link (SL/SLL) : page envoyée toute prête par le compagnon
         std::vector<std::string> soul;
         // Textes rendus avec la police du jeu pour le menu A et l'invite (UITXT <id> <clé>).
-        enum { kTitle, kTeam, kMessages, kEmotes, kTrade, kSoulLink, kFriend, kKeyA, kUiTexts };
+        enum { kTitle, kTeam, kMessages, kEmotes, kTrade, kSoulLink, kFriend, kKeyA, kWhere, kUiTexts };
         std::string uiText[kUiTexts];
         // Panneau de lieu (TOPI <clé ligne 1> [<clé ligne 2>]) ; topSeq change avec le texte.
         std::string topLine[2];

@@ -25,7 +25,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.9.7"
+var AppVersion = "0.9.8"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -146,6 +146,11 @@ func (p *Player) status() {
 			where = "En ligne"
 		}
 		p.sendBanner(name, where, name)
+		side := where
+		if side == "Sur la même carte" {
+			side = "Même carte"
+		}
+		p.sendSide(side)
 	}
 	if friend != "" && friendTeam != "" {
 		p.br.Send("BOT " + p.nameOf(friend) + " : " + friendTeam)

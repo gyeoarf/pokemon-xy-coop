@@ -118,6 +118,8 @@ int main()
     L(s, "UITXT titre");
     L(s, "UITXT touche txt:15:0:41");
     CHECK(s.uiText[Snapshot::kKeyA] == "txt:15:0:41");
+    L(s, "UITXT lieu txt:15:0:4d");
+    CHECK(s.uiText[Snapshot::kWhere] == "txt:15:0:4d");
     CHECK(s.uiText[Snapshot::kTeam] == "txt:15:0:abc" && s.uiText[Snapshot::kFriend] == "txt:19:0:4c6561");
     CHECK(s.uiText[Snapshot::kTitle].empty());
     uint32_t q = s.topSeq;

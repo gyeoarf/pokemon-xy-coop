@@ -44,6 +44,18 @@ namespace FriendMenu
         }
     }
 
+    // Anneau plein entre les rayons r0 et r1.
+    static void Ring(const Screen &s, int cx, int cy, int r0, int r1, const Color &c)
+    {
+        for (int dy = -r1; dy <= r1; dy++)
+            for (int dx = -r1; dx <= r1; dx++)
+            {
+                int d = dx * dx + dy * dy;
+                if (d >= r0 * r0 && d <= r1 * r1)
+                    s.DrawPixel(cx + dx, cy + dy, c);
+            }
+    }
+
     static void Background(const Screen &s)
     {
         // pss_bg est une image 1 x 1 blanche colorée par les sommets : dégradé vertical jaune.
@@ -89,16 +101,18 @@ namespace FriendMenu
         int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
         if (auto ic = Ui("pss_commu_icon"))
             GameUi::Blit(s, *ic, cx - 40 - 10, cy - 10, 20, 20);
-        // Texte blanc (le rendu du compagnon l'est déjà), réduit s'il dépasse la boîte de 80 px.
-        if (auto img = st.topLine[1].empty() ? nullptr : LocalLink::GetImage(st.topLine[1]))
+        // Texte court du compagnon (« Même carte », « En ligne » ou le lieu), 15 px, noir pour rester
+        // lisible sur l'intérieur clair ; réduit seulement s'il dépasse la fenêtre.
+        const std::string &key = st.uiText[LocalLink::Snapshot::kWhere];
+        if (auto img = key.empty() ? nullptr : LocalLink::GetImage(key))
         {
-            int w = img->w, h = img->h;
-            if (w > 84)
+            int w = img->w, h = img->h, room = r.w - 40;
+            if (w > room)
             {
-                h = h * 84 / w;
-                w = 84;
+                h = h * room / w;
+                w = room;
             }
-            GameUi::Blit(s, *img, cx + 12 - w / 2, cy - h / 2, w, h);
+            GameUi::Blit(s, *img, cx + 12 - w / 2, cy - h / 2, w, h, 255, &kBlack);
         }
     }
 
@@ -143,10 +157,14 @@ namespace FriendMenu
         const int ih = MenuLayout::kIcon / 2;
         if (auto icon = Ui(kIcon[b]))
             GameUi::Blit(s, *icon, cx - ih, cy - ih, MenuLayout::kIcon, MenuLayout::kIcon);
-        // icon_efect : halo de sélection, 40 x 40 centré sur l'icône (le jeu l'anime ; ici fixe).
+        // icon_efect : halo de sélection, 40 x 40 centré sur l'icône (le jeu le fait pulser ; ici fixe),
+        // et un anneau blanc épais autour du socle pour qu'on voie le bouton choisi sur le fond jaune.
         if (selected)
+        {
             if (auto halo = Ui("icon_efect"))
                 GameUi::Blit(s, *halo, cx - ih, cy - ih, MenuLayout::kIcon, MenuLayout::kIcon);
+            Ring(s, cx, cy, half + 1, half + 4, kSelFill);
+        }
         // Libellé : boîte 100 x 30 en (0, -35), texte noir 15 px centré en haut de la boîte.
         int top = cy + MenuLayout::kLabelDy - 15;
         const std::string &label = st.uiText[kLabel[b]];
@@ -215,7 +233,7 @@ namespace FriendMenu
             }
 
             LocalLink::Snapshot st = LocalLink::Get();
-            std::string sig = std::to_string(sel) + "|" + st.nearName + "|" + st.topLine[1];
+            std::string sig = std::to_string(sel) + "|" + st.nearName;
             for (int i = 0; i < LocalLink::Snapshot::kUiTexts; i++)
                 sig += "|" + st.uiText[i] + (st.uiText[i].empty() || LocalLink::GetImage(st.uiText[i]) ? "" : "?");
             sig += st.cards[0].icon + (LocalLink::GetImage(st.cards[0].icon) ? "+" : "-");
