@@ -153,26 +153,6 @@ func RandomizeWith(garc []byte, seed uint64, o Options, stages map[uint16]int) (
 	return out, rep, err
 }
 
-// CompressLZ11 : compression LZ11 sans répétitions (que des octets littéraux), lue par le jeu comme une
-// compression normale ; le fichier grossit d'un huitième.
-func CompressLZ11(d []byte) []byte {
-	out := make([]byte, 0, 8+len(d)+len(d)/8+1)
-	if len(d) < 1<<24 {
-		out = append(out, 0x11, byte(len(d)), byte(len(d)>>8), byte(len(d)>>16))
-	} else {
-		out = append(out, 0x11, 0, 0, 0)
-		out = le.AppendUint32(out, uint32(len(d)))
-	}
-	for i := 0; i < len(d); i += 8 {
-		out = append(out, 0)
-		out = append(out, d[i:min(i+8, len(d))]...)
-	}
-	for len(out)%4 != 0 {
-		out = append(out, 0)
-	}
-	return out
-}
-
 // ReplaceGarc reconstruit une archive GARC (version 4 de X/Y) en remplaçant le sous-fichier unique de
 // certaines entrées. Les tables gardent leur forme ; positions, tailles et en-tête sont recalculés.
 func ReplaceGarc(d []byte, repl map[int][]byte) ([]byte, error) {
