@@ -23,8 +23,8 @@ type mark struct {
 }
 
 // algo : version du tirage (2 : une espèce de remplacement par espèce d'origine, 30/11 ; 3 : dresseurs
-// et starters).
-const algo = 3
+// et starters ; 4 : starters à deux évolutions, dons sans doublon).
+const algo = 4
 
 func modDir(userDir, title string) string { return filepath.Join(userDir, "load", "mods", title) }
 
@@ -56,12 +56,16 @@ func readMark(dir string) (mark, bool) {
 // du mod : romfs/… ou exefs/code.ips -> contenu).
 func Build(r *romread.Rom, seed uint64, o Options) (map[string][]byte, Report, error) {
 	var stages map[uint16]int
-	if o.Stage != "" {
+	var starters []uint16
+	if o.Stage != "" || o.Gifts {
 		evo, err := r.ReadFile(EvoPath)
 		if err != nil {
 			return nil, Report{}, err
 		}
 		if stages, err = Stages(evo); err != nil {
+			return nil, Report{}, err
+		}
+		if starters, err = StarterBases(evo); err != nil {
 			return nil, Report{}, err
 		}
 	}
@@ -99,7 +103,7 @@ func Build(r *romread.Rom, seed uint64, o Options) (map[string][]byte, Report, e
 		if err != nil {
 			return nil, rep, err
 		}
-		a, b, n, err := RandomizeGifts(f, s, seed, o, stages)
+		a, b, n, err := RandomizeGifts(f, s, seed, o, stages, starters)
 		if err != nil {
 			return nil, rep, err
 		}
@@ -115,6 +119,17 @@ func Build(r *romread.Rom, seed uint64, o Options) (map[string][]byte, Report, e
 			return nil, rep, err
 		}
 		files[exefsIPS], rep.TMs = ips, tmCount-(hmLast-hmFirst+1)
+	}
+	if o.Items {
+		g, err := r.ReadFile(ScriptPath)
+		if err != nil {
+			return nil, rep, err
+		}
+		out, n, err := RandomizeItems(g, seed)
+		if err != nil {
+			return nil, rep, err
+		}
+		files["romfs/"+ScriptPath], rep.Items = out, n
 	}
 	return files, rep, nil
 }

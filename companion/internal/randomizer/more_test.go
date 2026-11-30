@@ -3,6 +3,7 @@ package randomizer
 import (
 	"bytes"
 	"encoding/binary"
+	"slices"
 	"testing"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
@@ -66,9 +67,21 @@ func TestGifts(t *testing.T) {
 	for k := 0; k < 6; k++ {
 		binary.LittleEndian.PutUint16(sel[0x50+k*0x54:], gifts[k])
 	}
-	f, s, n, err := RandomizeGifts(field, sel, 9, Options{}, nil)
+	bases := []uint16{1, 4, 7, 152, 155, 158, 252, 255, 258}
+	f, s, n, err := RandomizeGifts(field, sel, 9, Options{}, nil, bases)
 	if err != nil || n != 19+3 {
 		t.Fatalf("%v %d", err, n)
+	}
+	seen := map[uint16]bool{}
+	for i := range gifts {
+		v := binary.LittleEndian.Uint16(f[giftOff+i*giftSize:])
+		if seen[v] {
+			t.Fatalf("don %d : %d en double", i, v)
+		}
+		seen[v] = true
+		if i < 6 && !slices.Contains(bases, v) {
+			t.Fatalf("starter %d : %d n'est pas une forme de base à deux évolutions", i, v)
+		}
 	}
 	for k := 0; k < 6; k++ {
 		a, b := binary.LittleEndian.Uint16(f[giftOff+k*giftSize:]), binary.LittleEndian.Uint16(s[0x50+k*0x54:])

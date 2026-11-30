@@ -17,6 +17,7 @@ type Options struct {
 	Trainers    bool   // équipes des dresseurs
 	Gifts       bool   // starters, Pokémon offerts et Pokémon fixes
 	TMs         bool   // contenu des CT
+	Items       bool   // objets au sol et cachés (mélangés)
 }
 
 // ParseOptions lit « base », « stade », « legendaires » (séparés par des virgules ou des espaces).
@@ -36,8 +37,10 @@ func ParseOptions(s string) (Options, error) {
 			o.Gifts = true
 		case "ct", "CT":
 			o.TMs = true
+		case "objets":
+			o.Items = true
 		default:
-			return o, fmt.Errorf("option du randomiseur inconnue : %s (base, stade, legendaires, dresseurs, starters, ct)", w)
+			return o, fmt.Errorf("option du randomiseur inconnue : %s (base, stade, legendaires, dresseurs, starters, ct, objets)", w)
 		}
 	}
 	return o, nil
@@ -60,6 +63,9 @@ func (o Options) String() string {
 	}
 	if o.TMs {
 		w = append(w, "ct")
+	}
+	if o.Items {
+		w = append(w, "objets")
 	}
 	return strings.Join(w, ",")
 }
@@ -85,6 +91,9 @@ func (o Options) Describe() string {
 	if o.TMs {
 		w = append(w, "contenu des CT")
 	}
+	if o.Items {
+		w = append(w, "objets au sol et cachés")
+	}
 	return strings.Join(w, ", ")
 }
 
@@ -96,6 +105,44 @@ const EvoPath = "a/2/1/5"
 // Stages : stade d'évolution de chaque espèce (0 = forme de base), calculé à partir de la table des
 // évolutions. Vérifie que Bulbizarre (1) évolue en Herbizarre (2), sinon erreur (fichier inattendu).
 func Stages(evo []byte) (map[uint16]int, error) {
+	pre, err := evoPre(evo)
+	if err != nil {
+		return nil, err
+	}
+	st := map[uint16]int{}
+	for s := uint16(1); s <= maxSpecies; s++ {
+		n := 0
+		for p := pre[s]; p != 0 && n < 4; p = pre[p] {
+			n++
+		}
+		st[s] = n
+	}
+	return st, nil
+}
+
+// StarterBases : formes de base qui évoluent deux fois (comme les vrais starters), triées.
+func StarterBases(evo []byte) ([]uint16, error) {
+	pre, err := evoPre(evo)
+	if err != nil {
+		return nil, err
+	}
+	set := map[uint16]bool{}
+	for s := uint16(1); s <= maxSpecies; s++ {
+		if p := pre[s]; p != 0 && pre[p] != 0 && pre[pre[p]] == 0 {
+			set[pre[p]] = true
+		}
+	}
+	var out []uint16
+	for s := uint16(1); s <= maxSpecies; s++ {
+		if set[s] {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+// evoPre : espèce qui précède chaque espèce dans sa famille (0 = forme de base).
+func evoPre(evo []byte) (map[uint16]uint16, error) {
 	entries, err := romread.Garc(evo)
 	if err != nil {
 		return nil, err
@@ -116,15 +163,7 @@ func Stages(evo []byte) (map[uint16]int, error) {
 	if pre[2] != 1 || pre[3] != 2 || pre[5] != 4 {
 		return nil, errors.New("table des évolutions non reconnue")
 	}
-	st := map[uint16]int{}
-	for s := uint16(1); s <= maxSpecies; s++ {
-		n := 0
-		for p := pre[s]; p != 0 && n < 4; p = pre[p] {
-			n++
-		}
-		st[s] = n
-	}
-	return st, nil
+	return pre, nil
 }
 
 // pools : espèces possibles pour chaque espèce d'origine (triées, donc identiques chez tous).

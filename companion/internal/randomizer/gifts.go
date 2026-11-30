@@ -13,8 +13,11 @@ import (
 //     (les 3 starters puis ceux de Kanto). Changés comme les dons, sinon l'écran et le Pokémon reçu
 //     diffèrent.
 //
-// Une espèce d'origine est toujours remplacée par la même (les deux fichiers restent d'accord). Xerneas et
-// Yveltal (716, 717), liés à l'histoire, ne changent pas. Niveaux, objets et chromatique gardés ; forme 0.
+// Une espèce d'origine est toujours remplacée par la même (les deux fichiers restent d'accord), et deux
+// espèces d'origine différentes jamais par la même (pas deux fossiles identiques). Les six starters (ceux
+// de Kalos puis de Kanto) sont pris parmi les formes de base qui évoluent deux fois quand cette liste est
+// donnée. Xerneas et Yveltal (716, 717), liés à l'histoire, ne changent pas. Niveaux, objets et
+// chromatique gardés ; forme 0.
 const (
 	FieldCRO  = "DllField.cro"
 	SelectCRO = "DllPoke3Select.cro"
@@ -25,19 +28,46 @@ const (
 
 var storyLegend = map[uint16]bool{716: true, 717: true}
 
-func giftFor(pl *pools, seed uint64, orig uint16) uint16 {
+// giftPicker : tirage sans doublon, dans l'ordre où les espèces d'origine sont vues.
+type giftPicker struct {
+	pl   *pools
+	seed uint64
+	got  map[uint16]uint16
+	used map[uint16]bool
+}
+
+func (g *giftPicker) get(orig uint16, pool []uint16) uint16 {
 	if storyLegend[orig] {
 		return orig
 	}
-	return pick(pl.forOrig(orig), seed^0x6769, 2000, orig)
+	if v, ok := g.got[orig]; ok {
+		return v
+	}
+	if len(pool) == 0 {
+		pool = g.pl.forOrig(orig)
+	}
+	v := pick(pool, g.seed^0x6769, 2000, orig)
+	for t := 1; g.used[v] && t < 64; t++ {
+		v = pick(pool, g.seed^0x6769, 2000+t, orig)
+	}
+	g.got[orig], g.used[v] = v, true
+	return v
 }
 
 // RandomizeGifts renvoie DllField.cro et DllPoke3Select.cro modifiés.
-func RandomizeGifts(field, sel []byte, seed uint64, o Options, stages map[uint16]int) ([]byte, []byte, int, error) {
+// starters : espèces possibles pour les six starters (voir StarterBases) ; nil = comme les autres dons.
+func RandomizeGifts(field, sel []byte, seed uint64, o Options, stages map[uint16]int, starters []uint16) ([]byte, []byte, int, error) {
 	pl, err := newPools(o, stages)
 	if err != nil {
 		return nil, nil, 0, err
 	}
+	var sp []uint16
+	for _, s := range starters {
+		if !legendary[s] || o.Legendaries {
+			sp = append(sp, s)
+		}
+	}
+	g := &giftPicker{pl: pl, seed: seed, got: map[uint16]uint16{}, used: map[uint16]bool{}}
 	if len(field) < giftOff+giftN*giftSize || string(field[0x80:0x84]) != "CRO0" {
 		return nil, nil, 0, errors.New("DllField.cro inattendu")
 	}
@@ -49,7 +79,11 @@ func RandomizeGifts(field, sel []byte, seed uint64, o Options, stages map[uint16
 		if orig == 0 || orig > maxSpecies {
 			return nil, nil, 0, fmt.Errorf("don %d : espèce %d", i, orig)
 		}
-		le.PutUint16(f[p:], giftFor(pl, seed, orig))
+		var pool []uint16
+		if i < 6 {
+			pool = sp
+		}
+		le.PutUint16(f[p:], g.get(orig, pool))
 		f[p+4] = 0
 		n++
 	}
@@ -59,7 +93,7 @@ func RandomizeGifts(field, sel []byte, seed uint64, o Options, stages map[uint16
 		if orig == 0 || orig > maxSpecies {
 			break
 		}
-		le.PutUint16(f[p:], giftFor(pl, seed, orig))
+		le.PutUint16(f[p:], g.get(orig, nil))
 		f[p+2] = 0
 		n++
 	}
@@ -78,7 +112,7 @@ func RandomizeGifts(field, sel []byte, seed uint64, o Options, stages map[uint16
 		if orig != want {
 			return nil, nil, 0, fmt.Errorf("starter %d : %d à l'écran, %d dans les dons", k, orig, want)
 		}
-		le.PutUint16(s[p:], giftFor(pl, seed, orig))
+		le.PutUint16(s[p:], g.get(orig, sp))
 	}
 	return f, s, n, nil
 }

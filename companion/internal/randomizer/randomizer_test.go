@@ -134,6 +134,9 @@ func TestOptions(t *testing.T) {
 	if err != nil || st[1] != 0 || st[2] != 1 || st[3] != 2 || st[12] != 2 || st[25] != 0 {
 		t.Fatalf("stades : %v", err)
 	}
+	if b, err := StarterBases(evoGarc()); err != nil || len(b) != 3 || b[0] != 1 || b[1] != 4 || b[2] != 10 {
+		t.Fatalf("starters possibles : %v %v", b, err)
+	}
 	if _, err := Stages(garcOf(make([][]byte, 722))); err == nil {
 		t.Fatal("table vide acceptée")
 	}
