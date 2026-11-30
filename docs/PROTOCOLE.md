@@ -57,6 +57,8 @@ Compagnon → plugin
 | `IMGE <clé>` | 0.9 : fin de l'image, visible si complète ; renvoyées à chaque reconnexion du plugin ; budget plugin 2 Mo |
 | `IMGX` | 0.9 : oublier toutes les images |
 | `FMONT <i> <champ> <clé>` | 0.9.2 : texte de la carte rendu avec la police du jeu du joueur (image `txt:…` blanche ; nom teint en noir, sexe en bleu/rose ; niveau et PV cernés de noir) ; champs `nom`, `sexe`, `n`, `niv`, `pv`, `slash`, `pvmax` ; seulement si coop a trouvé la police |
+| `UITXT <id> <clé>` | 0.9.8 : libellé du menu A ou de l'invite rendu avec la police du jeu ; id `titre`, `equipe`, `messages`, `emotes`, `echange`, `soullink`, `ami` (nom de l'ami), `touche` (lettre A) |
+| `TOPI <clé 1> [<clé 2>]` | 0.9.8 : panneau de lieu du jeu (écran du haut) : ligne 1 nom de l'ami (19 px), ligne 2 son lieu ou l'état (15 px) ; le panneau redescend seulement quand le texte change |
 | `FMONI <i> <clé>` | 0.9 : icône (clé d'image `icon:<n>`, n = entrée de a/0/9/3) de l'emplacement i, envoyée après FMOND |
 | (images `ui:<nom>`) | 0.9 : images de l'écran d'équipe du jeu, envoyées à chaque connexion du plugin : pokelist_0, pokelist_select, pokelist_base, pokelist_base_top, pokelist_bg, hp_bar, hp_bar_filler, sick_icon_*, dead_icon, item_hold_icon, rare_icon |
 | `SLBLOCK [ec hex ...]` | pour le pilote, seulement avec `-soullink-bloquer` : liste complète des Pokémon à garder à 0 PV (vide = aucun) |

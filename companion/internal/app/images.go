@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/base64"
 	"fmt"
+	"hash/fnv"
 	"image"
 	"sort"
 	"strings"
@@ -104,33 +105,88 @@ func (p *Player) textFields(i int, m proto.TeamMon, name string) []string {
 	}
 	var out []string
 	for _, f := range fs {
-		if f.text == "" {
-			continue
+		if key := p.textImage(f.text, f.size, f.outline); key != "" {
+			out = append(out, fmt.Sprintf("FMONT %d %s %s", i, f.id, key))
 		}
-		key := fmt.Sprintf("txt:%d:%d:%x", f.size, f.outline, []byte(f.text))
-		if len(key) > 60 {
-			continue
-		}
-		p.mu.Lock()
-		if p.iconsSent == nil {
-			p.iconsSent = map[string]bool{}
-		}
-		done := p.iconsSent[key]
-		p.iconsSent[key] = true
-		p.mu.Unlock()
-		if !done {
-			img := p.Text(f.text, f.size, f.outline)
-			if img == nil { // pas de rendu possible : le plugin écrit lui-même ce champ
-				p.mu.Lock()
-				delete(p.iconsSent, key)
-				p.mu.Unlock()
-				continue
-			}
-			for _, l := range imageLines(key, img) {
-				p.br.SendRaw(l)
-			}
-		}
-		out = append(out, fmt.Sprintf("FMONT %d %s %s", i, f.id, key))
 	}
 	return out
+}
+
+// textKey : clé d'un texte rendu avec la police du jeu (le texte en hexadécimal, ou une empreinte
+// quand il est long : le plugin limite les clés à 63 caractères).
+func textKey(text string, size, outline int) string {
+	key := fmt.Sprintf("txt:%d:%d:%x", size, outline, []byte(text))
+	if len(key) > 60 {
+		h := fnv.New64a()
+		h.Write([]byte(text))
+		key = fmt.Sprintf("txt:%d:%d:h%016x", size, outline, h.Sum64())
+	}
+	return key
+}
+
+// textImage rend un texte avec la police du jeu et l'envoie au plugin s'il ne l'a pas déjà dans cette
+// session. Renvoie sa clé, ou "" si le rendu est impossible (le plugin écrit alors lui-même).
+func (p *Player) textImage(text string, size, outline int) string {
+	if p.Text == nil || text == "" {
+		return ""
+	}
+	key := textKey(text, size, outline)
+	p.mu.Lock()
+	if p.iconsSent == nil {
+		p.iconsSent = map[string]bool{}
+	}
+	done := p.iconsSent[key]
+	p.iconsSent[key] = true
+	p.mu.Unlock()
+	if done {
+		return key
+	}
+	img := p.Text(text, size, outline)
+	if img == nil {
+		p.mu.Lock()
+		delete(p.iconsSent, key)
+		p.mu.Unlock()
+		return ""
+	}
+	for _, l := range imageLines(key, img) {
+		p.br.SendRaw(l)
+	}
+	return key
+}
+
+// Libellés du menu A (modèle : menu d'un joueur du PSS) et de l'invite, rendus avec la police du jeu :
+// UITXT <id> <clé>. Tailles de selectmenu_lower.bclyt : titre et nom 19 px, libellés des boutons 15 px.
+var menuLabels = []struct {
+	id, text string
+	size     int
+}{
+	{"titre", "Que voulez-vous faire ?", 19},
+	{"equipe", "Équipe", 15}, {"messages", "Messages", 15}, {"emotes", "Emotes", 15},
+	{"echange", "Échanges", 15}, {"soullink", "Soul Link", 15},
+	{"touche", "A", 15}, // lettre de la touche A de l'invite (la police du jeu n'a pas le symbole)
+}
+
+func (p *Player) sendMenuLabels() {
+	for _, l := range menuLabels {
+		if k := p.textImage(l.text, l.size, 0); k != "" {
+			p.br.Send("UITXT " + l.id + " " + k)
+		}
+	}
+}
+
+// sendBanner envoie le texte du panneau de lieu (modèle : place_name.bclyt, deux lignes 19 et 15 px)
+// et le nom de l'ami (fiche du menu A, invite) : TOPI <clé ligne 1> [<clé ligne 2>], UITXT ami <clé>.
+func (p *Player) sendBanner(line1, line2, friendName string) {
+	k1 := p.textImage(line1, 19, 0)
+	if k1 == "" {
+		return
+	}
+	if k2 := p.textImage(line2, 15, 0); k2 != "" {
+		p.br.Send("TOPI " + k1 + " " + k2)
+	} else {
+		p.br.Send("TOPI " + k1)
+	}
+	if k := p.textImage(friendName, 19, 0); k != "" {
+		p.br.Send("UITXT ami " + k)
+	}
 }

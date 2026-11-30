@@ -30,3 +30,14 @@ func TestImageLines(t *testing.T) {
 		t.Fatalf("dernier pixel : %v", got)
 	}
 }
+
+func TestTextKeyLong(t *testing.T) {
+	short := textKey("Lea", 19, 0)
+	if short != "txt:19:0:4c6561" {
+		t.Fatalf("clé courte : %s", short)
+	}
+	long := textKey("Un nom de lieu vraiment très très long", 15, 0)
+	if len(long) > 60 || long == textKey("Un autre nom de lieu vraiment très long", 15, 0) {
+		t.Fatalf("clé longue : %s", long)
+	}
+}

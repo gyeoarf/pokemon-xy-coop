@@ -274,3 +274,14 @@ func TestIconeAPalette(t *testing.T) {
 		t.Fatal("une image RGBA5551 ordinaire ne doit pas être prise pour une icône à palette")
 	}
 }
+
+func TestTM(t *testing.T) {
+	d := []byte{'T', 'M', 2, 0, 12, 0, 0, 0, 15, 0, 0, 0, 'a', 'b', 'c', 'd', 'e'}
+	items, err := TM(d)
+	if err != nil || len(items) != 2 || string(items[0]) != "abc" || string(items[1]) != "de" {
+		t.Fatalf("%q %v", items, err)
+	}
+	if _, err := TM([]byte("TM\x05\x00\x00\x00")); err == nil {
+		t.Fatal("conteneur tronqué accepté")
+	}
+}

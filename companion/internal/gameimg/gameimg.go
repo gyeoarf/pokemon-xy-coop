@@ -30,6 +30,16 @@ var uiWanted = map[string]bool{
 	"sick_icon_01_mahi": true, "sick_icon_02_nemuri": true, "sick_icon_03_koori": true,
 	"sick_icon_04_yakedo": true, "sick_icon_05_doku": true, "sick_icon_06_dokudoku": true,
 	"item_hold_icon": true, "rare_icon": true,
+	// Menu d'un joueur du PSS (a/0/5/8, selectmenu_lower.bclyt) : menu A devant l'ami.
+	"pss_bg": true, "pss_icon_base": true, "pss_profile_icon": true, "pss_commu_icon": true,
+	"pss_promo_icon": true, "pss_koukan_icon": true, "pss_taisen_icon": true, "pss_asist_icon": true,
+	"icon_efect": true, "window_lt": true, "window_ld": true, "return_pss": true, "face1": true, "line": true,
+	// Cadre des fiches du menu (wnd1 : coins button_lt / button_ld, intérieur button_c étiré).
+	"button_lt": true, "button_ld": true, "button_c": true,
+	// Fenêtre de choix des dialogues (a/1/6/6, list_menu.bclyt) : cadre et curseur de l'invite.
+	"cursor": true, "menu_win_lu": true,
+	// Panneau du nom de lieu (a/0/6/6, place_name.bclyt) : ligne d'état de coop.
+	"panel00": true, "panel01": true,
 }
 
 // Ordre des sous-fichiers par langue dans a/2/3/9 (vérifié sur hp_bar et les pastilles).
@@ -84,7 +94,8 @@ func Load(romPath, lang string) (*Source, error) {
 		path  string
 		entry int
 		sub   int
-	}{{"a/0/0/2", 1, 0}, {"a/2/3/9", 0, sub}, {"a/0/9/7", -1, 0}, {"a/0/9/8", -1, 0}} {
+	}{{"a/0/0/2", 1, 0}, {"a/2/3/9", 0, sub}, {"a/0/9/7", -1, 0}, {"a/0/9/8", -1, 0},
+		{"a/0/5/8", 0, 0}, {"a/1/6/6", 0, 0}, {"a/0/6/6", 0, 0}} {
 		if err := s.loadUI(r, src.path, src.entry, src.sub); err != nil {
 			miss = append(miss, src.path+" : "+err.Error())
 		}
@@ -136,8 +147,17 @@ func (s *Source) loadUI(r *romread.Rom, p string, entry, sub int) error {
 	} else if blobs, err = romread.Garc(d); err != nil {
 		return err
 	}
+	var packs [][]byte
 	for _, b := range blobs {
-		files, err := gfx.Pack(gfx.MaybeDecompress(b))
+		b = gfx.MaybeDecompress(b)
+		if items, err := gfx.TM(b); err == nil { // conteneur « TM » de paquets (a/0/6/6)
+			packs = append(packs, items...)
+		} else {
+			packs = append(packs, b)
+		}
+	}
+	for _, b := range packs {
+		files, err := gfx.Pack(b)
 		if err != nil {
 			continue
 		}

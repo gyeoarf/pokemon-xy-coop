@@ -111,6 +111,23 @@ int main()
     CHECK(WrapPanel(many, 52, 4).size() == 4);
     CHECK(WrapPanel("", 52, 4).empty());
 
+    // Menu A et panneau de lieu avec la police du jeu.
+    L(s, "UITXT equipe txt:15:0:abc");
+    L(s, "UITXT ami txt:19:0:4c6561");
+    L(s, "UITXT inconnu x");
+    L(s, "UITXT titre");
+    L(s, "UITXT touche txt:15:0:41");
+    CHECK(s.uiText[Snapshot::kKeyA] == "txt:15:0:41");
+    CHECK(s.uiText[Snapshot::kTeam] == "txt:15:0:abc" && s.uiText[Snapshot::kFriend] == "txt:19:0:4c6561");
+    CHECK(s.uiText[Snapshot::kTitle].empty());
+    uint32_t q = s.topSeq;
+    L(s, "TOPI txt:19:0:a txt:15:0:b");
+    CHECK(s.topLine[0] == "txt:19:0:a" && s.topLine[1] == "txt:15:0:b" && s.topSeq == q + 1);
+    L(s, "TOPI txt:19:0:a txt:15:0:b");
+    CHECK(s.topSeq == q + 1); // même texte : le panneau ne redescend pas
+    L(s, "TOPI txt:19:0:c");
+    CHECK(s.topLine[0] == "txt:19:0:c" && s.topLine[1].empty() && s.topSeq == q + 2);
+
     if (fails)
         return 1;
     std::printf("plugin : traitement des lignes du compagnon OK\n");

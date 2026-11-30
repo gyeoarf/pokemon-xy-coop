@@ -13,6 +13,15 @@ namespace LocalLink
         return -1;
     }
 
+    int UiTextId(const char *name, size_t len)
+    {
+        static const char *const names[Snapshot::kUiTexts] = {"titre", "equipe", "messages", "emotes", "echange", "soullink", "ami", "touche"};
+        for (int k = 0; k < Snapshot::kUiTexts; k++)
+            if (strlen(names[k]) == len && !strncmp(names[k], name, len))
+                return k;
+        return -1;
+    }
+
     std::string ApplyLine(Snapshot &s, const char *line, uint32_t pingSeq, uint64_t pingSentAt, uint64_t now)
     {
         s.linesIn++;
@@ -23,6 +32,29 @@ namespace LocalLink
         }
         else if (!strncmp(line, "TOP ", 4))
             s.top = line + 4;
+        else if (!strncmp(line, "TOPI ", 5))
+        {
+            std::string a = line + 5, b;
+            size_t sp = a.find(' ');
+            if (sp != std::string::npos)
+            {
+                b = a.substr(sp + 1);
+                a.resize(sp);
+            }
+            if (a != s.topLine[0] || b != s.topLine[1])
+            {
+                s.topLine[0] = a;
+                s.topLine[1] = b;
+                s.topSeq++;
+            }
+        }
+        else if (!strncmp(line, "UITXT ", 6))
+        {
+            const char *id = line + 6, *sp = strchr(id, ' ');
+            int k = sp ? UiTextId(id, sp - id) : -1;
+            if (k >= 0 && sp[1])
+                s.uiText[k] = sp + 1;
+        }
         else if (!strncmp(line, "BOT ", 4))
             s.bottom = line + 4;
         else if (!strncmp(line, "MARK ", 5))

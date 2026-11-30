@@ -49,7 +49,15 @@ namespace LocalLink
         MonCard     cards[6];           // même équipe, en champs (écran d'équipe 0.8)
         // Soul Link (SL/SLL) : page envoyée toute prête par le compagnon
         std::vector<std::string> soul;
+        // Textes rendus avec la police du jeu pour le menu A et l'invite (UITXT <id> <clé>).
+        enum { kTitle, kTeam, kMessages, kEmotes, kTrade, kSoulLink, kFriend, kKeyA, kUiTexts };
+        std::string uiText[kUiTexts];
+        // Panneau de lieu (TOPI <clé ligne 1> [<clé ligne 2>]) ; topSeq change avec le texte.
+        std::string topLine[2];
+        uint32_t    topSeq = 0;
     };
+    // Identifiant de UITXT (« titre », « equipe »...) -> indice, -1 sinon.
+    int UiTextId(const char *name, size_t len);
 
     // Applique une ligne reçue du compagnon (sans '\n'). pingSeq/pingSentAt/now : mesure du PONG (ms).
     // Renvoie le texte à notifier en jeu (ligne NOTIFY), vide sinon.

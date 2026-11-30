@@ -404,6 +404,37 @@ type File struct {
 	Data []byte
 }
 
+// TM découpe un conteneur « TM » (relevé sur le Mac dans a/0/6/6 le 30/11) : 'T','M', u16 nombre
+// d'éléments, puis une table d'offsets u32 (depuis le début). Chaque élément va de son offset au
+// suivant (ou à la fin du fichier) ; une table de nombre+1 offsets donne aussi la fin du dernier.
+func TM(d []byte) ([][]byte, error) {
+	if len(d) < 8 || d[0] != 'T' || d[1] != 'M' {
+		return nil, errors.New("pas un conteneur TM")
+	}
+	n := int(binary.LittleEndian.Uint16(d[2:]))
+	if n == 0 || 4+4*n > len(d) {
+		return nil, errors.New("conteneur TM illisible")
+	}
+	offs := make([]int, n+1)
+	for i := 0; i < n; i++ {
+		offs[i] = int(binary.LittleEndian.Uint32(d[4+4*i:]))
+	}
+	offs[n] = len(d)
+	if 4+4*(n+1) <= len(d) {
+		if end := int(binary.LittleEndian.Uint32(d[4+4*n:])); end > offs[n-1] && end <= len(d) {
+			offs[n] = end
+		}
+	}
+	out := make([][]byte, 0, n)
+	for i := 0; i < n; i++ {
+		if offs[i] < 4+4*n || offs[i] > offs[i+1] || offs[i+1] > len(d) {
+			return nil, fmt.Errorf("élément %d du conteneur TM hors limites", i)
+		}
+		out = append(out, d[offs[i]:offs[i+1]])
+	}
+	return out, nil
+}
+
 // Pack ouvre un « paquet à noms » des interfaces de X/Y (ce n'est pas un darc) : u32 nombre de
 // fichiers, puis un nom de 0x40 octets par fichier, puis les fichiers à la suite, dans l'ordre des
 // noms. Seules les images sont rendues : la n-ième image du paquet (repérée par son pied « CLIM »,

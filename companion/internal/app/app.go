@@ -123,19 +123,29 @@ func (p *Player) status() {
 	p.mu.Unlock()
 	if !p.client.Connected() {
 		p.br.Send("TOP Hors ligne : reconnexion...")
+		p.sendBanner("Coop", "Hors ligne : reconnexion…", "")
 		return
 	}
 	if friend == "" {
 		p.br.Send("TOP En ligne, en attente de l'ami")
+		p.sendBanner("Coop", "En ligne, en attente de l'ami", "")
 	} else {
+		name, where := p.nameOf(friend), ""
 		switch {
 		case friendZone < 0:
-			p.br.Send("TOP " + p.nameOf(friend) + " : en ligne")
+			where = "en ligne"
 		case friendZone == myZone:
-			p.br.Send("TOP " + p.nameOf(friend) + " : sur la meme carte")
+			where = "sur la meme carte"
 		default: // pas sur la même carte : on dit où il est
-			p.br.Send("TOP " + p.nameOf(friend) + " : " + zones.Name(uint16(friendZone)))
+			where = zones.Name(uint16(friendZone))
 		}
+		p.br.Send("TOP " + name + " : " + where)
+		if where == "sur la meme carte" {
+			where = "Sur la même carte"
+		} else if where == "en ligne" {
+			where = "En ligne"
+		}
+		p.sendBanner(name, where, name)
 	}
 	if friend != "" && friendTeam != "" {
 		p.br.Send("BOT " + p.nameOf(friend) + " : " + friendTeam)
@@ -518,6 +528,7 @@ func (p *Player) replayToLocal() {
 	p.iconsSent = nil // le plugin a oublié ses images
 	p.mu.Unlock()
 	p.sendUI()
+	p.sendMenuLabels()
 	if mons != nil {
 		slots := p.sendIcons(mons)
 		for _, l := range teamLines(mons) {

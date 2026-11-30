@@ -220,6 +220,9 @@ func TestStep2Syncs(t *testing.T) {
 		t.Fatal("FMONI avant la fin de l'équipe")
 	}
 	pb.wait(t, 0, "IMGE ui:pokelist_0", 2*time.Second)
+	pb.wait(t, 0, "UITXT equipe txt:15:0:", 2*time.Second) // libellés du menu A, police du jeu
+	pb.wait(t, 0, "TOPI txt:19:0:", 5*time.Second)         // panneau de lieu : nom de l'ami, puis lieu
+	pb.wait(t, 0, "UITXT ami txt:19:0:"+fmt.Sprintf("%x", "Lea"), 5*time.Second)
 	pb.wait(t, i, "FMONT 0 nom txt:19:0:4772656e6f75737365", 2*time.Second) // « Grenousse »
 	pb.wait(t, i, "FMONT 0 pvmax txt:16:1:3334", 2*time.Second)
 	pb.wait(t, 0, "IMGE txt:19:0:4772656e6f75737365", 2*time.Second)

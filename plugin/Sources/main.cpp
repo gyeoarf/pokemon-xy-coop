@@ -9,6 +9,8 @@
 #include <vector>
 #include "Hud.hpp"
 #include "TeamScreen.hpp"
+#include "FriendMenu.hpp"
+#include "MenuLayout.hpp"
 #include "LocalLink.hpp"
 #include "Log.hpp"
 
@@ -123,27 +125,28 @@ namespace CTRPluginFramework
             LocalLink::SendLine("SLMISS");
     }
 
+    static void TradeHelp(void)
+    {
+        MessageBox("Echanger / combattre",
+            "1. Fenetre Azahar, menu Multiplayer :\n"
+            "   l'hote : Create Room, type Unlisted ;\n"
+            "   l'ami : Direct Connect to Room\n"
+            "   (adresse donnee par coop).\n"
+            "2. Dans le jeu : ecran du bas, Passants,\n"
+            "   touchez votre ami : Combat ou Echange\n"
+            "   (Echange : 2 Pokemon au moins).")();
+    }
+
+    // Menu A devant l'ami : écran au style du jeu (FriendMenu), puis la page choisie.
     static void PlayerMenu(void)
     {
-        LocalLink::Snapshot st = LocalLink::Get();
-        std::vector<std::string> opts = {"Voir son equipe", "Messages", "Emotes", "Echanger / combattre", "Soul Link", "Fermer"};
-        Keyboard kb(FriendName(st) + " :", opts);
-        switch (kb.Open())
+        switch (FriendMenu::Show())
         {
-            case 0: TeamScreen::Show(); break;
-            case 1: ShowMessages(); break;
-            case 2: ChooseEmote(); break;
-            case 3:
-                MessageBox("Echanger / combattre",
-                    "1. Fenetre Azahar, menu Multiplayer :\n"
-                    "   l'hote : Create Room, type Unlisted ;\n"
-                    "   l'ami : Direct Connect to Room\n"
-                    "   (adresse donnee par coop).\n"
-                    "2. Dans le jeu : ecran du bas, Passants,\n"
-                    "   touchez votre ami : Combat ou Echange\n"
-                    "   (Echange : 2 Pokemon au moins).")();
-                break;
-            case 4: ShowSoulLink(); break;
+            case MenuLayout::kTeam: TeamScreen::Show(); break;
+            case MenuLayout::kMessages: ShowMessages(); break;
+            case MenuLayout::kEmotes: ChooseEmote(); break;
+            case MenuLayout::kTrade: TradeHelp(); break;
+            case MenuLayout::kSoulLink: ShowSoulLink(); break;
             default: break;
         }
     }

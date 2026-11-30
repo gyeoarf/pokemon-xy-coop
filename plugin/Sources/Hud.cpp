@@ -1,9 +1,12 @@
 // Dessin par-dessus le jeu, sur les deux écrans (spike 1).
-// Écran du haut : une ligne d'état en haut à droite. Écran du bas : repère de l'ami, panneau
+// Écran du haut : panneau de lieu du jeu quand l'état de l'ami change, invite A devant l'ami. Écran du bas : repère de l'ami, panneau
 // détaillé seulement si on le demande dans le menu (replié par défaut).
 #include "Hud.hpp"
+#include "GameUi.hpp"
+#include "MenuLayout.hpp"
 #include "LocalLink.hpp"
 #include "Log.hpp"
+#include <3ds.h>
 #include <CTRPluginFramework.hpp>
 #include <cstdio>
 #include <cstring>
@@ -20,33 +23,129 @@ namespace Hud
     // Police de Screen::Draw : 6 px de large, 10 px de haut.
     static constexpr int kCharW = 6;
 
+    static uint64_t NowMs(void) { return svcGetSystemTick() / CPU_TICKS_PER_MSEC; }
+
+    // Ligne d'état de repli (police du plugin), dans le coin haut DROIT : le jeu place ses bulles de
+    // dialogue en haut à gauche (vu à Quenelles).
+    static void StatusLine(const Screen &s, const char *text, bool ok)
+    {
+        char line[64];
+        snprintf(line, sizeof(line), "%s", text);
+        int len = (int)strlen(line);
+        int w = len * kCharW + 10, x = 400 - w - 4;
+        GameUi::RoundRect(s, x, 3, w, 14, 5, Color(24, 32, 40));
+        s.DrawRect(x + 3, 7, 3, 6, ok ? Color::LimeGreen : Color::Orange); // témoin d'état
+        s.Draw(line, x + 8, 5, Color::White, Color(0, 0, 0, 0));
+    }
+
+    // Panneau de lieu du jeu (place_name.bclyt, relevé le 30/11) : panel00 (version sombre, texte blanc)
+    // 128 x 64 dessiné deux fois sur 256 x 64, une fois tel quel et une fois en miroir ; centre en
+    // x = 120 de l'écran du haut (il dépasse de 8 px à gauche), haut collé au haut de l'écran. Il
+    // descend, reste quelques secondes et remonte. Ligne 1 (nom de l'ami) 19 px, ligne 2 (son lieu)
+    // 15 px, centrées sur le panneau. Faux si les images manquent (le compagnon n'a pas le jeu).
+    static bool PlaceBanner(const Screen &s, const LocalLink::Snapshot &st, uint64_t now)
+    {
+        static uint32_t seenSeq = 0;
+        static uint64_t since = 0;
+        auto panel = GameUi::Ui("panel00");
+        if (!panel || st.topLine[0].empty() || !LocalLink::GetImage(st.topLine[0]))
+            return false;
+        if (st.topSeq != seenSeq)
+        {
+            seenSeq = st.topSeq;
+            since = now;
+        }
+        int dy = MenuLayout::BannerOffset((unsigned)(now - since > 100000 ? 100000 : now - since));
+        if (dy <= -MenuLayout::kBannerH)
+            return true;
+        // Quel bord de la texture est le bout du panneau ? Celui dont la colonne est la plus transparente :
+        // il va à l'extérieur, le miroir se fait au milieu.
+        static const Image *seen = nullptr;
+        static bool outerLeft = true;
+        if (seen != panel.get())
+        {
+            seen = panel.get();
+            int a0 = 0, a1 = 0;
+            for (int y = 0; y < panel->h; y++)
+            {
+                a0 += panel->At(0, y)[3];
+                a1 += panel->At(panel->w - 1, y)[3];
+            }
+            outerLeft = a0 <= a1;
+        }
+        const int x0 = 120 - 128, half = 128;
+        GameUi::Blit(s, *panel, x0, dy, half, MenuLayout::kBannerH, 255, nullptr, !outerLeft, false);
+        GameUi::Blit(s, *panel, x0 + half, dy, half, MenuLayout::kBannerH, 255, nullptr, outerLeft, false);
+        if (st.topLine[1].empty())
+            GameUi::Text(s, st.topLine[0], 120, dy + 38, 1);
+        else
+        {
+            GameUi::Text(s, st.topLine[0], 120, dy + 26, 1);
+            GameUi::Text(s, st.topLine[1], 120, dy + 42, 1);
+        }
+        return true;
+    }
+
+    // Invite devant l'ami, en bas à droite : fenêtre des choix du jeu (list_menu : menu_win_lu pour les
+    // 4 coins), curseur à gauche à cheval sur le bord, touche A et nom de l'ami en noir. Faux si les
+    // images manquent.
+    static bool NearPrompt(const Screen &s, const LocalLink::Snapshot &st)
+    {
+        static const Color kBlack(0, 0, 0), kKey(64, 64, 72);
+        auto corner = GameUi::Ui("menu_win_lu");
+        const std::string &name = st.uiText[LocalLink::Snapshot::kFriend];
+        int nw = GameUi::TextWidth(name);
+        if (!corner || nw == 0)
+            return false;
+        const int keyW = 18, h = 2 * corner->h > 40 ? 2 * corner->h : 40;
+        auto cursor = GameUi::Ui("cursor");
+        int w = 16 + keyW + 6 + nw + 16;
+        if (w < 2 * corner->w) w = 2 * corner->w;
+        int x = 400 - w - 4, y = 240 - h - 4, cy = y + h / 2;
+        GameUi::Frame(s, *corner, nullptr, x, y, w, h);
+        if (cursor) // list_menu : curseur 30 x 30 centré 5 px à gauche du bord de la fenêtre
+            GameUi::Blit(s, *cursor, x - 20, cy - 15, 30, 30);
+        int px = x + 16;
+        GameUi::RoundRect(s, px, cy - keyW / 2, keyW, keyW, keyW / 2, kKey);
+        if (!GameUi::Text(s, st.uiText[LocalLink::Snapshot::kKeyA], px + keyW / 2, cy, 1))
+            s.Draw("A", px + keyW / 2 - 3, cy - 5, Color::White, Color(0, 0, 0, 0));
+        GameUi::Text(s, name, px + keyW + 6, cy, 0, &kBlack);
+        return true;
+    }
+
     static void DrawTop(const Screen &s, const LocalLink::Snapshot &st)
     {
-        // Une seule ligne fine dans le coin haut DROIT (400x240) : le jeu place ses bulles de
-        // dialogue en haut à gauche (vu à Quenelles), il ne faut pas les recouvrir.
-        char line[64];
+        // L'état ne reste pas affiché : il apparaît quand il change, puis s'efface (un petit témoin
+        // orange reste seulement si le compagnon est absent).
+        static std::string lastState;
+        static uint64_t stateSince = 0;
+        uint64_t now = NowMs();
+        std::string state = !st.connected ? std::string("Coop : compagnon absent")
+                          : !st.top.empty() ? st.top : std::string("Coop : en ligne");
+        if (state != lastState)
+        {
+            lastState = state;
+            stateSince = now;
+        }
+        bool fresh = now - stateSince < 6000;
         if (!st.connected)
-            snprintf(line, sizeof(line), "Coop : compagnon absent");
-        else if (!st.top.empty())
-            snprintf(line, sizeof(line), "%s", st.top.c_str());
-        else
-            snprintf(line, sizeof(line), "Coop : en ligne");
-        int len = (int)strlen(line);
-        if (len > 60) { line[60] = 0; len = 60; }
-        int w = len * kCharW + 6;
-        int x = 400 - w - 2;
-        s.DrawRect(x, 2, w, 13, Color(0, 0, 0, 255));
-        s.DrawRect(x, 2, 2, 13, st.connected ? Color::LimeGreen : Color::Orange); // témoin d'état
-        s.Draw(line, x + 4, 4, Color::White, Color(0, 0, 0, 0));
+        {
+            if (fresh)
+                StatusLine(s, state.c_str(), false);
+            else
+                GameUi::RoundRect(s, 400 - 10, 4, 6, 6, 3, Color::Orange);
+        }
+        else if (!PlaceBanner(s, st, now) && fresh)
+            StatusLine(s, state.c_str(), true);
 
-        // L'ami est juste devant : rappel de la touche A, en bas à droite.
-        if (st.near)
+        // L'ami est juste devant : invite de la touche A, en bas à droite.
+        if (st.near && !NearPrompt(s, st))
         {
             char hint[64];
             snprintf(hint, sizeof(hint), "A : %s", st.nearName.empty() ? "l'ami" : st.nearName.c_str());
-            int hw = (int)strlen(hint) * kCharW + 6;
-            s.DrawRect(400 - hw - 2, 240 - 17, hw, 13, Color(0, 0, 0, 255));
-            s.Draw(hint, 400 - hw + 1, 240 - 15, Color::Yellow, Color(0, 0, 0, 0));
+            int hw = (int)strlen(hint) * kCharW + 10;
+            GameUi::RoundRect(s, 400 - hw - 4, 240 - 19, hw, 15, 5, Color(24, 32, 40));
+            s.Draw(hint, 400 - hw + 1, 240 - 16, Color::Yellow, Color(0, 0, 0, 0));
         }
     }
 
