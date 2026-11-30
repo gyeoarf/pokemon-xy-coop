@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
 )
@@ -15,13 +16,15 @@ import (
 const marker = "coop-randomiseur.json"
 
 type mark struct {
-	Seed uint64 `json:"seed"`
-	Algo int    `json:"algo,omitempty"` // version du tirage : un tirage plus ancien est refait
-	Opts string `json:"opts,omitempty"` // options (Options.String)
+	Seed  uint64   `json:"seed"`
+	Algo  int      `json:"algo,omitempty"`  // version du tirage : un tirage plus ancien est refait
+	Opts  string   `json:"opts,omitempty"`  // options (Options.String)
+	Files []string `json:"files,omitempty"` // fichiers posés (relatifs au dossier du mod) ; absent = romfs/a/0/1/2 seul
 }
 
-// algo : version du tirage (2 : une espèce de remplacement par espèce d'origine, 30/11).
-const algo = 2
+// algo : version du tirage (2 : une espèce de remplacement par espèce d'origine, 30/11 ; 3 : dresseurs
+// et starters).
+const algo = 3
 
 func modDir(userDir, title string) string { return filepath.Join(userDir, "load", "mods", title) }
 
@@ -37,86 +40,174 @@ func TitleOf(rom string) (string, error) {
 	return fmt.Sprintf("%016X", c.ProgramID), nil
 }
 
-// Install fabrique a/0/1/2 tiré avec cette graine à partir de la ROM du joueur et l'écrit dans le
-// dossier des mods d'Azahar. Renvoie faux si ce tirage était déjà en place. Le jeu doit être relancé
-// pour le prendre en compte.
+func readMark(dir string) (mark, bool) {
+	var m mark
+	b, err := os.ReadFile(filepath.Join(dir, marker))
+	if err != nil || json.Unmarshal(b, &m) != nil {
+		return m, false
+	}
+	if len(m.Files) == 0 {
+		m.Files = []string{"romfs/" + Path}
+	}
+	return m, true
+}
+
+// Build fabrique, depuis la ROM du joueur, les fichiers tirés avec cette graine (chemin relatif au dossier
+// du mod : romfs/… ou exefs/code.ips -> contenu).
+func Build(r *romread.Rom, seed uint64, o Options) (map[string][]byte, Report, error) {
+	var stages map[uint16]int
+	if o.Stage != "" {
+		evo, err := r.ReadFile(EvoPath)
+		if err != nil {
+			return nil, Report{}, err
+		}
+		if stages, err = Stages(evo); err != nil {
+			return nil, Report{}, err
+		}
+	}
+	files := map[string][]byte{}
+	garc, err := r.ReadFile(Path)
+	if err != nil {
+		return nil, Report{}, err
+	}
+	out, rep, err := RandomizeWith(garc, seed, o, stages)
+	if err != nil {
+		return nil, rep, err
+	}
+	files["romfs/"+Path] = out
+	if o.Trainers {
+		td, err := r.ReadFile(TrData)
+		if err != nil {
+			return nil, rep, err
+		}
+		tp, err := r.ReadFile(TrPoke)
+		if err != nil {
+			return nil, rep, err
+		}
+		a, b, n, err := RandomizeTrainers(td, tp, seed, o, stages)
+		if err != nil {
+			return nil, rep, err
+		}
+		files["romfs/"+TrData], files["romfs/"+TrPoke], rep.Trainer = a, b, n
+	}
+	if o.Gifts {
+		f, err := r.ReadFile(FieldCRO)
+		if err != nil {
+			return nil, rep, err
+		}
+		s, err := r.ReadFile(SelectCRO)
+		if err != nil {
+			return nil, rep, err
+		}
+		a, b, n, err := RandomizeGifts(f, s, seed, o, stages)
+		if err != nil {
+			return nil, rep, err
+		}
+		files["romfs/"+FieldCRO], files["romfs/"+SelectCRO], rep.Gifts = a, b, n
+	}
+	if o.TMs {
+		code, err := r.Code()
+		if err != nil {
+			return nil, rep, err
+		}
+		ips, _, err := TMPatch(code, seed)
+		if err != nil {
+			return nil, rep, err
+		}
+		files[exefsIPS], rep.TMs = ips, tmCount-(hmLast-hmFirst+1)
+	}
+	return files, rep, nil
+}
+
+// Install fabrique les fichiers tirés avec cette graine à partir de la ROM du joueur et les écrit dans le
+// dossier des mods d'Azahar. Renvoie faux si ce tirage était déjà en place. Le jeu doit être relancé.
 func Install(userDir, rom string, seed uint64, o Options) (bool, Report, error) {
 	title, err := TitleOf(rom)
 	if err != nil {
 		return false, Report{}, err
 	}
 	dir := modDir(userDir, title)
-	dst := filepath.Join(dir, "romfs", filepath.FromSlash(Path))
-	var m mark
-	b, merr := os.ReadFile(filepath.Join(dir, marker))
-	if merr == nil && json.Unmarshal(b, &m) == nil && m.Seed == seed && m.Algo == algo && m.Opts == o.String() {
-		if _, err := os.Stat(dst); err == nil {
-			return false, Report{}, nil
-		}
-	}
-	if _, err := os.Stat(dst); err == nil && merr != nil {
-		return false, Report{}, fmt.Errorf("un autre mod remplace déjà les rencontres (%s) : retirez-le d'abord", dst)
+	m, ours := readMark(dir)
+	if ours && m.Seed == seed && m.Algo == algo && m.Opts == o.String() {
+		return false, Report{}, nil
 	}
 	r, err := romread.Open(rom)
 	if err != nil {
 		return false, Report{}, err
 	}
 	defer r.Close()
-	garc, err := r.ReadFile(Path)
-	if err != nil {
-		return false, Report{}, err
-	}
-	var stages map[uint16]int
-	if o.Stage != "" {
-		evo, err := r.ReadFile(EvoPath)
-		if err != nil {
-			return false, Report{}, err
-		}
-		if stages, err = Stages(evo); err != nil {
-			return false, Report{}, err
-		}
-	}
-	out, rep, err := RandomizeWith(garc, seed, o, stages)
+	files, rep, err := Build(r, seed, o)
 	if err != nil {
 		return false, rep, err
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return false, rep, err
+	for p := range files {
+		dst := filepath.Join(dir, filepath.FromSlash(p))
+		if _, err := os.Stat(dst); err == nil && !(ours && contains(m.Files, p)) {
+			return false, rep, fmt.Errorf("un autre mod remplace déjà %s : retirez-le d'abord", dst)
+		}
 	}
-	if err := os.WriteFile(dst, out, 0o644); err != nil {
-		return false, rep, err
+	if ours {
+		removeFiles(dir, m.Files) // tirage précédent (peut-être avec d'autres fichiers)
 	}
-	mb, _ := json.Marshal(mark{Seed: seed, Algo: algo, Opts: o.String()})
+	var names []string
+	for p, data := range files {
+		dst := filepath.Join(dir, filepath.FromSlash(p))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return false, rep, err
+		}
+		if err := os.WriteFile(dst, data, 0o644); err != nil {
+			return false, rep, err
+		}
+		names = append(names, p)
+	}
+	mb, _ := json.Marshal(mark{Seed: seed, Algo: algo, Opts: o.String(), Files: names})
 	return true, rep, os.WriteFile(filepath.Join(dir, marker), mb, 0o644)
 }
 
-// Remove retire le fichier posé par Install (et seulement lui). Faux s'il n'y avait rien à retirer.
+func contains(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// removeFiles retire ces fichiers du mod et les dossiers devenus vides (sans toucher au reste).
+func removeFiles(dir string, files []string) {
+	for _, p := range files {
+		os.Remove(filepath.Join(dir, filepath.FromSlash(p)))
+		for d := filepath.Dir(p); d != "." && d != "/"; d = filepath.Dir(d) {
+			os.Remove(filepath.Join(dir, filepath.FromSlash(d)))
+		}
+	}
+}
+
+// Remove retire les fichiers posés par Install (et seulement eux). Faux s'il n'y avait rien à retirer.
 func Remove(userDir, rom string) (bool, error) {
 	title, err := TitleOf(rom)
 	if err != nil {
 		return false, err
 	}
 	dir := modDir(userDir, title)
-	if _, err := os.Stat(filepath.Join(dir, marker)); err != nil {
+	m, ours := readMark(dir)
+	if !ours {
 		return false, nil
 	}
-	os.Remove(filepath.Join(dir, "romfs", filepath.FromSlash(Path)))
-	// Dossiers vides laissés par le mod : retirés (sans toucher à ce qu'un autre mod y aurait mis).
-	for _, d := range []string{"a/0/1", "a/0", "a", ""} {
-		os.Remove(filepath.Join(dir, "romfs", filepath.FromSlash(d)))
-	}
-	return true, os.Remove(filepath.Join(dir, marker))
+	removeFiles(dir, m.Files)
+	err = os.Remove(filepath.Join(dir, marker))
+	os.Remove(dir)
+	return true, err
 }
 
-// Installed : graine du tirage en place pour ce jeu (0 si aucun).
-func Installed(userDir, rom string) uint64 {
+// Installed : graine et options du tirage en place pour ce jeu (0 si aucun).
+func Installed(userDir, rom string) (uint64, string) {
 	title, err := TitleOf(rom)
 	if err != nil {
-		return 0
+		return 0, ""
 	}
-	var m mark
-	if b, err := os.ReadFile(filepath.Join(modDir(userDir, title), marker)); err == nil && json.Unmarshal(b, &m) == nil {
-		return m.Seed
+	if m, ok := readMark(modDir(userDir, title)); ok {
+		return m.Seed, strings.TrimSpace(m.Opts)
 	}
-	return 0
+	return 0, ""
 }

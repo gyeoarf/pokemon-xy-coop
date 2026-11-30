@@ -14,6 +14,9 @@ import (
 type Options struct {
 	Stage       string // "" tout stade, "base" formes de base seulement, "stade" même stade que l'espèce d'origine
 	Legendaries bool   // légendaires et fabuleux possibles
+	Trainers    bool   // équipes des dresseurs
+	Gifts       bool   // starters, Pokémon offerts et Pokémon fixes
+	TMs         bool   // contenu des CT
 }
 
 // ParseOptions lit « base », « stade », « legendaires » (séparés par des virgules ou des espaces).
@@ -27,8 +30,14 @@ func ParseOptions(s string) (Options, error) {
 			o.Stage = "stade"
 		case "legendaires", "légendaires":
 			o.Legendaries = true
+		case "dresseurs":
+			o.Trainers = true
+		case "starters", "dons":
+			o.Gifts = true
+		case "ct", "CT":
+			o.TMs = true
 		default:
-			return o, fmt.Errorf("option du randomiseur inconnue : %s (base, stade, legendaires)", w)
+			return o, fmt.Errorf("option du randomiseur inconnue : %s (base, stade, legendaires, dresseurs, starters, ct)", w)
 		}
 	}
 	return o, nil
@@ -42,6 +51,15 @@ func (o Options) String() string {
 	}
 	if o.Legendaries {
 		w = append(w, "legendaires")
+	}
+	if o.Trainers {
+		w = append(w, "dresseurs")
+	}
+	if o.Gifts {
+		w = append(w, "starters")
+	}
+	if o.TMs {
+		w = append(w, "ct")
 	}
 	return strings.Join(w, ",")
 }
@@ -57,6 +75,15 @@ func (o Options) Describe() string {
 	}
 	if o.Legendaries {
 		w = append(w, "légendaires compris")
+	}
+	if o.Trainers {
+		w = append(w, "dresseurs")
+	}
+	if o.Gifts {
+		w = append(w, "starters et Pokémon offerts")
+	}
+	if o.TMs {
+		w = append(w, "contenu des CT")
 	}
 	return strings.Join(w, ", ")
 }

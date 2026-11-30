@@ -86,6 +86,9 @@ func pick(pool []uint16, seed uint64, zone int, orig uint16) uint16 {
 // Report : résumé du tirage.
 type Report struct {
 	Zones, Slots int
+	Trainer      int // Pokémon de dresseurs tirés
+	Gifts        int // starters, dons et Pokémon fixes tirés
+	TMs          int // CT changées
 }
 
 // Randomize renvoie l'archive a/0/1/2 avec les espèces tirées pour cette graine (options par défaut).

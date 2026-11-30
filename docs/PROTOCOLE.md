@@ -178,10 +178,18 @@ Soul Link automatique (0.9.10, règles choisies par l'organisateur le 30/11) :
   inchangés, légendaires exclus, une espèce par horde) et l'écrit dans
   `<dossier d'Azahar>/load/mods/<TitleID>/romfs/a/0/1/2` (chargé à la place du fichier du jeu, vérifié le
   30/11 sur Mac), avec `coop-randomiseur.json` à côté. Le jeu doit être relancé. Hors run :
-  `coop randomiser <graine> [base|stade] [legendaires]` / `coop randomiser retirer`. Une espèce d'origine
+  `coop randomiser <graine> [base|stade] [legendaires] [dresseurs] [starters] [ct]` / `coop randomiser retirer`. Une espèce d'origine
   d'une zone est toujours remplacée par la même espèce (chances d'apparition gardées). Options du run
   (`sl_run {rand}`) : `base` (formes de base seulement), `stade` (même stade d'évolution que l'espèce
   d'origine), `legendaires` ; stades calculés depuis a/2/1/5 (évolutions, vérifié sur X et Y).
+- Options du randomiseur ajoutées en 0.9.14 (non activées par défaut, pas encore essayées en jeu) :
+  `dresseurs` (a/0/3/8 et a/0/4/0 : espèce de chaque Pokémon de dresseur tirée de (graine, dresseur,
+  espèce d'origine), niveaux gardés, attaques imposées retirées pour que le jeu donne celles du niveau,
+  forme 0), `starters` ou `dons` (DllField.cro : dons et Pokémon fixes ; DllPoke3Select.cro : les trois
+  starters, identiques à l'écran de choix et dans l'équipe ; Xerneas et Yveltal inchangés), `ct`
+  (contenu des CT tiré sans doublon par un `exefs/code.ips` sur la table des CT, CS inchangées ;
+  compatibilités et textes des objets inchangés). Les fichiers modifiés sont listés dans
+  `coop-randomiseur.json` et retirés par `coop randomiser retirer`. Objets au sol : format non trouvé.
 
 Conflit entre deux captures « premières » sur un même lieu : tranché par l'ordre `(at, origin, n)`,
 identique chez les deux joueurs.
