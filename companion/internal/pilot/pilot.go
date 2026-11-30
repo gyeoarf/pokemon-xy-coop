@@ -567,7 +567,7 @@ func Run(ctx context.Context, o Options) error {
 				if want != ghostSpeed || time.Since(lastGhostSpeed) > 10*time.Second {
 					lastGhostSpeed = time.Now()
 					if err := wr.SetAnimSpeed(ghost, want); err == nil {
-						if want != ghostSpeed {
+						if want != ghostSpeed && fs > 0 { // vitesse de l'ami pas encore reçue : 1, rien à dire
 							lg.Printf("animation du fantôme à %.2f (jeu de l'ami à %.0f %%, le vôtre à %.0f %%)", want, 100*fs, 100*localSpeed)
 						}
 						ghostSpeed = want

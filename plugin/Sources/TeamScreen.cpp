@@ -395,8 +395,8 @@ namespace TeamScreen
             else
                 s.DrawRect(cx - 41, cy + 8, fw, 4, c);
         }
-        // PV : « / » centré en -15 (ligne cy + 20) ; les PV actuels finissent 2 px avant, les PV max
-        // commencent 2 px après, quel que soit le nombre de chiffres (« 60 / 120 » restait collé).
+        // PV : « / » centré en -15 (ligne cy + 20) ; les PV actuels finissent 5 px avant, les PV max
+        // commencent 5 px après (mesuré sur le jeu), quel que soit le nombre de chiffres (« 60 / 120 » restait collé).
         auto hpImg = m.text[LocalLink::MonCard::kHp].empty() ? nullptr : LocalLink::GetImage(m.text[LocalLink::MonCard::kHp]);
         auto slImg = m.text[LocalLink::MonCard::kSlash].empty() ? nullptr : LocalLink::GetImage(m.text[LocalLink::MonCard::kSlash]);
         auto mxImg = m.text[LocalLink::MonCard::kHpMax].empty() ? nullptr : LocalLink::GetImage(m.text[LocalLink::MonCard::kHpMax]);
@@ -404,8 +404,8 @@ namespace TeamScreen
         {
             const int sx = cx - 15, y = cy + 20, half = slImg->w / 2;
             Blit(s, *slImg, sx - half, y - slImg->h / 2, slImg->w, slImg->h);
-            Blit(s, *hpImg, sx - half - 2 - hpImg->w, y - hpImg->h / 2, hpImg->w, hpImg->h);
-            Blit(s, *mxImg, sx - half + slImg->w + 2, y - mxImg->h / 2, mxImg->w, mxImg->h);
+            Blit(s, *hpImg, sx - half - 5 - hpImg->w, y - hpImg->h / 2, hpImg->w, hpImg->h);
+            Blit(s, *mxImg, sx - half + slImg->w + 5, y - mxImg->h / 2, mxImg->w, mxImg->h);
         }
         else
         {
