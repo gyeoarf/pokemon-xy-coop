@@ -45,6 +45,7 @@ var langSub = map[string]int{"ja": 0, "en": 1, "fr": 2, "it": 3, "de": 4, "es": 
 var FontSpec, OutlineFontSpec = "a/1/8/5@216", "a/1/8/5@3241664"
 
 type Source struct {
+	lang        string
 	Font        *gfx.Font // nil : le plugin écrit avec sa propre police
 	OutlineFont *gfx.Font // police à contour (niveau, PV) ; nil : contour ajouté à Font
 	table       *romread.IconTable
@@ -62,7 +63,7 @@ func Load(romPath, lang string) (*Source, error) {
 		return nil, err
 	}
 	defer r.Close()
-	s := &Source{cache: map[int]*image.NRGBA{}, UI: map[string]*image.NRGBA{}}
+	s := &Source{lang: lang, cache: map[int]*image.NRGBA{}, UI: map[string]*image.NRGBA{}}
 	var miss []string
 	if code, err := r.Code(); err != nil {
 		miss = append(miss, "code : "+err.Error())
@@ -224,6 +225,17 @@ func loadFont(r *romread.Rom, spec string, flip bool) (*gfx.Font, error) {
 // taille d'origine ; à défaut, police courante cernée de noir), sinon police courante à la hauteur voulue.
 func (s *Source) Text(text string, height, outline int) *image.NRGBA {
 	if outline > 0 && s.OutlineFont != nil {
+		// « N. » du niveau : glyphe propre à la langue dans la police des chiffres (N = « N. » en français
+		// et en espagnol, L = « Lv. » ailleurs [H, vu dans la police : F I L M N]).
+		if text == "N." {
+			mark := "L"
+			if s.lang == "fr" || s.lang == "es" {
+				mark = "N"
+			}
+			if s.OutlineFont.Has(mark) {
+				text = mark
+			}
+		}
 		if !s.OutlineFont.Has(text) { // « N. » absent de la police des chiffres : le plugin le dessine
 			return nil
 		}
