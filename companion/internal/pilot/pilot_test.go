@@ -42,11 +42,18 @@ func dist(a, b [3]float32) float64 {
 // Chaîne complète sans le jeu : faux Azahar A → pilote A → compagnon A → hub → compagnon B →
 // pilote B → PNJ fantôme du faux Azahar B, et l'inverse.
 func TestGhostFollowsFriendEndToEnd(t *testing.T) {
-	t.Run("fantome-cree", func(t *testing.T) { runEndToEnd(t, false) })
-	t.Run("pnj-emprunte", func(t *testing.T) { runEndToEnd(t, true) })
+	t.Run("fantome-cree", func(t *testing.T) { runEndToEnd(t, false, [2]time.Duration{}) })
+	t.Run("pnj-emprunte", func(t *testing.T) { runEndToEnd(t, true, [2]time.Duration{}) })
 }
 
-func runEndToEnd(t *testing.T, noGate bool) {
+// Vitesses de jeu différentes (turbo d'Azahar chez l'un, ralenti chez l'autre) : le joueur simulé fait
+// son tour en 4 s d'un côté (200 %) et en 16 s de l'autre (50 %). Positions et fantôme suivent
+// l'horloge réelle : chacun voit l'ami à sa vraie vitesse, sans retard qui s'accumule.
+func TestGhostFollowsFriendAtDifferentSpeeds(t *testing.T) {
+	runEndToEnd(t, false, [2]time.Duration{4 * time.Second, 16 * time.Second})
+}
+
+func runEndToEnd(t *testing.T, noGate bool, periods [2]time.Duration) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	quiet := log.New(io.Discard, "", 0)
@@ -73,6 +80,7 @@ func runEndToEnd(t *testing.T, noGate bool) {
 		f := &azrpc.Fake{Zone: 7, Center: [3]float32{float32(200 + 300*i), 0, 300}, NoGate: noGate,
 			PlayerModel: uint16(1 + i), // côté 0 : héros modèle 1, côté 1 : modèle 2
 			Team:        []azrpc.FakeMon{{EC: uint32(100 + i), Species: 656, Met: 12, Level: 5, HP: 19, HPMax: 19, Name: "Grenousse"}}}
+		f.Period = periods[i]
 		if !noGate {
 			// Côté 0 : le modèle de l'ami (2) est présent sur la carte (un PNJ l'utilise) ; côté 1, absent.
 			// Dans les deux cas le fantôme doit prendre le modèle du joueur local (sécurité de la sauvegarde).
