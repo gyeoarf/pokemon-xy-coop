@@ -15,6 +15,7 @@ import (
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/hub"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
 func freePort(t *testing.T) string {
@@ -172,7 +173,7 @@ func TestStep2Syncs(t *testing.T) {
 	go a.Run(ctx)
 	go b.Run(ctx)
 	pa, pb := dialPlugin(t, a.BridgeAddr), dialPlugin(t, b.BridgeAddr)
-	for !a.client.Connected() || !b.client.Connected() {
+	for !a.connected() || !b.connected() {
 		time.Sleep(20 * time.Millisecond)
 	}
 	b.say("rien") // attendre que chacun connaisse l'autre
@@ -221,4 +222,68 @@ func TestStep2Syncs(t *testing.T) {
 	pc.wait(t, 0, "GHOSTLOOK 1", 3*time.Second)
 	pc.wait(t, 0, "FMON 0 Grenousse", 3*time.Second)
 	pc.wait(t, 0, "CHAT * Lea applaudit", 3*time.Second)
+}
+
+// Soul Link relié à l'équipe lue (sans le jeu) : run créé par Léa, captures notées toutes seules chez
+// chacun, K.O. de Léa annoncé chez Tom avec le Pokémon à mettre au PC, rencontre ratée depuis le menu.
+func TestSoulLinkFromTeams(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	quiet := log.New(io.Discard, "", 0)
+	if testing.Verbose() {
+		quiet = log.Default()
+	}
+	zones.SetForTest(nil, []string{"", "", "", "", "", "", "", "", "Bourg Croquis", "", "", "", "Route 2"},
+		map[uint16]uint16{5: 8, 6: 12})
+	defer zones.SetForTest(nil, nil, nil)
+	hj, err := journal.Open(filepath.Join(t.TempDir(), "hub.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hj.Close()
+	haddr, err := hub.New("hub", hj, quiet).Listen(ctx, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Player{Name: "Lea", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
+	b := &Player{Name: "Tom", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
+	go a.Run(ctx)
+	go b.Run(ctx)
+	pa, pb := dialPlugin(t, a.BridgeAddr), dialPlugin(t, b.BridgeAddr)
+	for !a.connected() || !b.connected() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	b.say("rien")
+	pa.wait(t, 0, "CHAT Tom : rien", 5*time.Second)
+	pa.wait(t, 0, "SLL 0 Aucun run", 5*time.Second)
+
+	// Chacun a déjà son starter (Bourg Croquis) ; Léa crée le run : les deux starters sont liés.
+	pa.send(`TEAMJ [{"sp":650,"lv":5,"hp":20,"hpmax":20,"name":"Marisson","ec":11,"met":8}]`)
+	pb.send(`TEAMJ [{"sp":653,"lv":5,"hp":20,"hpmax":20,"name":"Feunnec","ec":21,"met":8},{"sp":1,"name":"Echange","ec":29,"met":12,"ht":true}]`)
+	time.Sleep(300 * time.Millisecond)
+	a.command("soullink nouveau")
+	pb.wait(t, 0, "SLL 1 Bourg Croquis : vivant | Lea Marisson, Moi Feunnec", 5*time.Second)
+	pa.wait(t, 0, "SLL 1 Bourg Croquis : vivant | Moi Marisson, Tom Feunnec", 5*time.Second)
+
+	// K.O. de Marisson chez Léa : le lien rompt, Tom est prévenu en jeu et doit mettre Feunnec au PC.
+	k := pb.n()
+	pa.send(`TEAMJ [{"sp":650,"lv":6,"hp":0,"hpmax":22,"name":"Marisson","ec":11,"met":8}]`)
+	pb.wait(t, k, "NOTIFY Soul Link : lien rompu a Bourg Croquis (K.O. de Marisson), mets Feunnec au PC", 5*time.Second)
+	pb.wait(t, k, "SLL 1 AU PC : Feunnec (lien rompu (K.O. de Marisson))", 5*time.Second)
+
+	// Tom rate sa rencontre sur la Route 2 (zone 6) depuis le menu du plugin.
+	pb.send("POS 6 0 0 0 0 0")
+	time.Sleep(200 * time.Millisecond)
+	k = pb.n()
+	pb.send("SLMISS")
+	pb.wait(t, k, "NOTIFY Rencontre ratee notee a Route 2.", 5*time.Second)
+	pa.wait(t, 0, "SLL 3 Route 2 : rompu | Moi -, Tom rate", 5*time.Second)
+	k = pb.n()
+	pb.send("SLMISS")
+	pb.wait(t, k, "NOTIFY Vous avez deja une rencontre a Route 2.", 5*time.Second)
+
+	// Le Pokémon échangé n'a jamais été noté.
+	if r := a.soulLinkStatus(); strings.Contains(r, "Echange") {
+		t.Fatalf("Pokémon échangé noté dans le run : %s", r)
+	}
 }

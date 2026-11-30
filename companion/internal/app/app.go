@@ -19,6 +19,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/peer"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/soullink"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
@@ -77,6 +78,15 @@ type Player struct {
 	helpOnce           sync.Once
 	rtt                time.Duration
 	game               string
+	sl                 soulState
+}
+
+// connected : relié à l'hôte (sûr depuis un autre fil d'exécution, tests).
+func (p *Player) connected() bool {
+	p.mu.Lock()
+	c := p.client
+	p.mu.Unlock()
+	return c != nil && c.Connected()
 }
 
 func (p *Player) nameOf(id string) string {
@@ -141,8 +151,10 @@ func (p *Player) Run(ctx context.Context) error {
 	}
 	p.myZone, p.friendZone = -1, -1
 	id := peerIDIn(dir)
+	p.mu.Lock()
 	p.client = &peer.Client{URL: p.URL, Journal: j, Log: p.Log,
 		Hello: proto.Hello{App: "coop/" + AppVersion, PeerID: id, Name: p.Name}}
+	p.mu.Unlock()
 
 	if p.UseBridge {
 		p.br = &bridge.Bridge{Log: p.Log}
@@ -191,7 +203,10 @@ func (p *Player) Run(ctx context.Context) error {
 					p.myTeam = team
 					p.mu.Unlock()
 					p.client.SendState(teamState(team))
+					p.soulLinkUpdate(true)
 				}
+			case "SLMISS": // menu Soul Link du plugin : rencontre ratée ici
+				p.br.Send("NOTIFY " + p.soulLinkMiss())
 			case "NEAR": // NEAR 1|0 du pilote : le joueur est devant l'ami ; relayé au plugin avec le nom de l'ami
 				if len(args) >= 1 {
 					p.setNear(args[0] == "1")
@@ -378,6 +393,9 @@ func (p *Player) Run(ctx context.Context) error {
 		}
 	}
 	cb.OnEvent = func(ev proto.Event) {
+		if strings.HasPrefix(ev.Kind, "sl_") {
+			p.soulLinkUpdate(ev.Kind == soullink.KindRun) // nouveau run : on y inscrit tout de suite l'équipe
+		}
 		switch ev.Kind {
 		case "chat":
 			var c proto.Chat
@@ -468,6 +486,10 @@ func (p *Player) replayToLocal() {
 	if near {
 		p.br.Send("NEAR 1 " + p.nameOf(friend))
 	}
+	p.sl.mu.Lock()
+	p.sl.sent = "" // le plugin a tout oublié
+	p.sl.mu.Unlock()
+	go p.soulLinkUpdate(false)
 }
 
 // showChat ajoute une ligne à l'historique, l'envoie au plugin, et la notifie en jeu si notify.
@@ -530,6 +552,9 @@ func (p *Player) command(c string) {
 		fmt.Println(p.soulLinkStatus())
 	case "soullink nouveau", "sl nouveau":
 		fmt.Println(p.newSoulLinkRun())
+		p.soulLinkUpdate(true)
+	case "soullink rate", "sl rate", "soullink raté", "sl raté":
+		fmt.Println(p.soulLinkMiss())
 	case "aide", "help", "?":
 		fmt.Println(helpText())
 	default:

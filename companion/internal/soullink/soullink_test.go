@@ -93,3 +93,68 @@ func TestLateCatchOnBrokenLink(t *testing.T) {
 		t.Fatalf("lien %v, B doit appliquer %v", run.Links[1].State, run.ToApply("B"))
 	}
 }
+
+// Boucle complète : l'équipe lue chez chaque joueur produit les événements, le registre les relit.
+func TestObserveFromTeams(t *testing.T) {
+	var g gen
+	evs := []proto.Event{g.ev("A", KindRun, RunData{Run: "r", Players: []string{"A", "B"}})}
+	step := func(who string, team []proto.TeamMon) []Out {
+		run := Build(evs).Runs["r"]
+		outs := Observe(run, who, team)
+		for _, o := range outs {
+			evs = append(evs, g.ev(who, o.Kind, o.Data))
+		}
+		return outs
+	}
+	starterA := proto.TeamMon{EC: 11, Species: 650, Name: "Marisson", MetLoc: 8, HP: 20, HPMax: 20}
+	starterB := proto.TeamMon{EC: 21, Species: 653, Name: "Feunnec", MetLoc: 8, HP: 20, HPMax: 20}
+	egg := proto.TeamMon{EC: 12, Egg: true, MetLoc: 30}
+	traded := proto.TeamMon{EC: 13, HT: true, MetLoc: 30, Name: "Echange"}
+	if o := step("A", []proto.TeamMon{starterA, egg, traded}); len(o) != 1 || o[0].Kind != KindCatch {
+		t.Fatalf("A : une seule capture attendue (ni œuf ni échangé), obtenu %+v", o)
+	}
+	if o := step("A", []proto.TeamMon{starterA}); len(o) != 0 {
+		t.Fatalf("capture redemandée : %+v", o)
+	}
+	step("B", []proto.TeamMon{starterB})
+	run := Build(evs).Runs["r"]
+	if run.Links[8].State != Alive {
+		t.Fatalf("lien du lieu 8 : %s", run.Links[8].State)
+	}
+	// B capture deux fois au lieu 12 : la seconde ne compte pas et doit être signalée.
+	b1 := proto.TeamMon{EC: 22, Name: "Chenipan", MetLoc: 12, HP: 10, HPMax: 10}
+	b2 := proto.TeamMon{EC: 23, Name: "Aspicot", MetLoc: 12, HP: 10, HPMax: 10}
+	step("B", []proto.TeamMon{starterB, b1})
+	step("B", []proto.TeamMon{starterB, b1, b2})
+	if o := step("B", []proto.TeamMon{starterB, b1, b2}); len(o) != 0 {
+		t.Fatalf("capture écartée redemandée en boucle : %+v", o)
+	}
+	run = Build(evs).Runs["r"]
+	if w := Warnings(run, "B", []proto.TeamMon{starterB, b1, b2}); len(w) != 1 || w[0].EC != 23 {
+		t.Fatalf("avertissement attendu pour Aspicot seulement : %+v", w)
+	}
+	// K.O. du starter de A : le lien 8 rompt, B doit mettre Feunnec au PC.
+	ko := starterA
+	ko.HP = 0
+	if o := step("A", []proto.TeamMon{ko}); len(o) != 1 || o[0].Kind != KindFaint {
+		t.Fatalf("K.O. attendu : %+v", o)
+	}
+	if o := step("A", []proto.TeamMon{ko}); len(o) != 0 {
+		t.Fatalf("K.O. redemandé : %+v", o)
+	}
+	run = Build(evs).Runs["r"]
+	if run.Links[8].State != Broken {
+		t.Fatal("le lien 8 devrait être rompu")
+	}
+	w := Warnings(run, "B", []proto.TeamMon{starterB, b1})
+	if len(w) != 1 || w[0].EC != 21 {
+		t.Fatalf("B doit être averti pour Feunnec : %+v", w)
+	}
+	if !run.Broken()[8] || len(run.Broken()) != 1 {
+		t.Fatalf("lieux rompus : %v", run.Broken())
+	}
+	// Un joueur hors du run n'émet rien.
+	if o := Observe(run, "C", []proto.TeamMon{{EC: 99, MetLoc: 5}}); o != nil {
+		t.Fatalf("joueur hors run : %+v", o)
+	}
+}

@@ -173,6 +173,26 @@ func Text(d []byte) []string {
 // Langues : numéro du fichier de texte dans a/0/7/.
 var Langs = map[string]string{"ja": "2", "en": "4", "fr": "5", "it": "6", "de": "7", "es": "8", "ko": "9"}
 
+// ZonePlaces renvoie, pour chaque numéro de zone, l'indice de son nom de lieu (en-tête de zone, +0x1C,
+// 10 bits). C'est la même numérotation que le « lieu de rencontre » des Pokémon (PK6, +0xDA) : le
+// Soul Link s'en sert pour noter une rencontre ratée sur la carte où est le joueur.
+func (r *Rom) ZonePlaces() (map[uint16]uint16, error) {
+	zd, err := r.ReadFile("a/0/1/2")
+	if err != nil {
+		return nil, err
+	}
+	zg, err := Garc(zd)
+	if err != nil || len(zg) == 0 {
+		return nil, errors.New("données de zone illisibles")
+	}
+	hdr := zg[len(zg)-1]
+	out := map[uint16]uint16{}
+	for z := 0; (z+1)*0x38 <= len(hdr); z++ {
+		out[uint16(z)] = le.Uint16(hdr[z*0x38+0x1C:]) & 0x3FF
+	}
+	return out, nil
+}
+
 // ZoneNames renvoie, pour chaque numéro de zone, le nom du lieu dans la langue demandée.
 // En-têtes de zone : dernier fichier de a/0/1/2, 0x38 octets par zone, indice du nom en +0x1C (10 bits).
 // Noms des lieux : fichier de texte 72 de a/0/7/<langue>.

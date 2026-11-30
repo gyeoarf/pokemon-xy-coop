@@ -3,7 +3,7 @@
 //
 // Pas de serveur central et pas d'état à part : le registre est une fonction pure des événements.
 // Deux joueurs qui ont le même journal ont donc le même registre, quel que soit l'ordre d'arrivée
-// des événements (tri par (at, origin, n)). Pas encore branché sur le jeu (étape 3).
+// des événements (tri par (at, origin, n)). Le compagnon le nourrit avec l'équipe lue dans le jeu (Observe) ; le jeu lui-même n'est pas encore modifié : le joueur met au PC les Pokémon signalés (Warnings).
 //
 // Règles (Soul Link Nuzlocke) :
 //   - Un « run » réunit des joueurs (événement sl_run).
@@ -86,11 +86,13 @@ type Link struct {
 }
 
 type Run struct {
-	ID      string
-	Name    string
-	Players []string
-	Links   map[uint16]*Link
-	Ignored []string // événements écartés (doublon de lieu, joueur hors run...), pour le diagnostic
+	ID       string
+	Name     string
+	Players  []string
+	Links    map[uint16]*Link
+	Ignored  []string          // événements écartés (doublon de lieu, joueur hors run...), pour le diagnostic
+	Seen     map[uint32]bool   // tout Pokémon déjà annoncé (sl_catch), retenu ou non
+	Rejected map[uint32]string // capture écartée (pas la première rencontre du lieu) -> joueur
 }
 
 type Registry struct {
@@ -136,7 +138,8 @@ func (r *Registry) apply(ev proto.Event) {
 		if json.Unmarshal(ev.Data, &d) != nil || r.Runs[d.Run] != nil || len(d.Players) < 2 {
 			return
 		}
-		r.Runs[d.Run] = &Run{ID: d.Run, Name: d.Name, Players: d.Players, Links: map[uint16]*Link{}}
+		r.Runs[d.Run] = &Run{ID: d.Run, Name: d.Name, Players: d.Players, Links: map[uint16]*Link{},
+			Seen: map[uint32]bool{}, Rejected: map[uint32]string{}}
 		r.Last = d.Run
 		return
 	}
@@ -154,13 +157,16 @@ func (r *Registry) apply(ev proto.Event) {
 		if json.Unmarshal(ev.Data, &d) != nil {
 			return
 		}
-		if run.find(d.EC) != nil {
+		already := run.Seen[d.EC]
+		run.Seen[d.EC] = true
+		if already || run.find(d.EC) != nil {
 			run.Ignored = append(run.Ignored, fmt.Sprintf("capture déjà connue (%08X)", d.EC))
 			return
 		}
 		l := run.link(d.Loc)
 		if l.Mons[ev.Origin] != nil || l.Missed[ev.Origin] {
 			run.Ignored = append(run.Ignored, fmt.Sprintf("lieu %d : pas la première rencontre de %s", d.Loc, ev.Origin))
+			run.Rejected[d.EC] = ev.Origin
 			return
 		}
 		l.Mons[ev.Origin] = &Mon{Player: ev.Origin, EC: d.EC, Species: d.Species, Name: d.Name}
@@ -265,6 +271,9 @@ func (run *Run) Locs() []uint16 {
 	return locs
 }
 
+// PlaceName : nom d'un lieu de rencontre (le compagnon y met les noms lus dans le jeu du joueur).
+var PlaceName = func(loc uint16) string { return fmt.Sprintf("lieu %d", loc) }
+
 // Summary : texte lisible du run (fenêtre coop). names donne le nom d'un peer_id.
 func (run *Run) Summary(names func(string) string) string {
 	var b strings.Builder
@@ -276,7 +285,7 @@ func (run *Run) Summary(names func(string) string) string {
 	fmt.Fprintf(&b, " (%s) : %d lieu(x)\n", strings.Join(ps, ", "), len(run.Links))
 	for _, loc := range run.Locs() {
 		l := run.Links[loc]
-		fmt.Fprintf(&b, "  lieu %d, %s", loc, l.State)
+		fmt.Fprintf(&b, "  %s, %s", PlaceName(loc), l.State)
 		if l.Cause != "" {
 			fmt.Fprintf(&b, " (%s)", l.Cause)
 		}
@@ -290,4 +299,80 @@ func (run *Run) Summary(names func(string) string) string {
 		b.WriteString("\n")
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// Out : événement à émettre dans le journal.
+type Out struct {
+	Kind string
+	Data any
+}
+
+// Observe compare l'équipe lue dans le jeu au registre et renvoie les événements à émettre :
+//   - sl_catch pour un Pokémon jamais annoncé (pas un œuf, pas échangé, lieu de rencontre connu) ;
+//   - sl_faint pour un Pokémon du run à 0 PV.
+//
+// Fonction pure : le compagnon l'appelle à chaque équipe reçue ; une fois l'événement journalisé, le
+// registre recalculé ne le redemande plus.
+func Observe(run *Run, me string, team []proto.TeamMon) []Out {
+	if run == nil || !run.member(me) {
+		return nil
+	}
+	var out []Out
+	for _, m := range team {
+		if m.EC == 0 || m.Egg {
+			continue
+		}
+		if !run.Seen[m.EC] {
+			if m.HT || m.MetLoc == 0 {
+				continue
+			}
+			out = append(out, Out{KindCatch, CatchData{Run: run.ID, Loc: m.MetLoc, EC: m.EC, Species: m.Species, Name: m.Name}})
+			continue
+		}
+		if mon := run.find(m.EC); mon != nil && mon.Player == me && !mon.Fainted && m.HPMax > 0 && m.HP == 0 {
+			out = append(out, Out{KindFaint, MonRef{Run: run.ID, EC: m.EC}})
+		}
+	}
+	return out
+}
+
+// Warning : Pokémon de l'équipe qu'il ne faut plus utiliser.
+type Warning struct {
+	EC     uint32
+	Name   string
+	Loc    uint16
+	Reason string // « lien rompu (K.O. de X) » ou « pas la première rencontre du lieu »
+}
+
+// Warnings : Pokémon de l'équipe de me qui sont dans un lien rompu, ou dont la capture ne compte pas.
+// Tant que le jeu n'est pas modifié (étape 3), c'est au joueur de les mettre au PC.
+func Warnings(run *Run, me string, team []proto.TeamMon) []Warning {
+	if run == nil {
+		return nil
+	}
+	var out []Warning
+	for _, m := range team {
+		if m.EC == 0 {
+			continue
+		}
+		if l := run.linkOf(m.EC); l != nil && l.State == Broken {
+			if mon := l.Mons[me]; mon != nil && mon.EC == m.EC {
+				out = append(out, Warning{EC: m.EC, Name: m.Name, Loc: l.Loc, Reason: "lien rompu (" + l.Cause + ")"})
+			}
+		} else if run.Rejected[m.EC] == me {
+			out = append(out, Warning{EC: m.EC, Name: m.Name, Loc: m.MetLoc, Reason: "pas la première rencontre du lieu"})
+		}
+	}
+	return out
+}
+
+// Broken : lieux dont le lien est rompu (pour annoncer une rupture une seule fois).
+func (run *Run) Broken() map[uint16]bool {
+	out := map[uint16]bool{}
+	for loc, l := range run.Links {
+		if l.State == Broken {
+			out[loc] = true
+		}
+	}
+	return out
 }

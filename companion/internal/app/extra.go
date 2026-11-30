@@ -106,14 +106,15 @@ func helpText() string {
 	}
 	return "Tapez un message puis Entrée pour l'envoyer à l'ami.\n" +
 		"Emotes : " + strings.Join(ids, " ") + "\n" +
-		"/equipe : équipe de l'ami ; /soullink : registre Soul Link ; /aide : cette aide"
+		"/equipe : équipe de l'ami ; /soullink : registre Soul Link ; /soullink nouveau : nouveau run avec l'ami ;\n" +
+		"/soullink rate : rencontre ratée sur la carte où vous êtes ; /aide : cette aide"
 }
 
 // soulLinkStatus : état du dernier run Soul Link, recalculé depuis le journal.
 func (p *Player) soulLinkStatus() string {
 	r := soullink.Build(p.client.Journal.All())
 	if r.Last == "" {
-		return "Aucun run Soul Link. « /soullink nouveau » en crée un avec l'ami (pas encore relié au jeu)."
+		return "Aucun run Soul Link. « /soullink nouveau » en crée un avec l'ami : captures et K.O. sont ensuite notés tout seuls."
 	}
 	return r.Runs[r.Last].Summary(p.nameOf)
 }

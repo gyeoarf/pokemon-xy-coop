@@ -13,7 +13,7 @@ import (
 )
 
 // Noms des lieux : lus une seule fois dans le jeu du joueur (son propre fichier .3ds, sur sa machine),
-// écrits dans le dossier de données (zones.json, places.json). Rien n'est copié ni envoyé.
+// écrits dans le dossier de données (zones.json, places.json, zoneplaces.json). Rien n'est copié ni envoyé.
 
 func zonesFile() string { return filepath.Join(app.DataDir(), "zones.json") }
 
@@ -51,12 +51,18 @@ func writePlaceNames(rom, lang string) (int, error) {
 		pb, _ := json.MarshalIndent(places, "", " ")
 		os.WriteFile(filepath.Join(app.DataDir(), "places.json"), pb, 0o644)
 	}
+	if zp, err := r.ZonePlaces(); err == nil { // Soul Link : rencontre ratée notée au lieu de la carte
+		zb, _ := json.Marshal(zp)
+		os.WriteFile(filepath.Join(app.DataDir(), "zoneplaces.json"), zb, 0o644)
+	}
 	return len(names), nil
 }
 
 // askPlaceNames : au premier lancement, propose de lire les noms des lieux dans le jeu du joueur.
 func askPlaceNames(ask func(string) string) {
-	if _, err := os.Stat(zonesFile()); err == nil {
+	_, e1 := os.Stat(zonesFile())
+	_, e2 := os.Stat(filepath.Join(app.DataDir(), "zoneplaces.json")) // ajouté en 0.7 (Soul Link)
+	if e1 == nil && e2 == nil {
 		return
 	}
 	fmt.Println()

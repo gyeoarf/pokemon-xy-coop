@@ -94,6 +94,7 @@ func monFromPK6(p, st []byte, name string) Mon {
 		Status: le.Uint32(st), Level: st[4], HP: le.Uint16(st[8:]), HPMax: le.Uint16(st[10:]),
 		EC: le.Uint32(p[0x00:]), Ability: uint16(p[0x14]), Nature: p[0x1C],
 		Gender: (p[0x1D] >> 1) & 3, Form: p[0x1D] >> 3, Ball: p[0xDC], MetLoc: le.Uint16(p[0xDA:]),
+		HT: p[0x93] != 0, // dresseur actuel (0 = dresseur d'origine)
 	}
 	for i := 0; i < 4; i++ {
 		if mv := le.Uint16(p[0x5A+2*i:]); mv != 0 {

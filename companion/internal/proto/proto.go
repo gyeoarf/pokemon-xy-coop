@@ -200,4 +200,5 @@ type TeamMon struct {
 	Ball    uint8    `json:"ball,omitempty"`
 	MetLoc  uint16   `json:"met,omitempty"` // lieu de rencontre (Soul Link : appariement par lieu)
 	Egg     bool     `json:"egg,omitempty"`
+	HT      bool     `json:"ht,omitempty"` // échangé : son dresseur actuel n'est pas le dresseur d'origine (Soul Link : ne compte pas)
 }
