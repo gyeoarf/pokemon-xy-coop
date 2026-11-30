@@ -4,8 +4,8 @@ import (
 	"testing"
 )
 
-// Ami garçon chez une joueuse : tenue demandée en mode léger (octet 3 à 0), attendue, puis personnage
-// créé avec le modèle du héros. Le faux jeu fige si l'une des étapes manque, comme le vrai.
+// Ami garçon chez une joueuse : tenue demandée telle quelle (octet 3 à 1 comme chez l'ami), attendue,
+// puis personnage créé avec le modèle du héros. Le faux jeu fige si l'une des étapes manque, comme le vrai.
 func TestSpawnGhostOutfit(t *testing.T) {
 	f := &Fake{Zone: 12, PlayerModel: 1, NPCModel: 0x30}
 	addr, err := StartFake("127.0.0.1:0", f)
@@ -59,16 +59,13 @@ func TestSpawnGhostOutfit(t *testing.T) {
 		t.Fatalf("figé %v, modèle %d, identifiant %#x", f.Frozen(), f.CreatedModel(), g.EventID)
 	}
 	asked, _ := f.Outfits()
-	if len(asked) != 1 || asked[0][3] != 0 || asked[0][1] != 1 {
+	if len(asked) != 1 || asked[0][3] != 1 || asked[0][1] != 1 {
 		t.Fatalf("tenue demandée : %x", asked)
-	}
-	if look[3] != 1 {
-		t.Fatal("apparence de l'appelant modifiée")
 	}
 	if err := c.ReleaseOutfit(2, look); err != nil {
 		t.Fatal(err)
 	}
-	if _, freed := f.Outfits(); len(freed) != 1 || freed[0][3] != 0 {
+	if _, freed := f.Outfits(); len(freed) != 1 || freed[0][3] != 1 {
 		t.Fatalf("tenue libérée : %x", freed)
 	}
 }

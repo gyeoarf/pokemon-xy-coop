@@ -182,9 +182,11 @@ ces tables tout seul quand une version en ajoute une.
 - Un fantôme simple déjà présent est remplacé dès que l'apparence de l'ami est connue.
 - Ami de l'autre sexe (ESSAI, désactivé par défaut, `COOP_AUTRE_SEXE=1` ou `rpcpilot -autre-sexe`) : il faut
   l'apparence complète. Le pilote charge le modèle de l'ami, demande sa tenue au gestionnaire de ressources
-  (0x19A704) en mode léger (octet 3 de l'en-tête à 0 ; la valeur 1 du joueur fait planter le jeu), attend
-  qu'elle soit chargée (5 s au plus), puis crée le personnage avec exactement la même apparence. Sinon, repli
-  sur le double du joueur local. Pas encore validé dans le jeu.
+  (0x19A704) avec l'apparence telle que l'ami l'envoie (en-tête inchangé, liste complète de 0x40 octets
+  obligatoire), attend qu'elle soit chargée (5 s au plus, 2 s en pratique), puis crée le personnage avec
+  exactement la même apparence. Sinon, repli sur le double du joueur local. Une seule tenue d'ami par carte
+  (le jeu n'a que 2 emplacements pour les tenues complètes). Vérifié par appels directs dans X et Y ;
+  le pilote complet reste à essayer avec deux jeux, puis sur une grosse carte (Illumis).
 - Vérifié à deux jeux avec deux héros garçons.
 - Garçon et fille ensemble (essayé avec une vraie partie fille) : le jeu ne construit PAS le personnage de
   l'autre sexe, ses pièces n'étant pas chargées. Le pilote le refuse donc d'emblée et garde l'apparence

@@ -251,8 +251,8 @@ func (f *Fake) frame() {
 			return
 		}
 		h := append([]byte{}, f.read(r1, lookHead)...)
-		if fn == fnOutfitRequest && h[3] == 1 {
-			f.frozen = true // mode « joueur » : deuxième jeu de tas impossible, plantage (vu le 30/11)
+		if fn == fnOutfitRequest && le.Uint16(f.read(le.Uint32(f.read(r1+lookHead, 4))+lookItemsV9, 2)) == 0 {
+			f.frozen = true // liste tronquée à 0x30 : plantage vu sur le Mac le 30/11
 			return
 		}
 		for i := uint32(0); i < outfitEntries; i++ {

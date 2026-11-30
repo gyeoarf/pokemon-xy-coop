@@ -15,9 +15,13 @@ import (
 //   - demande 0x19A704(resMgr, apparence), libération 0x19A6FC(resMgr, apparence) ;
 //   - table des tenues : 20 entrées de 16 octets en resMgr+0x1DF8 : +0 demande (1 charger, 4 libérer),
 //     +1 état (0 libre, 2 en cours, 3 chargée, 5 libération), +4 les 8 octets d'en-tête, +0xC copie de la liste ;
-//   - l'octet 3 de l'en-tête vaut 1 chez le joueur (mode « joueur » : deux tas dédiés, impossibles à
-//     créer une seconde fois : plantage « Undefined Instruction, LR = 0x46F390 »). Les dresseurs habillables
-//     du jeu utilisent 0 (mode léger) : on force 0, à l'identique pour la demande et pour la création.
+//   - l'apparence est passée telle que l'ami l'envoie, octet 3 de l'en-tête compris (1 = mode complet,
+//     comme chez le joueur). Le mode léger (0) étire les cheveux longs de l'héroïne. Le mode complet n'a
+//     que 2 emplacements (joueur + un ami) : une seule tenue d'ami par carte. Liste complète (0x40)
+//     obligatoire : le plantage du premier essai venait d'une liste tronquée à 0x30.
+//   - VÉRIFIÉ dans le jeu le 30/11 par le fil du Mac (appels directs, X et Y, dans les deux sens) :
+//     état 3 en 2 s environ, personnage complet à l'écran. Non testé : grosse carte (Illumis),
+//     marche et course, sauvegarde avec ce personnage, libération.
 //
 // La table est reconstruite par le jeu à chaque changement de carte : tout refaire sur la nouvelle carte.
 const (
@@ -32,9 +36,9 @@ const (
 // OutfitTimeout : délai maximal de chargement d'une tenue demandée.
 var OutfitTimeout = 5 * time.Second
 
-// lightLook renvoie l'apparence de l'ami en mode léger (octet 3 de l'en-tête à 0), après vérification
-// qu'elle est complète et cohérente avec le modèle (octet 1 : 1 garçon, 0 fille ; modèle 2 garçon, 1 fille).
-func lightLook(model uint16, look []byte) ([]byte, error) {
+// friendOutfit vérifie que l'apparence de l'ami est complète et cohérente avec le modèle (octet 1 :
+// 1 garçon, 0 fille ; modèle 2 garçon, 1 fille) et en renvoie une copie, inchangée.
+func friendOutfit(model uint16, look []byte) ([]byte, error) {
 	if !LookFull(look) {
 		return nil, errors.New("apparence de l'ami incomplète (kit 0.9.x en face ?)")
 	}
@@ -45,9 +49,7 @@ func lightLook(model uint16, look []byte) ([]byte, error) {
 	if g, ok := want[model]; !ok || look[1] != g {
 		return nil, fmt.Errorf("apparence (sexe %d) et modèle %d de l'ami ne correspondent pas", look[1], model)
 	}
-	l := append([]byte{}, look...)
-	l[3] = 0
-	return l, nil
+	return append([]byte{}, look...), nil
 }
 
 // writeLook écrit {en-tête, pointeur vers la liste, liste} en scratchLook et renvoie son adresse.
@@ -87,11 +89,11 @@ func (c *Client) outfitState(rm uint32, head []byte) (byte, error) {
 }
 
 // SpawnGhostOutfit crée le personnage de l'ami de l'autre sexe : modèle chargé, tenue demandée puis
-// attendue (mode léger), et création avec exactement la même apparence. En cas d'échec, rien n'est
+// attendue, et création avec exactement la même apparence. En cas d'échec, rien n'est
 // créé (ou l'emplacement est libéré) et l'appelant se rabat sur le double du joueur local.
 func (c *Client) SpawnGhostOutfit(player Slot, zone uint16, model uint16, look []byte) (Slot, error) {
 	var g Slot
-	l, err := lightLook(model, look)
+	l, err := friendOutfit(model, look)
 	if err != nil {
 		return g, err
 	}
@@ -157,7 +159,7 @@ func (c *Client) SpawnGhostOutfit(player Slot, zone uint16, model uint16, look [
 
 // ReleaseOutfit rend au jeu une tenue demandée par SpawnGhostOutfit (après avoir libéré l'emplacement).
 func (c *Client) ReleaseOutfit(model uint16, look []byte) error {
-	l, err := lightLook(model, look)
+	l, err := friendOutfit(model, look)
 	if err != nil {
 		return err
 	}
