@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.8, KIT À ESSAYER. Vu dans le vrai jeu (deux jeux sur le Mac de
+Version de test 0.8.1, KIT À ESSAYER. Vu dans le vrai jeu (deux jeux sur le Mac de
 l'organisateur) : les combats par le salon, le Soul Link (captures notées, rencontre ratée,
 lien rompu annoncé, blocage à 0 PV gardé après sauvegarde). Pas encore vu : le nouvel écran
 d'équipe de l'ami, la page Soul Link du plugin, un échange, deux ordinateurs éloignés.
@@ -10,6 +10,10 @@ Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
+
+Nouveau dans la 0.8.1 :
+- Noms des espèces et des natures corrigés (la 0.8 lisait le mauvais fichier du jeu et affichait
+  des numéros). coop relit tout seul votre fichier du jeu au lancement.
 
 Nouveau dans la 0.8 :
 - « Voir son équipe » (A devant l'ami, ou Select > Ami) ouvre un écran façon écran Pokémon du
@@ -338,8 +342,8 @@ soin au Centre Pokémon avec le blocage.
 Nouveautés de la 0.8, vérifiées seulement par les tests automatiques (jamais vues dans le
 vrai jeu) : l'écran d'équipe de l'ami compile, la place des cartes et le déplacement du curseur
 sont testés sur l'ordinateur, ainsi que la lecture des lignes de détail envoyées par coop. Les
-noms des attaques, talents et objets viennent de fichiers du jeu dont le numéro est supposé,
-pas encore contrôlé : si un nom est faux ou bizarre, dites-le à l'organisateur.
+numéros des fichiers de noms (attaques, talents, objets, espèces, natures) ont été contrôlés
+dans X et Y le 30/11 ; leur affichage dans l'écran reste à voir.
 
 Nouveautés de la 0.7, vérifiées par les tests automatiques :
 - Soul Link de bout en bout entre deux compagnons, avec des équipes simulées : captures

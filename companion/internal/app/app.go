@@ -24,7 +24,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.8.0"
+var AppVersion = "0.8.1"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {

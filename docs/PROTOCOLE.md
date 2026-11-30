@@ -153,9 +153,11 @@ en +0x1C sur 10 bits) ; noms = fichier de texte 72 de `a/0/7/<langue>` (2 ja, 4 
 ## Noms des attaques, talents, objets (écran d'équipe, 0.8)
 
 `coop lieux` écrit aussi `names.json` (listes `attaques`, `talents`, `objets`, `especes`, `natures`) lus dans les
-textes du jeu du joueur (`a/0/7/<langue>`, fichiers 13, 34, 96, 98, 51 d'après les outils publics de X/Y [H, à
-vérifier sur un vrai jeu ; 72 = lieux, déjà vérifié]). Un fichier dont le nombre d'entrées ne colle pas est
-ignoré : le détail affiche alors « attaque 33 ». Le compagnon retient le fichier du jeu (`jeu.json`) et relit
+textes du jeu du joueur (`a/0/7/<langue>`), fichiers vérifiés sur X (fr) et Y (en) 1.0 le 30/11 [V] :
+13 attaques (618 entrées), 34 talents (189), 96 objets (718 ; le 98 est une seconde liste d'objets),
+80 espèces (800, 0 = Œuf), 47 natures (26, la dernière est un gabarit retiré ; le 51 = rubans) ; 72 = lieux.
+La clé `_version` (2 depuis la 0.8.1) fait relire le fichier quand les numéros changent. Un fichier dont le
+nombre d'entrées ne colle pas est ignoré : le détail affiche alors « attaque 33 ». Le compagnon retient le fichier du jeu (`jeu.json`) et relit
 ces tables tout seul quand une version en ajoute une.
 
 ## Apparence réelle de l'ami (tenue, coiffure, garçon ou fille)

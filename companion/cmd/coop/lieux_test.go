@@ -2,7 +2,10 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/app"
 )
 
 func TestCleanPath(t *testing.T) {
@@ -28,5 +31,19 @@ func TestEnsurePlaceNamesNonInteractive(t *testing.T) {
 	os.WriteFile(romChoiceFile(), []byte(`{"rom":"/nulle/part.3ds","langue":"fr"}`), 0o644)
 	if refreshFromRemembered() {
 		t.Fatal("jeu retenu introuvable : la relecture doit échouer sans planter")
+	}
+}
+
+// names.json de la 0.8 (sans version : espèces et natures lues au mauvais numéro) doit être relu.
+func TestNamesVersion(t *testing.T) {
+	t.Setenv("COOP_DATA_DIR", t.TempDir())
+	p := filepath.Join(app.DataDir(), "names.json")
+	os.WriteFile(p, []byte(`{"attaques":["-","Ecras'Face"]}`), 0o644)
+	if namesCurrent() {
+		t.Fatal("names.json de la 0.8 pris pour à jour")
+	}
+	os.WriteFile(p, []byte(`{"attaques":["-"],"_version":["`+namesVersion+`"]}`), 0o644)
+	if !namesCurrent() {
+		t.Fatal("names.json à jour non reconnu")
 	}
 }

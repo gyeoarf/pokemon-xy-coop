@@ -57,6 +57,7 @@ func writePlaceNames(rom, lang string) (int, error) {
 		os.WriteFile(filepath.Join(app.DataDir(), "zoneplaces.json"), zb, 0o644)
 	}
 	if gn, err := r.GameNames(lang); err == nil { // attaques, talents, objets... (écran d'équipe de l'ami)
+		gn[namesVersionKey] = []string{namesVersion}
 		nb, _ := json.Marshal(gn)
 		os.WriteFile(filepath.Join(app.DataDir(), "names.json"), nb, 0o644)
 	}
@@ -74,11 +75,27 @@ type romChoice struct {
 
 func romChoiceFile() string { return filepath.Join(app.DataDir(), "jeu.json") }
 
+// Version des tables de names.json : à augmenter quand les fichiers lus changent, pour que coop les
+// relise tout seul. 2 = 0.8.1 (espèces 80 et natures 47, vérifiés en jeu ; la 0.8 lisait 98 et 51).
+const namesVersionKey, namesVersion = "_version", "2"
+
+func namesCurrent() bool {
+	b, err := os.ReadFile(filepath.Join(app.DataDir(), "names.json"))
+	if err != nil {
+		return false
+	}
+	var m map[string][]string
+	if json.Unmarshal(b, &m) != nil {
+		return false
+	}
+	v := m[namesVersionKey]
+	return len(v) == 1 && v[0] == namesVersion
+}
+
 func placeFilesPresent() bool {
 	_, e1 := os.Stat(zonesFile())
 	_, e2 := os.Stat(filepath.Join(app.DataDir(), "zoneplaces.json")) // ajouté en 0.7 (Soul Link)
-	_, e3 := os.Stat(filepath.Join(app.DataDir(), "names.json"))      // ajouté en 0.8 (écran d'équipe)
-	return e1 == nil && e2 == nil && e3 == nil
+	return e1 == nil && e2 == nil && namesCurrent()                   // names.json : 0.8 (écran d'équipe)
 }
 
 // refreshFromRemembered relit les tables dans le jeu déjà donné une fois (jeu.json), sans rien demander.

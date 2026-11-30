@@ -248,9 +248,10 @@ func (r *Rom) PlaceNames(lang string) ([]string, error) {
 }
 
 // GameNames : noms tirés des textes du jeu du joueur, dans sa langue (fichiers de a/0/7/<langue>).
-// Indices des fichiers d'après les outils publics de X/Y [H, à vérifier sur un vrai jeu] : 13 attaques,
-// 34 talents, 96 objets, 98 espèces, 51 natures. Un fichier dont le nombre d'entrées ne colle pas est
-// ignoré (le compagnon affiche alors des numéros).
+// Indices des fichiers vérifiés sur X (fr) et Y (en) 1.0 le 30/11/2026 [V] : 13 attaques (618 entrées),
+// 34 talents (189), 96 objets (718 ; le 98 est une seconde liste d'objets), 80 espèces (800, 0 = Œuf),
+// 47 natures (26, la dernière est un gabarit de texte, retirée ; le 51 contient les rubans).
+// Un fichier dont le nombre d'entrées ne colle pas est ignoré (le compagnon affiche alors des numéros).
 func (r *Rom) GameNames(lang string) (map[string][]string, error) {
 	n, ok := Langs[lang]
 	if !ok {
@@ -268,7 +269,7 @@ func (r *Rom) GameNames(lang string) (map[string][]string, error) {
 		key      string
 		file     int
 		min, max int
-	}{{"attaques", 13, 617, 640}, {"talents", 34, 188, 200}, {"objets", 96, 717, 800}, {"especes", 98, 721, 740}, {"natures", 51, 25, 25}}
+	}{{"attaques", 13, 617, 640}, {"talents", 34, 188, 200}, {"objets", 96, 717, 800}, {"especes", 80, 722, 820}, {"natures", 47, 25, 26}}
 	out := map[string][]string{}
 	for _, w := range want {
 		if w.file >= len(tg) {
@@ -276,6 +277,9 @@ func (r *Rom) GameNames(lang string) (map[string][]string, error) {
 		}
 		t := Text(tg[w.file])
 		if len(t) >= w.min && len(t) <= w.max {
+			if w.key == "natures" && len(t) > 25 {
+				t = t[:25] // 26e entrée : gabarit de texte, pas une nature
+			}
 			out[w.key] = t
 		}
 	}
