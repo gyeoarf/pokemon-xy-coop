@@ -1,12 +1,27 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.6 (prototype des étapes 1 et 2). Deux joueurs, chacun sur son ordinateur
+Version de test 0.7, KIT À ESSAYER : ses nouveautés (Soul Link, reprise des échanges après
+une coupure) passent tous les tests automatiques mais n'ont pas encore été vues dans le vrai
+jeu. Le dernier kit vérifié dans le vrai jeu est le 0.6 : en cas de souci, reprenez-le.
+Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
 
-Nouveau dans la 0.6 :
+Nouveau dans la 0.7 (à essayer) :
+- Soul Link (début de l'étape 3, voir section 7) : une fois le run créé, chaque capture et
+  chaque K.O. sont notés tout seuls. Quand un lien casse, vous êtes prévenus tous les deux
+  en jeu, avec le Pokémon à mettre au PC. Nouvelle page « Soul Link » dans le menu de l'ami
+  (A devant lui, ou Select > Ami). Le jeu lui-même n'est pas modifié : c'est vous qui rangez
+  au PC les Pokémon signalés.
+- Échanges et combats : si internet coupe quelques secondes pendant un échange, le lien
+  se refait tout seul sans vous sortir du salon d'Azahar (vérifié par les tests avec le vrai
+  salon d'Azahar, pas encore dans le jeu).
+- Si vous aviez déjà donné votre fichier du jeu à la 0.6, coop le redemande une fois (il y lit
+  en plus le lieu de chaque carte, pour le Soul Link).
+
+Déjà dans la 0.6 (kit vérifié) :
 - Avec le plugin (étape 2c) : debout juste devant le héros de l'ami, tournez-vous vers lui
   et appuyez sur A. Un menu s'ouvre : voir son équipe (niveau, PV, nature, attaques),
   messages, emotes (Coucou, Bravo, Merci...), échanges (bientôt). Voir section 7.
@@ -203,7 +218,7 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
 - Il traverse les murs et les personnages. C'est voulu.
 - Menu de l'ami (plugin seulement) : arrêtez-vous sur la case juste à côté de lui, tournez-
   vous vers lui ; « A : <nom> » apparaît en bas à droite de l'écran du haut. Appuyez sur A :
-  le jeu se met en pause et le menu s'ouvre (voir son équipe, messages, emotes). Le même
+  le jeu se met en pause et le menu s'ouvre (voir son équipe, messages, emotes, Soul Link). Le même
   menu est aussi dans le menu Select, dossier « Ami ». Limite connue : « A : <nom> » peut
   s'afficher pendant un dialogue du jeu ; finissez le dialogue avant d'appuyer sur A.
 - Ancien mode, si le nouveau pose problème (jeu figé, personnage absent) : relancez coop
@@ -222,11 +237,28 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
   (notification en jeu, et page « Messages » du menu). Emotes : /salut, /bravo, /merci, /oui,
   /non, /attends, /suis, /rire, /gg, /aide (liste : /aide). /equipe montre l'équipe de l'ami
   dans la fenêtre coop.
+- Soul Link (0.7, à essayer). Les deux joueurs connectés, l'un tape /soullink nouveau dans
+  la fenêtre coop. Ensuite :
+    - chaque Pokémon qui arrive dans votre équipe est noté avec son lieu de rencontre (le
+      starter compte aussi, à son lieu de rencontre). Seule la première rencontre de chaque lieu compte ;
+      les œufs et les Pokémon échangés ne comptent pas. Vos deux Pokémon du même lieu sont liés ;
+    - si l'un des deux tombe K.O., le lien casse : une notification arrive chez vous deux,
+      par exemple « lien rompu a Route 2 (K.O. de Passerouge), mets Chenipan au PC » ;
+    - rencontre ratée (Pokémon mis K.O. ou en fuite avant la capture) : menu de l'ami >
+      Soul Link > « Rencontre ratee ici », ou /soullink rate dans la fenêtre coop. Le lien
+      de ce lieu casse aussi ;
+    - la page Soul Link liste d'abord les Pokémon à mettre au PC, puis chaque lieu ;
+      /soullink donne le même état dans la fenêtre coop.
+  Limites : le jeu n'est pas encore modifié (pas de Pokémon bloqué automatiquement : rangez-
+  le vous-même). Seule l'équipe est lue : une capture envoyée directement au PC (équipe
+  pleine) n'est notée que quand elle rejoint l'équipe. Un K.O. soigné en moins de 3 secondes
+  pourrait passer inaperçu.
 - Échanges et combats (essai, pas encore vérifié dans le jeu) : l'hôte ouvre dans Azahar
   « Multiplayer > Host Room » (port 24872, laissez le reste). L'ami ouvre « Multiplayer >
   Direct Connect to Room », adresse 127.0.0.1, port 24872. Chacun choisit un pseudo de 4
   lettres ou plus, différent de l'autre. Ensuite, dans le jeu, écran du bas, « Passants » :
   touchez votre ami, puis Échange ou Combat. Faites une copie de la sauvegarde avant (section 6).
+  Depuis la 0.7, une coupure d'internet de quelques secondes ne vous sort plus du salon.
 - Sauvegarde : voir la section 6.
 - Vélo et rollers : pas testés.
 
@@ -256,8 +288,18 @@ La fenêtre se ferme aussitôt
 Pour signaler un problème : envoyez à l'organisateur une capture de la fenêtre coop.
 
 
-9. CE QUI A ÉTÉ VÉRIFIÉ OU NON (29/11/2026)
+9. CE QUI A ÉTÉ VÉRIFIÉ OU NON (30/11/2026)
 -------------------------------------------
+
+Nouveautés de la 0.7, vérifiées seulement par les tests automatiques (pas dans le jeu) :
+- Soul Link de bout en bout entre deux compagnons, avec des équipes simulées : captures
+  notées, œuf et Pokémon échangé ignorés, seconde capture d'un lieu signalée, K.O. annoncé
+  chez l'autre avec le Pokémon à mettre au PC, rencontre ratée depuis le menu du plugin.
+- Salon d'échange : vrai serveur de salon d'Azahar et deux vrais membres, coupure de 3 s au
+  milieu de 2000 paquets dans chaque sens : personne n'est sorti du salon, rien de perdu.
+- La page Soul Link du plugin compile ; elle n'a jamais été affichée dans le vrai jeu.
+- Pas encore vérifié : que le « lieu de rencontre » noté dans chaque Pokémon correspond bien
+  au lieu de la carte (utilisé pour une rencontre ratée), dans le vrai jeu.
 
 Vérifié :
 - Le transport : le lien Cloudflare entre Windows et macOS, 30 minutes sans perte ni
