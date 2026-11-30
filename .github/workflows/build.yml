@@ -69,15 +69,45 @@ jobs:
             ext=""; [ "$os" = windows ] && ext=".exe"
             GOOS=$os GOARCH=$arch go build -trimpath -ldflags "$LDF" -o "../dist/coop-$os-$arch$ext" ./cmd/coop
           done
+          # Fenêtre Windows (Wails, sans cgo : se compile depuis Linux)
+          GOOS=windows GOARCH=amd64 go vet -tags desktop,production ./cmd/fenetre
+          GOOS=windows GOARCH=amd64 go build -trimpath -tags desktop,production -ldflags "$LDF -H windowsgui" -o ../dist/coop-fenetre-windows-amd64.exe ./cmd/fenetre
           ls -la ../dist
       - uses: actions/upload-artifact@v4
         with:
           name: companion
           path: dist/
 
+  fenetre-mac:
+    name: Fenêtre macOS (Wails, cgo : sur un Mac de GitHub)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/go.mod
+          cache-dependency-path: companion/go.sum
+      - name: Compilation (Apple et Intel)
+        working-directory: companion
+        env:
+          CGO_ENABLED: "1"
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          LDF="-s -w"
+          case "$GITHUB_REF" in refs/tags/v*) LDF="$LDF -X github.com/gyeoarf/pokemon-xy-coop/companion/internal/app.AppVersion=$VERSION";; esac
+          mkdir -p ../dist
+          CC="clang -arch arm64" GOARCH=arm64 go build -trimpath -tags desktop,production -ldflags "$LDF" -o ../dist/coop-fenetre-darwin-arm64 ./cmd/fenetre
+          CC="clang -arch x86_64" GOARCH=amd64 go build -trimpath -tags desktop,production -ldflags "$LDF" -o ../dist/coop-fenetre-darwin-amd64 ./cmd/fenetre
+          file ../dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fenetre-mac
+          path: dist/
+
   paquets:
-    name: Paquets pour les joueurs (compagnon + plugin + guide)
-    needs: [plugin, companion]
+    name: Paquets pour les joueurs (compagnon + fenêtre + plugin + guide)
+    needs: [plugin, companion, fenetre-mac]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,7 +115,9 @@ jobs:
         with:
           path: art
       - name: Zips
-        run: scripts/package.sh art/companion art/plugin-3gx/sdmc/luma paquets
+        run: |
+          cp art/fenetre-mac/* art/companion/
+          scripts/package.sh art/companion art/plugin-3gx/sdmc/luma paquets
       - uses: actions/upload-artifact@v4
         with:
           name: paquets-joueurs

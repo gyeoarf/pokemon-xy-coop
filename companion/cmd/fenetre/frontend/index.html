@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coop Pokémon X/Y</title>
+<style>
+:root {
+  --fond: #f4f7f4;
+  --carte: #ffffff;
+  --texte: #1d2b26;
+  --doux: #5b6b65;
+  --trait: #dbe4df;
+  --vert: #296a57;
+  --vert-clair: #e3f2ec;
+  --ok: #2f8a5b;
+  --attention: #b7791f;
+  --attention-clair: #fdf3e1;
+  --erreur: #b83a3a;
+  --erreur-clair: #fbe9e9;
+  --rayon: 12px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--fond); color: var(--texte);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+body { padding: 20px 24px 28px; }
+header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+header h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
+header .version { color: var(--doux); font-size: 13px; }
+.grille { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 760px) { .grille { grid-template-columns: 1fr; } }
+section { background: var(--carte); border: 1px solid var(--trait); border-radius: var(--rayon); padding: 16px 18px; }
+section.large { grid-column: 1 / -1; }
+h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+h2 .num { width: 22px; height: 22px; border-radius: 50%; background: var(--vert); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+.ligne { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--trait); }
+.ligne:first-of-type { border-top: 0; }
+.ligne .lib { flex: 1; min-width: 0; }
+.ligne .lib small { display: block; color: var(--doux); font-size: 12.5px; }
+.pastille { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--trait); }
+.pastille.ok { background: var(--ok); } .pastille.non { background: var(--attention); } .pastille.err { background: var(--erreur); }
+button { font: inherit; border-radius: 8px; border: 1px solid var(--vert); background: var(--vert); color: #fff;
+  padding: 7px 14px; cursor: pointer; white-space: nowrap; }
+button.second { background: #fff; color: var(--vert); }
+button:disabled { opacity: .45; cursor: default; }
+button.gros { padding: 11px 18px; font-size: 16px; }
+input, select { font: inherit; border: 1px solid var(--trait); border-radius: 8px; padding: 8px 10px; background: #fff; color: var(--texte); min-width: 0; }
+input:focus, select:focus { outline: 2px solid var(--vert-clair); border-color: var(--vert); }
+.note { font-size: 13px; color: var(--doux); margin: 8px 0 0; }
+.boite { border-radius: 8px; padding: 10px 12px; margin-top: 10px; font-size: 13.5px; }
+.boite.attention { background: var(--attention-clair); }
+.boite.erreur { background: var(--erreur-clair); }
+.boite.ok { background: var(--vert-clair); }
+.rangee { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.rangee input { flex: 1; }
+.onglets { display: flex; gap: 6px; margin: 4px 0 6px; }
+.onglets button { background: #fff; color: var(--vert); }
+.onglets button.actif { background: var(--vert); color: #fff; }
+.lien { display: flex; gap: 8px; align-items: center; background: var(--vert-clair); border-radius: 10px; padding: 12px; margin: 6px 0 12px; }
+.lien code { flex: 1; font-size: 14px; word-break: break-all; }
+#journal { height: 220px; overflow-y: auto; background: #101a16; color: #d7e7df; border-radius: 10px;
+  padding: 10px 12px; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; }
+.barre { height: 6px; background: var(--trait); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+.barre div { height: 100%; width: 0; background: var(--vert); transition: width .2s; }
+.cache { display: none !important; }
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--texte); color: #fff;
+  padding: 9px 16px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+#toast.vu { opacity: 1; }
+</style>
+</head>
+<body>
+<header><h1>Coop Pokémon X/Y</h1><span class="version" id="version"></span></header>
+
+<div class="grille">
+  <section>
+    <h2><span class="num">1</span>Azahar</h2>
+    <div class="ligne">
+      <span class="pastille" id="p-az"></span>
+      <div class="lib">Azahar installé<small id="t-az"></small></div>
+    </div>
+    <div class="ligne">
+      <span class="pastille" id="p-reg"></span>
+      <div class="lib">Réglages pour coop<small id="t-reg"></small></div>
+      <button class="second" id="b-reg">Cocher pour moi</button>
+    </div>
+    <div class="ligne">
+      <span class="pastille" id="p-plug"></span>
+      <div class="lib">Plugin de coop<small id="t-plug"></small></div>
+      <button class="second" id="b-plug">Installer</button>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="num">2</span>Votre jeu</h2>
+    <div class="ligne">
+      <span class="pastille" id="p-jeu"></span>
+      <div class="lib"><span id="t-jeu">Aucun jeu choisi</span><small>Le fichier Pokémon X ou Y que vous ouvrez dans Azahar. coop y lit les noms des lieux et les images ; rien n'est envoyé.</small></div>
+    </div>
+    <div class="rangee">
+      <select id="langue" title="Langue de votre partie">
+        <option value="fr">Français</option><option value="en">English</option><option value="de">Deutsch</option>
+        <option value="it">Italiano</option><option value="es">Español</option><option value="ja">日本語</option><option value="ko">한국어</option>
+      </select>
+      <button class="second" id="b-choisir">Choisir le fichier…</button>
+    </div>
+    <div id="recents"></div>
+    <div class="boite attention cache" id="jeu-pb">
+      <div id="jeu-pb-t"></div>
+      <div class="rangee"><button id="b-copie">Écrire une copie corrigée</button></div>
+      <div class="barre cache" id="copie-barre"><div></div></div>
+    </div>
+  </section>
+
+  <section class="large">
+    <h2><span class="num">3</span>Jouer</h2>
+    <div id="avant">
+      <div class="rangee" style="margin-top:0">
+        <label for="pseudo" style="white-space:nowrap">Votre pseudo</label>
+        <input id="pseudo" maxlength="20" placeholder="au choix, ce que verra votre ami">
+      </div>
+      <div class="onglets" style="margin-top:14px">
+        <button class="actif" id="o-hote">J'organise</button>
+        <button id="o-invite">J'ai reçu un lien</button>
+      </div>
+      <div id="v-hote">
+        <p class="note">coop crée un lien à envoyer à votre ami. Lancez d'abord le jeu dans Azahar.</p>
+        <div class="rangee"><button class="gros" id="b-heberger">Créer la partie</button></div>
+      </div>
+      <div id="v-invite" class="cache">
+        <div class="rangee"><input id="lien-recu" placeholder="Collez ici le lien reçu (https://…trycloudflare.com)"><button class="gros" id="b-rejoindre">Rejoindre</button></div>
+      </div>
+    </div>
+    <div id="pendant" class="cache">
+      <div class="lien cache" id="lien-boite"><code id="lien"></code><button id="b-copier">Copier le lien</button></div>
+      <p class="note" id="etat-partie"></p>
+      <div id="journal"></div>
+      <div class="rangee">
+        <input id="message" placeholder="Message pour votre ami, puis Entrée">
+        <button class="second" id="b-envoyer">Envoyer</button>
+        <button class="second" id="b-arreter">Arrêter</button>
+      </div>
+      <p class="note">Échanges et combats : dans Azahar, l'organisateur fait Multiplayer › Create Room (type Unlisted) ; l'ami fait Multiplayer › Direct Connect to Room avec l'adresse indiquée dans le journal. Pseudos Azahar différents, 4 caractères au moins.</p>
+    </div>
+  </section>
+</div>
+<div id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const go = () => window.go.main.App;
+let etat = null, mode = "hote", choisirEnCours = false;
+
+function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("vu"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("vu"), 3800); }
+function pastille(id, cls) { $(id).className = "pastille " + (cls || ""); }
+async function appel(fn, ...args) {
+  try { return await go()[fn](...args); } catch (e) { toast(String(e)); throw e; }
+}
+
+function afficher(e) {
+  etat = e;
+  $("version").textContent = "version " + e.version;
+  // 1. Azahar
+  pastille("p-az", e.azaharTrouve ? "ok" : "err");
+  $("t-az").textContent = e.azaharTrouve ? (e.azaharOuvert ? "ouvert" : "fermé") : e.azaharErreur;
+  const regOk = e.rpc && e.plugins;
+  pastille("p-reg", !e.azaharTrouve ? "" : regOk ? "ok" : e.rpc ? "non" : "err");
+  $("t-reg").textContent = !e.azaharTrouve ? "—" : regOk ? "serveur RPC et plugins cochés"
+    : (e.azaharOuvert ? "à cocher : fermez d'abord Azahar" : "à cocher : serveur RPC" + (e.plugins ? "" : " et plugins"));
+  $("b-reg").classList.toggle("cache", !e.azaharTrouve || regOk);
+  $("b-reg").disabled = e.azaharOuvert;
+  pastille("p-plug", !e.azaharTrouve ? "" : e.pluginAJour ? "ok" : "non");
+  $("t-plug").textContent = !e.azaharTrouve ? "—" : !e.pluginDispo ? "absent du kit"
+    : e.pluginAJour ? "installé (écran d'équipe de l'ami, menu A)" : e.pluginInstalle ? "à mettre à jour" : "à installer";
+  $("b-plug").textContent = e.pluginInstalle ? "Mettre à jour" : "Installer";
+  $("b-plug").classList.toggle("cache", !e.azaharTrouve || !e.pluginDispo || e.pluginAJour);
+  // 2. Jeu
+  if (document.activeElement !== $("langue")) $("langue").value = e.langue || "fr";
+  pastille("p-jeu", !e.jeu ? "" : e.jeuProbleme ? (e.jeuReparable ? "non" : "err") : "ok");
+  $("t-jeu").textContent = e.jeu ? e.jeuNom : "Aucun jeu choisi";
+  $("jeu-pb").classList.toggle("cache", !e.jeuProbleme);
+  $("jeu-pb").className = "boite " + (e.jeuReparable ? "attention" : "erreur") + (e.jeuProbleme ? "" : " cache");
+  $("jeu-pb-t").textContent = e.jeuProbleme ? e.jeuProbleme.charAt(0).toUpperCase() + e.jeuProbleme.slice(1) : "";
+  $("b-copie").parentElement.classList.toggle("cache", !e.jeuReparable);
+  $("b-copie").disabled = e.copieEnCours;
+  const rec = $("recents"); rec.innerHTML = "";
+  (e.jeuxRecents || []).filter(p => p !== e.jeu).slice(0, 3).forEach(p => {
+    const b = document.createElement("button"); b.className = "second"; b.style.marginTop = "8px";
+    b.textContent = "Utiliser " + p.split(/[\\/]/).pop() + " (ouvert récemment)";
+    b.onclick = () => utiliser(p); rec.appendChild(b);
+  });
+  // 3. Partie
+  if (!$("pseudo").value && e.pseudo) $("pseudo").value = e.pseudo;
+  $("avant").classList.toggle("cache", e.enCours);
+  $("pendant").classList.toggle("cache", !e.enCours);
+  if (e.enCours) {
+    montrerLien(e.lien);
+    $("etat-partie").textContent = e.mode === "hote"
+      ? (e.lien ? "Envoyez ce lien à votre ami. La partie continue tant que cette fenêtre reste ouverte." : "Création du lien (jusqu'à une minute)…")
+      : "Connecté par le lien reçu. La partie continue tant que cette fenêtre reste ouverte.";
+  }
+}
+
+function montrerLien(l) { $("lien-boite").classList.toggle("cache", !l); $("lien").textContent = l || ""; }
+
+function ajouterJournal(l) {
+  const j = $("journal"); const bas = j.scrollTop + j.clientHeight >= j.scrollHeight - 8;
+  j.textContent += (j.textContent ? "\n" : "") + l;
+  if (bas) j.scrollTop = j.scrollHeight;
+}
+
+async function rafraichir() { try { afficher(await go().Etat()); } catch (e) {} }
+
+async function utiliser(p) {
+  toast("Lecture du jeu…");
+  try { await appel("UtiliserJeu", p, $("langue").value); toast("Jeu retenu."); } catch (e) {}
+  rafraichir();
+}
+
+$("b-reg").onclick = async () => { try { await appel("CocherReglages"); toast("Réglages cochés : vous pouvez rouvrir Azahar."); } catch (e) {} rafraichir(); };
+$("b-plug").onclick = async () => { try { await appel("InstallerPlugin"); toast("Plugin installé : il se charge au prochain lancement du jeu."); } catch (e) {} rafraichir(); };
+$("b-choisir").onclick = async () => {
+  if (choisirEnCours) return; choisirEnCours = true;
+  try { await appel("ChoisirJeu", $("langue").value); } catch (e) {}
+  choisirEnCours = false; rafraichir();
+};
+$("langue").onchange = () => { if (etat && etat.jeu) utiliser(etat.jeu); };
+$("b-copie").onclick = async () => {
+  try { await appel("CopieCorrigee"); $("copie-barre").classList.remove("cache"); } catch (e) {}
+  rafraichir();
+};
+$("o-hote").onclick = () => { mode = "hote"; $("o-hote").classList.add("actif"); $("o-invite").classList.remove("actif"); $("v-hote").classList.remove("cache"); $("v-invite").classList.add("cache"); };
+$("o-invite").onclick = () => { mode = "invite"; $("o-invite").classList.add("actif"); $("o-hote").classList.remove("actif"); $("v-invite").classList.remove("cache"); $("v-hote").classList.add("cache"); };
+$("b-heberger").onclick = async () => { $("journal").textContent = ""; try { await appel("Heberger", $("pseudo").value); } catch (e) {} rafraichir(); };
+$("b-rejoindre").onclick = async () => { $("journal").textContent = ""; try { await appel("Rejoindre", $("lien-recu").value, $("pseudo").value); } catch (e) {} rafraichir(); };
+$("b-copier").onclick = async () => { try { await appel("CopierLien"); toast("Lien copié : collez-le à votre ami."); } catch (e) {} };
+async function envoyer() { const m = $("message"); if (!m.value.trim()) return; try { await appel("Envoyer", m.value); m.value = ""; } catch (e) {} }
+$("b-envoyer").onclick = envoyer;
+$("message").addEventListener("keydown", (ev) => { if (ev.key === "Enter") envoyer(); });
+$("b-arreter").onclick = async () => { $("b-arreter").disabled = true; try { await appel("Arreter"); } catch (e) {} $("b-arreter").disabled = false; rafraichir(); };
+
+function brancher() {
+  if (!window.runtime || !window.go) { setTimeout(brancher, 50); return; }
+  window.runtime.EventsOn("journal", ajouterJournal);
+  window.runtime.EventsOn("lien", (l) => { montrerLien(l); rafraichir(); });
+  window.runtime.EventsOn("fin", (err) => { toast(err ? "Partie arrêtée : " + err : "Partie arrêtée."); rafraichir(); });
+  window.runtime.EventsOn("copie", (pc) => { $("copie-barre").classList.remove("cache"); $("copie-barre").firstElementChild.style.width = pc + "%"; });
+  window.runtime.EventsOn("copie-fin", (err, nom) => {
+    $("copie-barre").classList.add("cache");
+    toast(err ? "Copie impossible : " + err : "Copie écrite : ouvrez désormais « " + nom + " » dans Azahar.");
+    rafraichir();
+  });
+  rafraichir().then(async () => { if (etat && etat.enCours) { (etat.journal || []).forEach(ajouterJournal); } });
+  setInterval(() => { if (!etat || !etat.enCours) rafraichir(); }, 3000);
+}
+brancher();
+</script>
+</body>
+</html>

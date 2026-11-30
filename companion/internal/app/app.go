@@ -65,6 +65,7 @@ type Player struct {
 	Log        *log.Logger
 	Dir        string // dossier de données (défaut DataDir()), pour plusieurs joueurs dans un même processus
 	SoulBlock  bool   // Soul Link : le pilote met à 0 PV les Pokémon d'un lien rompu (expérimental)
+	QuitOnEOF  bool   // s'arrêter quand l'entrée standard se ferme (coop lancé par la fenêtre)
 	// Icon : clé et icône d'un Pokémon lue dans le jeu du joueur (nil = pas d'icônes, le plugin dessine
 	// une pastille). UI : images d'interface du jeu (cartes, barres, pastilles), par nom.
 	Icon func(m proto.TeamMon) (string, *image.NRGBA)
@@ -144,6 +145,8 @@ func (p *Player) status() {
 }
 
 func (p *Player) Run(ctx context.Context) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
 	dir := p.Dir
 	if dir == "" {
 		dir = DataDir()
@@ -478,6 +481,10 @@ func (p *Player) Run(ctx context.Context) error {
 				continue
 			}
 			p.say(text)
+		}
+		if p.QuitOnEOF {
+			p.Log.Printf("fenêtre fermée : arrêt")
+			stop()
 		}
 	}()
 

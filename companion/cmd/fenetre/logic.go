@@ -1,0 +1,417 @@
+// Fenêtre de coop : installation guidée (réglages d'Azahar, plugin, fichier du jeu) puis partie
+// (héberger ou rejoindre, lien à copier, journal, discussion). La partie elle-même tourne dans le
+// programme coop habituel, lancé en arrière-plan : la fenêtre n'en est qu'un habillage, et coop reste
+// utilisable seul dans un terminal.
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/app"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azsetup"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
+)
+
+// App : méthodes appelées par la page de la fenêtre.
+type App struct {
+	ctx      context.Context
+	emit     func(event string, data ...any)
+	pickFile func() (string, error)
+	setClip  func(string) error
+
+	mu      sync.Mutex
+	child   *exec.Cmd
+	stdin   io.WriteCloser
+	done    chan struct{}
+	mode    string
+	link    string
+	journal []string
+	copying bool
+}
+
+func NewApp() *App {
+	return &App{emit: func(string, ...any) {}}
+}
+
+// Etat : tout ce que la page affiche.
+type Etat struct {
+	Version string `json:"version"`
+
+	AzaharTrouve   bool     `json:"azaharTrouve"`
+	AzaharErreur   string   `json:"azaharErreur"`
+	AzaharOuvert   bool     `json:"azaharOuvert"`
+	RPC            bool     `json:"rpc"`
+	Plugins        bool     `json:"plugins"`
+	PluginInstalle bool     `json:"pluginInstalle"`
+	PluginDispo    bool     `json:"pluginDispo"`
+	PluginAJour    bool     `json:"pluginAJour"`
+	JeuxRecents    []string `json:"jeuxRecents"`
+
+	Jeu          string `json:"jeu"`
+	JeuNom       string `json:"jeuNom"`
+	Langue       string `json:"langue"`
+	JeuProbleme  string `json:"jeuProbleme"`
+	JeuReparable bool   `json:"jeuReparable"`
+	CopieEnCours bool   `json:"copieEnCours"`
+
+	Pseudo  string   `json:"pseudo"`
+	EnCours bool     `json:"enCours"`
+	Mode    string   `json:"mode"`
+	Lien    string   `json:"lien"`
+	Journal []string `json:"journal"`
+}
+
+type prefs struct {
+	Pseudo string `json:"pseudo"`
+}
+
+func prefsFile() string { return filepath.Join(app.DataDir(), "fenetre.json") }
+
+func loadPrefs() prefs {
+	var p prefs
+	if b, err := os.ReadFile(prefsFile()); err == nil {
+		json.Unmarshal(b, &p)
+	}
+	return p
+}
+
+func savePrefs(p prefs) {
+	os.MkdirAll(app.DataDir(), 0o755)
+	b, _ := json.Marshal(p)
+	os.WriteFile(prefsFile(), b, 0o644)
+}
+
+type romChoice struct {
+	Rom  string `json:"rom"`
+	Lang string `json:"langue"`
+}
+
+func currentGame() romChoice {
+	var c romChoice
+	if b, err := os.ReadFile(filepath.Join(app.DataDir(), "jeu.json")); err == nil {
+		json.Unmarshal(b, &c)
+	}
+	if c.Lang == "" {
+		c.Lang = "fr"
+	}
+	return c
+}
+
+// coopBinary : le programme coop livré à côté de la fenêtre.
+func coopBinary() (string, error) {
+	name := "coop"
+	if runtime.GOOS == "windows" {
+		name = "coop.exe"
+	}
+	if exe, err := os.Executable(); err == nil {
+		if r, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = r
+		}
+		p := filepath.Join(filepath.Dir(exe), name)
+		if _, err := os.Stat(p); err == nil {
+			return p, nil
+		}
+	}
+	if p, err := exec.LookPath(name); err == nil {
+		return p, nil
+	}
+	return "", errors.New("programme coop introuvable : gardez la fenêtre dans le dossier du kit, à côté de coop")
+}
+
+// Etat renvoie l'état de l'installation et de la partie.
+func (a *App) Etat() Etat {
+	e := Etat{Version: app.AppVersion}
+	if az, err := azsetup.Find(); err != nil {
+		e.AzaharErreur = err.Error()
+	} else {
+		e.AzaharTrouve = true
+		e.RPC, e.Plugins, _ = az.Settings()
+		e.PluginInstalle = az.PluginInstalled()
+		if src, err := azsetup.PluginSource(); err == nil {
+			e.PluginDispo = true
+			e.PluginAJour = e.PluginInstalle && !pluginChanged(src, az)
+		}
+		for _, p := range az.RecentGames() {
+			if c, err := romread.Inspect(p); err == nil && c.IsPokemonXY() {
+				e.JeuxRecents = append(e.JeuxRecents, p)
+			}
+		}
+	}
+	e.AzaharOuvert = azsetup.Running()
+	g := currentGame()
+	e.Langue = g.Lang
+	if g.Rom != "" {
+		e.Jeu, e.JeuNom = g.Rom, filepath.Base(g.Rom)
+		if c, err := romread.Inspect(g.Rom); err != nil {
+			e.JeuProbleme = "fichier du jeu illisible : " + err.Error()
+		} else if pb := c.Problem(); pb != "" {
+			e.JeuProbleme = pb
+			e.JeuReparable = c.Decrypted
+		}
+	}
+	e.Pseudo = loadPrefs().Pseudo
+	a.mu.Lock()
+	e.CopieEnCours = a.copying
+	e.EnCours = a.child != nil
+	e.Mode, e.Lien = a.mode, a.link
+	e.Journal = append([]string{}, a.journal...)
+	a.mu.Unlock()
+	return e
+}
+
+func pluginChanged(src string, az azsetup.Azahar) bool {
+	for _, t := range azsetup.PluginTitles {
+		x, err1 := os.ReadFile(filepath.Join(src, t, "coop.3gx"))
+		y, err2 := os.ReadFile(filepath.Join(az.SDMC, "luma", "plugins", t, "coop.3gx"))
+		if err1 == nil && (err2 != nil || string(x) != string(y)) {
+			return true
+		}
+	}
+	return false
+}
+
+// CocherReglages coche le serveur RPC et le chargeur de plugins (Azahar fermé).
+func (a *App) CocherReglages() error {
+	az, err := azsetup.Find()
+	if err != nil {
+		return err
+	}
+	return az.EnableSettings()
+}
+
+// InstallerPlugin copie (ou met à jour) le plugin dans la carte SD d'Azahar.
+func (a *App) InstallerPlugin() error {
+	az, err := azsetup.Find()
+	if err != nil {
+		return err
+	}
+	src, err := azsetup.PluginSource()
+	if err != nil {
+		return err
+	}
+	_, err = az.InstallPlugin(src)
+	return err
+}
+
+// ChoisirJeu ouvre le sélecteur de fichiers puis retient le jeu choisi.
+func (a *App) ChoisirJeu(lang string) error {
+	if a.pickFile == nil {
+		return errors.New("sélecteur de fichiers indisponible")
+	}
+	p, err := a.pickFile()
+	if err != nil || p == "" {
+		return err
+	}
+	return a.UtiliserJeu(p, lang)
+}
+
+// UtiliserJeu vérifie le fichier puis y fait lire les noms et images par coop (coop lieux).
+func (a *App) UtiliserJeu(path, lang string) error {
+	c, err := romread.Inspect(path)
+	if err != nil {
+		return err
+	}
+	if !c.IsPokemonXY() {
+		return errors.New("ce fichier n'est pas Pokémon X ou Y")
+	}
+	if !c.Decrypted {
+		return errors.New(c.Problem())
+	}
+	if lang == "" {
+		lang = "fr"
+	}
+	bin, err := coopBinary()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(bin, "lieux", "-langue", lang, path)
+	hideWindow(cmd)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("lecture du jeu impossible : %s", strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// CopieCorrigee écrit à côté du jeu une copie avec le bon marquage, puis la retient.
+// Avancement envoyé à la page : « copie » (pourcentage), puis « copie-fin » (erreur ou "").
+func (a *App) CopieCorrigee() error {
+	g := currentGame()
+	if g.Rom == "" {
+		return errors.New("aucun jeu choisi")
+	}
+	a.mu.Lock()
+	if a.copying {
+		a.mu.Unlock()
+		return errors.New("copie déjà en cours")
+	}
+	a.copying = true
+	a.mu.Unlock()
+	go func() {
+		dst := romread.FixedName(g.Rom)
+		last := -1
+		err := romread.WriteFixedCopy(g.Rom, dst, func(done, total int64) {
+			if pc := int(done * 100 / total); pc != last {
+				last = pc
+				a.emit("copie", pc)
+			}
+		})
+		if err == nil {
+			err = a.UtiliserJeu(dst, g.Lang)
+		}
+		a.mu.Lock()
+		a.copying = false
+		a.mu.Unlock()
+		msg := ""
+		if err != nil {
+			msg = err.Error()
+		}
+		a.emit("copie-fin", msg, filepath.Base(dst))
+	}()
+	return nil
+}
+
+var linkRE = regexp.MustCompile(`https://[a-z0-9-]+\.trycloudflare\.com`)
+
+func (a *App) start(mode string, args []string, pseudo string) error {
+	pseudo = strings.TrimSpace(pseudo)
+	if pseudo == "" {
+		return errors.New("choisissez un pseudo")
+	}
+	savePrefs(prefs{Pseudo: pseudo})
+	bin, err := coopBinary()
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.child != nil {
+		return errors.New("une partie est déjà lancée")
+	}
+	cmd := exec.Command(bin, append(args, "-name", pseudo)...)
+	hideWindow(cmd)
+	cmd.Env = append(os.Environ(), "COOP_FENETRE=1")
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	r, w := io.Pipe()
+	cmd.Stdout, cmd.Stderr = w, w
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	a.child, a.stdin, a.mode, a.link, a.journal = cmd, in, mode, "", nil
+	a.done = make(chan struct{})
+	go func() {
+		sc := bufio.NewScanner(r)
+		for sc.Scan() {
+			a.line(sc.Text())
+		}
+	}()
+	go func(done chan struct{}) {
+		err := cmd.Wait()
+		w.Close()
+		a.mu.Lock()
+		a.child, a.stdin, a.mode = nil, nil, ""
+		a.mu.Unlock()
+		close(done)
+		msg := ""
+		if err != nil {
+			msg = err.Error()
+		}
+		a.emit("fin", msg)
+	}(a.done)
+	return nil
+}
+
+func (a *App) line(l string) {
+	l = strings.TrimRight(l, "\r")
+	if strings.TrimSpace(l) == "" {
+		return
+	}
+	a.mu.Lock()
+	a.journal = append(a.journal, l)
+	if len(a.journal) > 500 {
+		a.journal = a.journal[len(a.journal)-500:]
+	}
+	newLink := ""
+	if a.link == "" && strings.Contains(l, "Lien à envoyer") {
+		if m := linkRE.FindString(l); m != "" {
+			a.link, newLink = m, m
+		}
+	}
+	a.mu.Unlock()
+	a.emit("journal", l)
+	if newLink != "" {
+		a.emit("lien", newLink)
+	}
+}
+
+// Heberger lance la partie en hôte (lien Cloudflare à envoyer à l'ami).
+func (a *App) Heberger(pseudo string) error { return a.start("hote", []string{"host"}, pseudo) }
+
+// Rejoindre lance la partie avec le lien reçu.
+func (a *App) Rejoindre(lien, pseudo string) error {
+	lien = strings.TrimSpace(lien)
+	if lien == "" {
+		return errors.New("collez le lien reçu de l'organisateur")
+	}
+	return a.start("invite", []string{"join", lien}, pseudo)
+}
+
+// Envoyer envoie un message de discussion à l'ami (ou une commande « /… » de coop).
+func (a *App) Envoyer(msg string) error {
+	msg = strings.TrimSpace(strings.ReplaceAll(msg, "\n", " "))
+	if msg == "" {
+		return nil
+	}
+	a.mu.Lock()
+	in := a.stdin
+	a.mu.Unlock()
+	if in == nil {
+		return errors.New("aucune partie en cours")
+	}
+	_, err := io.WriteString(in, msg+"\n")
+	return err
+}
+
+// CopierLien met le lien dans le presse-papiers.
+func (a *App) CopierLien() error {
+	a.mu.Lock()
+	l := a.link
+	a.mu.Unlock()
+	if l == "" || a.setClip == nil {
+		return errors.New("pas encore de lien")
+	}
+	return a.setClip(l)
+}
+
+// Arreter arrête la partie : coop se termine proprement en voyant son entrée fermée (tunnel compris).
+func (a *App) Arreter() {
+	a.mu.Lock()
+	cmd, in, done := a.child, a.stdin, a.done
+	a.mu.Unlock()
+	if cmd == nil {
+		return
+	}
+	in.Close()
+	select {
+	case <-done:
+	case <-time.After(6 * time.Second):
+		cmd.Process.Kill()
+		<-done
+	}
+}
