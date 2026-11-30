@@ -1,5 +1,5 @@
 // Menu A devant l'ami, au style du jeu : modèle du menu d'un joueur du PSS (selectmenu_lower.bclyt),
-// avec ses images (fond, socles et icônes des boutons, coins des fenêtres, visage, flèche de retour)
+// avec ses images (socles et icônes des boutons, coins des fenêtres, halo, flèche de retour)
 // et des libellés rendus avec la police du jeu par le compagnon (UITXT). Sans ces images (jeu non
 // donné au compagnon), dessin de repli aux mêmes places avec la police du plugin.
 #include "FriendMenu.hpp"
@@ -74,8 +74,10 @@ namespace FriendMenu
     {
         Window(s, MenuLayout::kCard);
         const MenuLayout::Rect &f = MenuLayout::kFace;
-        if (auto face = Ui("face1"))
-            GameUi::Blit(s, *face, f.x, f.y, f.w, f.h);
+        // À la place du visage (face1 est toujours l'héroïne) : icône du premier Pokémon de l'ami.
+        const LocalLink::MonCard &lead = st.cards[0];
+        if (auto icon = lead.valid && !lead.icon.empty() ? LocalLink::GetImage(lead.icon) : nullptr)
+            GameUi::Blit(s, *icon, f.x, f.y + (f.h - 30) / 2, 40, 30);
         if (!GameUi::Text(s, st.uiText[LocalLink::Snapshot::kFriend], MenuLayout::kNameX, MenuLayout::kNameY, 0, &kBlack))
             s.Draw(st.nearName.empty() ? "Votre ami" : st.nearName, MenuLayout::kNameX, MenuLayout::kNameY - 5, kBlack,
                    Color(0, 0, 0, 0));
@@ -87,9 +89,17 @@ namespace FriendMenu
         int cx = r.x + r.w / 2, cy = r.y + r.h / 2;
         if (auto ic = Ui("pss_commu_icon"))
             GameUi::Blit(s, *ic, cx - 40 - 10, cy - 10, 20, 20);
-        const std::string &where = st.topLine[1];
-        if (GameUi::TextWidth(where) > 0 && GameUi::TextWidth(where) <= 84)
-            GameUi::Text(s, where, cx + 12, cy, 1);
+        // Texte blanc (le rendu du compagnon l'est déjà), réduit s'il dépasse la boîte de 80 px.
+        if (auto img = st.topLine[1].empty() ? nullptr : LocalLink::GetImage(st.topLine[1]))
+        {
+            int w = img->w, h = img->h;
+            if (w > 84)
+            {
+                h = h * 84 / w;
+                w = 84;
+            }
+            GameUi::Blit(s, *img, cx + 12 - w / 2, cy - h / 2, w, h);
+        }
     }
 
     static void Title(const Screen &s, const LocalLink::Snapshot &st)
@@ -208,6 +218,7 @@ namespace FriendMenu
             std::string sig = std::to_string(sel) + "|" + st.nearName + "|" + st.topLine[1];
             for (int i = 0; i < LocalLink::Snapshot::kUiTexts; i++)
                 sig += "|" + st.uiText[i] + (st.uiText[i].empty() || LocalLink::GetImage(st.uiText[i]) ? "" : "?");
+            sig += st.cards[0].icon + (LocalLink::GetImage(st.cards[0].icon) ? "+" : "-");
             sig += Ui("pss_icon_base") ? "B" : "b";
             sig += Ui("window_lt") ? "W" : "w";
             if (sig != lastSig)

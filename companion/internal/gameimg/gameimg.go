@@ -33,7 +33,7 @@ var uiWanted = map[string]bool{
 	// Menu d'un joueur du PSS (a/0/5/8, selectmenu_lower.bclyt) : menu A devant l'ami.
 	"pss_bg": true, "pss_icon_base": true, "pss_profile_icon": true, "pss_commu_icon": true,
 	"pss_promo_icon": true, "pss_koukan_icon": true, "pss_taisen_icon": true, "pss_asist_icon": true,
-	"icon_efect": true, "window_lt": true, "window_ld": true, "return_pss": true, "face1": true, "line": true,
+	"icon_efect": true, "window_lt": true, "window_ld": true, "return_pss": true, "line": true,
 	// Cadre des fiches du menu (wnd1 : coins button_lt / button_ld, intérieur button_c étiré).
 	"button_lt": true, "button_ld": true, "button_c": true,
 	// Fenêtre de choix des dialogues (a/1/6/6, list_menu.bclyt) : cadre et curseur de l'invite.
