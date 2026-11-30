@@ -123,12 +123,25 @@ func visit(name string, d []byte, want string, depth int) {
 		}
 		return
 	}
+	if files, err := gfx.Pack(d); err == nil {
+		if want == "" {
+			fmt.Printf("%s%s : paquet à noms, %d image(s)\n", name, lz, len(files))
+		}
+		for _, f := range files {
+			visit(name+"/"+f.Name, f.Data, want, depth+1)
+		}
+		return
+	}
 	if t, err := gfx.ParseLIM(d); err == nil {
 		dims := fmt.Sprintf("%dx%d", t.Width, t.Height)
 		if want != "" && want != "*" && want != dims {
 			return
 		}
-		fmt.Printf("%s%s : image %s %s\n", name, lz, dims, gfx.FormatNames[t.Format])
+		format := gfx.FormatNames[t.Format]
+		if t.Paletted() {
+			format = "à palette (annoncé " + format + ")"
+		}
+		fmt.Printf("%s%s : image %s %s\n", name, lz, dims, format)
 		save(name, t)
 		return
 	}

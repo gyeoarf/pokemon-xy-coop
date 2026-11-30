@@ -203,3 +203,74 @@ func TestParseCLIM(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// clim fabrique un BCLIM minimal : données puis pied « CLIM » + « imag ».
+func clim(data []byte, w, h, format int) []byte {
+	foot := make([]byte, 0x28)
+	copy(foot, "CLIM")
+	le.PutUint16(foot[4:], 0xFEFF)
+	le.PutUint16(foot[6:], 0x14)
+	le.PutUint32(foot[0x0C:], uint32(len(data)+0x28))
+	copy(foot[0x14:], "imag")
+	le.PutUint32(foot[0x18:], 0x10)
+	le.PutUint16(foot[0x1C:], uint16(w))
+	le.PutUint16(foot[0x1E:], uint16(h))
+	le.PutUint32(foot[0x20:], uint32(format))
+	le.PutUint32(foot[0x24:], uint32(len(data)))
+	return append(append([]byte{}, data...), foot...)
+}
+
+func TestPackNomsEtImages(t *testing.T) {
+	names := []string{"ecran.bclyt", "carte.bclim", "barre.bclim"}
+	d := make([]byte, 4+0x40*len(names))
+	le.PutUint32(d, uint32(len(names)))
+	for i, n := range names {
+		copy(d[4+0x40*i:], n)
+	}
+	d = append(d, make([]byte, 0x30)...) // table interne ignorée
+	d = append(d, []byte("CLYT....mise en page")...)
+	d = append(d, clim(make([]byte, 64), 8, 8, L8)...)
+	d = append(d, 0, 0, 0, 0)
+	d = append(d, clim(make([]byte, 128), 16, 8, L8)...)
+	files, err := Pack(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 2 || files[0].Name != "carte.bclim" || files[1].Name != "barre.bclim" {
+		t.Fatalf("fichiers inattendus : %+v", files)
+	}
+	tex, err := ParseLIM(files[1].Data)
+	if err != nil || tex.Width != 16 || tex.Height != 8 || len(tex.Data) != 128 {
+		t.Fatalf("seconde image mal découpée : %+v %v", tex, err)
+	}
+	if _, err := Pack([]byte("darc et autre chose")); err == nil {
+		t.Fatal("un fichier quelconque ne doit pas passer pour un paquet")
+	}
+}
+
+func TestIconeAPalette(t *testing.T) {
+	// 2 couleurs : indice 0 transparent, indice 1 rouge opaque ; image 8x8, pixels 0 et 1 = 0 puis 1.
+	data := make([]byte, 4+4+32)
+	le.PutUint16(data, 2)
+	le.PutUint16(data[2:], 2)
+	le.PutUint16(data[4:], 0)
+	le.PutUint16(data[6:], 0xF801)
+	data[8] = 0x01 // demi-octet fort d'abord : pixel 0 = 0, pixel 1 = 1
+	tex, err := ParseLIM(clim(data, 8, 8, RGBA5551))
+	if err != nil || !tex.Paletted() {
+		t.Fatalf("icône à palette non reconnue : %v", err)
+	}
+	img, err := tex.Decode(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := img.NRGBAAt(0, 0); a.A != 0 {
+		t.Fatalf("pixel 0 attendu transparent : %+v", a)
+	}
+	if b := img.NRGBAAt(1, 0); b.R != 255 || b.G != 0 || b.A != 255 {
+		t.Fatalf("pixel 1 attendu rouge : %+v", b)
+	}
+	if plain, _ := ParseLIM(clim(make([]byte, 128), 8, 8, RGBA5551)); plain.Paletted() {
+		t.Fatal("une image RGBA5551 ordinaire ne doit pas être prise pour une icône à palette")
+	}
+}

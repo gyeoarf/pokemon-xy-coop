@@ -228,6 +228,9 @@ func pow2(n int) int {
 // Les dimensions stockées sont arrondies à la puissance de 2 ; l'image rendue est recadrée à
 // Width x Height. flip retourne l'image verticalement (origine du GPU en bas à gauche).
 func (t Texture) Decode(flip bool) (*image.NRGBA, error) {
+	if t.Paletted() {
+		return t.decodePalette(flip)
+	}
 	return DecodeRaw(t.Data, t.Width, t.Height, pow2(t.Width), pow2(t.Height), t.Format, flip)
 }
 
@@ -393,4 +396,111 @@ func etcBlock(w uint64) (out [4][4]color.NRGBA) {
 		}
 	}
 	return
+}
+
+// File : un fichier nommé d'un paquet d'interface.
+type File struct {
+	Name string
+	Data []byte
+}
+
+// Pack ouvre un « paquet à noms » des interfaces de X/Y (ce n'est pas un darc) : u32 nombre de
+// fichiers, puis un nom de 0x40 octets par fichier, puis les fichiers à la suite, dans l'ordre des
+// noms. Seules les images sont rendues : la n-ième image du paquet (repérée par son pied « CLIM »,
+// qui donne la taille du fichier) porte le n-ième nom en .bclim.
+func Pack(d []byte) ([]File, error) {
+	if len(d) < 4 {
+		return nil, errors.New("paquet trop court")
+	}
+	n := int(le.Uint32(d))
+	if n <= 0 || n > 1024 || 4+0x40*n > len(d) {
+		return nil, errors.New("pas un paquet à noms")
+	}
+	var names []string
+	for i := 0; i < n; i++ {
+		raw := d[4+0x40*i : 4+0x40*(i+1)]
+		end := 0
+		for end < len(raw) && raw[end] != 0 {
+			if raw[end] < 0x20 || raw[end] > 0x7E {
+				return nil, errors.New("pas un paquet à noms")
+			}
+			end++
+		}
+		name := string(raw[:end])
+		if !strings.Contains(name, ".") {
+			return nil, errors.New("pas un paquet à noms")
+		}
+		if strings.HasSuffix(name, ".bclim") {
+			names = append(names, name)
+		}
+	}
+	var out []File
+	for p := 4 + 0x40*n; p+0x28 <= len(d) && len(out) < len(names); p++ {
+		if string(d[p:p+4]) != "CLIM" || le.Uint16(d[p+4:]) != 0xFEFF || string(d[p+0x14:p+0x18]) != "imag" {
+			continue
+		}
+		size := int(le.Uint32(d[p+0x0C:]))
+		end := p + 0x28
+		if size < 0x28 || end-size < 0 {
+			continue
+		}
+		out = append(out, File{names[len(out)], d[end-size : end]})
+		p = end - 1
+	}
+	if len(out) != len(names) {
+		return nil, fmt.Errorf("paquet à noms : %d image(s) pour %d nom(s)", len(out), len(names))
+	}
+	return out, nil
+}
+
+// Paletted reconnaît les icônes à palette de X/Y (icônes des Pokémon et des objets), rangées dans
+// un BCLIM annoncé RGBA5551 : u16 = 2, u16 nombre de couleurs, palette RGBA5551, puis un indice par
+// pixel (4 bits, demi-octet fort d'abord ; 8 bits au-delà de 16 couleurs).
+func (t Texture) Paletted() bool {
+	if t.Format != RGBA5551 || len(t.Data) < 4 || le.Uint16(t.Data) != 2 {
+		return false
+	}
+	n := int(le.Uint16(t.Data[2:]))
+	if n < 1 || n > 256 {
+		return false
+	}
+	px := pow2(t.Width) * pow2(t.Height)
+	if n <= 16 {
+		px /= 2
+	}
+	return 4+2*n+px <= len(t.Data) && len(t.Data) < pow2(t.Width)*pow2(t.Height)*2+0x100
+}
+
+func (t Texture) decodePalette(flip bool) (*image.NRGBA, error) {
+	n := int(le.Uint16(t.Data[2:]))
+	pal := make([]color.NRGBA, n)
+	for i := range pal {
+		pal[i] = pixel(t.Data[4:], i, RGBA5551)
+	}
+	idx := t.Data[4+2*n:]
+	sw, sh := pow2(t.Width), pow2(t.Height)
+	out := image.NewNRGBA(image.Rect(0, 0, t.Width, t.Height))
+	i := 0
+	for ty := 0; ty < sh; ty += 8 {
+		for tx := 0; tx < sw; tx += 8 {
+			for k := 0; k < 64; k, i = k+1, i+1 {
+				var c int
+				if n > 16 {
+					c = int(idx[i])
+				} else if i&1 == 0 {
+					c = int(idx[i/2] >> 4)
+				} else {
+					c = int(idx[i/2] & 15)
+				}
+				x, y := tx+mortonX(k), ty+mortonY(k)
+				if flip {
+					y = sh - 1 - y
+				}
+				if c < n && x < t.Width && y >= 0 && y < t.Height {
+					out.SetNRGBA(x, y, pal[c])
+				}
+			}
+		}
+	}
+	return out, nil
 }
