@@ -1,11 +1,49 @@
 package pilot
 
-import "math"
+import (
+	"math"
 
-// Pokémon qui suit (en préparation, 30/11) : le premier Pokémon de l'équipe marche une case derrière
-// le joueur, sur le chemin qu'il vient de prendre (comme dans les anciens jeux), et derrière le fantôme
-// de l'ami chez l'autre joueur. Ce fichier ne fait que le calcul de la place ; la création du Pokémon
-// sur la carte attend les relevés du jeu (modèle, chargement, animations).
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azrpc"
+)
+
+// Pokémon qui suit (30/11) : le premier Pokémon valide de l'équipe marche une case derrière le joueur,
+// sur le chemin qu'il vient de prendre (comme dans les anciens jeux). Seulement pour les espèces qui ont
+// un modèle « de carte » dans le jeu (une vingtaine, relevées à l'écran par le fil du Mac) ; les autres
+// n'ont pour l'instant que leur modèle de combat.
+
+// fieldModel : espèce (numéro national) -> modèle de carte. Numéros de modèle seulement (rien du jeu).
+// Incertains, laissés de côté : 0x1008/0x1011 (Chevroum ou Cabriolaine), 0x1013 (Marill ou Azurill),
+// 0x1016 (Yveltal ?).
+var fieldModel = map[uint16]uint16{
+	198: 0x1000, // Cornèbre
+	660: 0x1001, // Excavarenne
+	718: 0x1002, // Zygarde
+	667: 0x1003, // Hélionceau (probable)
+	672: 0x1004, // Chevroum
+	111: 0x1006, // Rhinocorne
+	473: 0x1007, // Mammochon
+	448: 0x1009, // Lucario
+	676: 0x100A, // Couafarel
+	661: 0x100B, // Passerouge
+	143: 0x100C, // Ronflex
+	677: 0x100D, // Psystigri (probable)
+	131: 0x100E, // Lokhlass
+	460: 0x1010, // Blizzaroi
+	716: 0x1015, // Xerneas
+	150: 0x1017, // Mewtwo
+}
+
+// followerModel : modèle du Pokémon qui suit (premier Pokémon de l'équipe ni œuf ni K.O.), 0 si aucun
+// ou s'il n'a pas de modèle de carte.
+func followerModel(team []azrpc.Mon) uint16 {
+	for _, m := range team {
+		if m.Egg || m.HP == 0 || m.Species == 0 {
+			continue
+		}
+		return fieldModel[m.Species]
+	}
+	return 0
+}
 
 // followDist : une case (les cases font 18 unités : voir NEAR) ; teleport : saut qui n'est pas une
 // marche (porte, carte, vol).

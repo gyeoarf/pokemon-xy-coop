@@ -202,6 +202,12 @@ Soul Link automatique (0.9.10, règles choisies par l'organisateur le 30/11) :
 - Fenêtre Coop XY (0.9.19) : coop lancé par la fenêtre (`COOP_FENETRE=1`) écrit l'état du run dans son
   journal, en `@soullink {"actif","nom","regles","aleatoire","termine","lignes"}` à chaque changement ;
   la fenêtre l'affiche et crée un run par `/soullink nouveau …` (cases à cocher).
+- Pokémon qui suit (0.9.19, pas encore essayé dans le vrai jeu par le compagnon ; prototype vérifié par
+  le fil du Mac) : modèles de carte 0x1000 à 0x101A de a/0/2/2 (entrée de 0x18 octets lue dans le jeu du
+  joueur), chargés comme le personnage de l'ami (table des modèles de la carte, 32 entrées au plus),
+  personnage d'identifiant 0xF2 déguisé pour la sauvegarde, placé une case derrière le joueur sur son
+  chemin ; animations 2/4/5. Seulement pour une quinzaine d'espèces (table dans internal/pilot/follow.go).
+  `COOP_SUIVEUR=0` le coupe.
 - Notifications en jeu : `NOTE <clé 1> [<clé 2> [<clé 3>]]` (jusqu'à trois lignes de 320 px, coupées
   au pixel près avec la police du jeu) ; plus long : notification simple du plugin.
 - 30/11 : le gel venait en fait du fichier des rencontres a/0/1/2, recompressé jusqu'en 0.9.17 en LZ11

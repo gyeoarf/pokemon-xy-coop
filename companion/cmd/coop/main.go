@@ -255,7 +255,15 @@ func (o pilotOpts) start(ctx context.Context, bridge bool, link string) {
 		if !autre {
 			lg.Printf("ami de l'autre sexe affiché avec votre personnage (COOP_AUTRE_SEXE=0)")
 		}
-		if err := pilot.Run(ctx, pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, Log: lg}); err != nil && ctx.Err() == nil {
+		// Pokémon qui suit : actif par défaut (COOP_SUIVEUR=0 le coupe) ; modèles lus dans le jeu du joueur.
+		var models map[uint16][]byte
+		if os.Getenv("COOP_SUIVEUR") != "0" {
+			var err error
+			if models, err = fieldModels(); err != nil {
+				lg.Printf("Pokémon qui suit indisponible : %v", err)
+			}
+		}
+		if err := pilot.Run(ctx, pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, FieldModels: models, Log: lg}); err != nil && ctx.Err() == nil {
 			lg.Printf("pilote arrêté : %v", err)
 		}
 	}()

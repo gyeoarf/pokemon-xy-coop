@@ -3,6 +3,8 @@ package pilot
 import (
 	"math"
 	"testing"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azrpc"
 )
 
 func TestTrail(t *testing.T) {
@@ -36,5 +38,15 @@ func TestTrail(t *testing.T) {
 	}
 	if len(tr.pts) > 10 {
 		t.Fatal("chemin trop long gardé")
+	}
+}
+
+func TestFollowerModel(t *testing.T) {
+	team := []azrpc.Mon{{Species: 448, Egg: true, HP: 10}, {Species: 653, HP: 0}, {Species: 448, HP: 30}, {Species: 143, HP: 50}}
+	if followerModel(team) != 0x1009 {
+		t.Fatal("premier valide : Lucario")
+	}
+	if followerModel([]azrpc.Mon{{Species: 653, HP: 20}, {Species: 448, HP: 30}}) != 0 {
+		t.Fatal("premier valide sans modèle de carte : personne ne suit")
 	}
 }

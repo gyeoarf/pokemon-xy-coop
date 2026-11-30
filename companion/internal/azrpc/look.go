@@ -218,7 +218,7 @@ const fnDestroyNPC = 0x003D9A9C
 
 // DestroyGhost retire un fantôme créé : corps détruit par le jeu, puis emplacement libéré (bit 0 de +4).
 func (c *Client) DestroyGhost(g Slot) error {
-	if g.EventID != GhostID && g.EventID != GhostIDLook {
+	if g.EventID != GhostID && g.EventID != GhostIDLook && g.EventID != FollowerID {
 		return errors.New("ce personnage n'est pas un fantôme de coop")
 	}
 	if _, err := c.Call(fnDestroyNPC, g.Addr); err != nil {
@@ -243,7 +243,7 @@ func (c *Client) DropForeignGhostSlots(player Slot) int {
 			continue
 		}
 		id, model := u16(h[0x0C:]), u16(h[0x10:])
-		if (id != GhostID && id != GhostIDLook) || model == player.Model {
+		if (id != GhostID && id != GhostIDLook && id != FollowerID) || model == player.Model {
 			continue
 		}
 		if p, err := c.Read(a+0x97C, 4); err != nil || u32(p) != 0 {

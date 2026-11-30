@@ -36,6 +36,10 @@ type Options struct {
 	// OppositeSex : vrai personnage d'un ami de l'autre sexe (tenue préchargée). coop l'active par
 	// défaut (COOP_AUTRE_SEXE=0 le coupe) ; rpcpilot seulement avec -autre-sexe.
 	OppositeSex bool
+	// FieldModels : table des modèles de carte du jeu du joueur (a/0/2/2 : modèle -> entrée de 0x18
+	// octets) ; avec elle, le premier Pokémon de l'équipe suit le joueur s'il a un modèle de carte.
+	// nil = pas de Pokémon qui suit.
+	FieldModels map[uint16][]byte
 	Log         *log.Logger
 }
 
@@ -246,6 +250,13 @@ func Run(ctx context.Context, o Options) error {
 	var lastAnimTry time.Time
 	lastNear := false
 	gateRefused := false // version du jeu sans porte d'appel : on emprunte un PNJ
+	// Pokémon qui suit (voir follow.go).
+	var fol azrpc.Slot
+	var haveFol bool
+	var folModel, folAnim uint16
+	var folTrail trail
+	var folTry, folAnimTry time.Time
+	folFails := 0
 	var ghostWrites, failures int
 	var noPlayerSince time.Time
 	warned := false
@@ -347,6 +358,18 @@ func Run(ctx context.Context, o Options) error {
 			for _, s := range sl {
 				loaded[s.Model] = true
 			}
+			// Pokémon qui suit : le jeu l'a supprimé avec la carte ; un emplacement resté (revenu avec la
+			// sauvegarde, garé et déguisé) est retiré, il sera recréé proprement.
+			haveFol, folTrail, folFails, folAnim = false, trail{}, 0, 0
+			if o.FieldModels != nil && !gateRefused {
+				if err := wr.InstallGate(); err == nil {
+					for _, s := range sl {
+						if s.EventID == azrpc.FollowerID {
+							wr.DestroyGhost(s)
+						}
+					}
+				}
+			}
 			mode := o.GhostMode
 			created, ghostAnim = false, 0
 			if mode == "cree" && !gateRefused {
@@ -406,6 +429,42 @@ func Run(ctx context.Context, o Options) error {
 			continue
 		}
 		failures = 0
+		if o.FieldModels != nil && !gateRefused {
+			want := followerModel(lastMons)
+			if haveFol && (want != folModel || !rd.Alive(fol)) {
+				if rd.Alive(fol) {
+					wr.DestroyGhost(fol)
+				}
+				haveFol, folAnim = false, 0
+			}
+			if !haveFol && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
+				time.Since(mapSince) > 1500*time.Millisecond && time.Since(folTry) > 5*time.Second {
+				folTry = time.Now()
+				if f, err := wr.SpawnFollower(player, st.Zone, want, o.FieldModels[want]); err != nil {
+					folFails++
+					lg.Printf("Pokémon qui suit impossible ici : %v", err)
+				} else {
+					fol, haveFol, folModel, folTrail = f, true, want, trail{}
+					lg.Printf("Pokémon qui suit créé (modèle %04X)", want)
+				}
+			}
+			if haveFol {
+				folTrail.push(st.Pos, st.Yaw)
+				if p, yaw, ok := folTrail.behind(); ok {
+					wr.PlaceGhost(fol, p, yaw)
+				}
+				anim := uint16(2)
+				if st.Anim == 4 || st.Anim == 5 {
+					anim = st.Anim
+				}
+				if anim != folAnim && time.Since(folAnimTry) > time.Second {
+					folAnimTry = time.Now()
+					if err := wr.SetAnim(fol, anim); err == nil {
+						folAnim = anim
+					}
+				}
+			}
+		}
 		if (st.Anim == 4 || st.Anim == 5) && dist2(st.Pos, lastMovePos) > 1 {
 			lastMove, lastMovePos = time.Now(), st.Pos
 		}
