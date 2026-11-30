@@ -154,9 +154,13 @@ func Run(ctx context.Context, o Options) error {
 						lg.Printf("apparence de l'ami : modèle %d", m)
 					}
 					friendModel = uint16(m)
-					if len(f) >= 3 {
-						if b, err := hex.DecodeString(f[2]); err == nil && len(b) == azrpc.LookSize {
-							friendLook = b
+					if len(f) >= 3 { // GHOSTLOOK <modèle> <tenue hex> [suite de la tenue hex]
+						if b, err := hex.DecodeString(f[2]); err == nil && len(b) == azrpc.LookSizeOld {
+							var end []byte
+							if len(f) >= 4 {
+								end, _ = hex.DecodeString(f[3])
+							}
+							friendLook = azrpc.JoinLook(b, end)
 						}
 					}
 					mu.Unlock()
@@ -365,7 +369,13 @@ func Run(ctx context.Context, o Options) error {
 		}
 		look := fmt.Sprintf("LOOK %d", player.Model)
 		if lb, err := rd.ReadLook(player); err == nil {
-			look += " - " + hex.EncodeToString(lb) // tenue, coiffure... telles que le jeu les décrit
+			// Tenue, coiffure... telles que le jeu les décrit, en deux morceaux : les kits 0.9.x ne
+			// comprennent que le premier et ignorent le second.
+			h, e := azrpc.SplitLook(lb)
+			look += " - " + hex.EncodeToString(h)
+			if len(e) > 0 {
+				look += " " + hex.EncodeToString(e)
+			}
 		}
 		if look != lastLook || time.Since(lastLookSent) > 5*time.Second { // court : le premier envoi part souvent avant la connexion
 			lastLook, lastLookSent = look, time.Now()
@@ -375,7 +385,7 @@ func Run(ctx context.Context, o Options) error {
 		// Un fantôme « simple » déjà là (revenu avec la sauvegarde, ou créé avant de connaître la tenue
 		// de l'ami) est remplacé par le vrai personnage dès que son apparence est connue.
 		mu.Lock()
-		upgrade := haveGhost && created && ghost.EventID == azrpc.GhostID && !lookRefused && len(friendLook) == azrpc.LookSize
+		upgrade := haveGhost && created && ghost.EventID == azrpc.GhostID && !lookRefused && azrpc.LookOK(friendLook)
 		mu.Unlock()
 		if (!haveGhost || upgrade) && o.GhostMode == "cree" && !gateRefused && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
 			mu.Lock()
@@ -392,7 +402,7 @@ func Run(ctx context.Context, o Options) error {
 			if here && (fm != 0 || time.Since(friendHereSince) > 2*time.Second) {
 				lastSpawnTry = time.Now()
 				// D'abord le vrai personnage de l'ami (garçon ou fille, tenue, coiffure).
-				if (fm == 1 || fm == 2) && len(fl) == azrpc.LookSize && !lookRefused {
+				if (fm == 1 || fm == 2) && azrpc.LookOK(fl) && !lookRefused {
 					if g, err := wr.SpawnGhostLook(player, st.Zone, fm, fl); err == nil {
 						if upgrade { // l'ancien fantôme simple est rangé sous le sol
 							wr.PlaceGhost(ghost, [3]float32{st.Pos[0], st.Pos[1] - 3000, st.Pos[2]}, 0)

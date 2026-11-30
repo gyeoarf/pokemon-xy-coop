@@ -194,7 +194,7 @@ func (p *Player) Run(ctx context.Context) error {
 				}
 			case "TOUCHUP":
 				p.client.SendState(proto.State{TouchUp: true})
-			case "LOOK": // LOOK <modèle> [sexe] [tenue hex]
+			case "LOOK": // LOOK <modèle> [sexe] [tenue hex] [suite de la tenue hex]
 				if len(args) >= 1 {
 					l := &proto.Look{}
 					fmt.Sscan(args[0], &l.Model)
@@ -205,6 +205,9 @@ func (p *Player) Run(ctx context.Context) error {
 					}
 					if len(args) >= 3 && args[2] != "-" {
 						l.Outfit = args[2]
+						if len(args) >= 4 && args[3] != "-" {
+							l.OutfitEnd = args[3]
+						}
 					}
 					p.mu.Lock()
 					p.myLook = l
@@ -375,11 +378,7 @@ func (p *Player) Run(ctx context.Context) error {
 			p.mu.Lock()
 			p.friendLook = s.Look
 			p.mu.Unlock()
-			if s.Look.Outfit != "" {
-				p.br.Send(fmt.Sprintf("GHOSTLOOK %d %s", s.Look.Model, s.Look.Outfit))
-			} else {
-				p.br.Send(fmt.Sprintf("GHOSTLOOK %d", s.Look.Model))
-			}
+			p.br.Send(s.Look.GhostLookLine())
 		}
 		if s.NoTeam && s.Team == nil {
 			s.Team = []proto.TeamMon{}
@@ -506,11 +505,7 @@ func (p *Player) replayToLocal() {
 	friend := p.friend
 	p.mu.Unlock()
 	if look != nil {
-		if look.Outfit != "" {
-			p.br.Send(fmt.Sprintf("GHOSTLOOK %d %s", look.Model, look.Outfit))
-		} else {
-			p.br.Send(fmt.Sprintf("GHOSTLOOK %d", look.Model))
-		}
+		p.br.Send(look.GhostLookLine())
 	}
 	p.mu.Lock()
 	p.iconsSent = nil // le plugin a oublié ses images

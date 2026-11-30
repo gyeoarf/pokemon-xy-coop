@@ -30,7 +30,7 @@ Plugin → compagnon
 | `POS <zone> <x> <y> <z> <dir> <anim>` | position du joueur, 20 fois par seconde. `x y z` en unités du jeu (une case = 18), `dir` = lacet en radians (0 bas, π/2 droite, π haut), `anim` : 2 arrêt, 4 marche, 5 course. Envoyé aujourd'hui par `rpcpilot` (RPC d'Azahar), plus tard par le plugin |
 | `TEAM <n> <espèce>,<niveau>,<pv>,<pvmax>,<statut>,<objet>,<nom> ...` | équipe du joueur (étape 2), relue toutes les 3 s, envoyée si elle change et au moins toutes les 15 s. `nom` = surnom, espaces remplacés par `_` ; par défaut c'est le nom de l'espèce dans la langue du joueur |
 | `NEAR 1` / `NEAR 0` | le joueur est à l'arrêt sur la case voisine de l'ami et tourné vers lui (ou ne l'est plus). Le compagnon renvoie la ligne telle quelle à tous les clients locaux : le plugin peut s'en servir pour ouvrir son menu quand on appuie sur A. Limite connue : ne dit pas si un dialogue du jeu est ouvert |
-| `LOOK <modèle> [sexe] [tenue hex]` | apparence du héros (pilote, à chaque carte et toutes les 15 s). `-` = inconnu. Aujourd'hui seul le modèle est lu (1 fille, 2 garçon) |
+| `LOOK <modèle> [sexe] [tenue hex] [fin de tenue hex]` | apparence du héros (pilote, à chaque changement et toutes les 5 s). `-` = inconnu. Modèle 1 fille, 2 garçon ; tenue détaillée plus bas |
 | `TEAMJ <json>` | équipe complète (remplace `TEAM`), même forme que `state.team` : `sp lv hp hpmax st item name ec moves ability nature gender form shiny ball met egg ht` (`ht` = Pokémon échangé, PK6 +0x93 non nul ; 0.7) |
 | `SLAPPLIED <ec hex>` | pilote : Pokémon de la liste `SLBLOCK` mis à 0 PV (expérimental). Le compagnon note `sl_applied` une fois |
 | `SLLAST <ec hex>` | pilote : Pokémon de `SLBLOCK` laissé tel quel, c'est le dernier Pokémon valide de l'équipe |
@@ -46,7 +46,7 @@ Compagnon → plugin
 | `BOT <texte>` | ligne d'état de l'écran du bas |
 | `MARK <x> <y> <nom>` / `MARK -` | repère de l'ami sur l'écran du bas / le masquer |
 | `NOTIFY <texte>` | notification en jeu (5 s) |
-| `GHOSTLOOK <modèle>` | apparence de l'ami (pour le pilote). Le fantôme prend ce modèle seulement s'il est déjà chargé sur la carte (un modèle absent fige le jeu), sinon celui du joueur local |
+| `GHOSTLOOK <modèle> [tenue hex] [fin de tenue hex]` | apparence de l'ami (pour le pilote), voir « Apparence réelle de l'ami » |
 | `GHOSTEMOTE <id>` | l'ami a fait une emote (pour une future animation du fantôme) |
 | `NEAR 1 <ami>` / `NEAR 0` | le joueur est devant l'ami (calculé par le pilote) : le plugin ouvre son menu sur A |
 | `FTEAM <n>` puis `FMON <i> <texte>` | équipe de l'ami, une ligne lisible par Pokémon (page texte, plugins 0.6/0.7) |
@@ -169,9 +169,13 @@ ces tables tout seul quand une version en ajoute une.
 
 ## Apparence réelle de l'ami (tenue, coiffure, garçon ou fille)
 
-- `LOOK <modèle> - <hex>` (pilote → compagnon) : `<hex>` = 56 octets lus dans le jeu du joueur, soit 8 octets
-  d'en-tête (emplacement du joueur +0x998) suivis de 0x30 octets de pièces (u16, +0x9A4). Le compagnon le met
-  dans `state.look.outfit` ; chez l'ami il arrive par `GHOSTLOOK <modèle> <hex>`.
+- `LOOK <modèle> - <hex> [<fin hex>]` (pilote → compagnon) : l'apparence lue dans le jeu du joueur, soit 8 octets
+  d'en-tête (emplacement du joueur +0x998) puis la liste des pièces (u16, +0x9A4 à +0x9E4, 0x40 octets).
+  `<hex>` = les 56 premiers octets (en-tête + 0x30 octets de pièces, ce qu'envoyaient les kits 0.9.x),
+  `<fin hex>` = les 16 derniers octets de la liste (depuis la 0.9.7). Le compagnon les met dans
+  `state.look.outfit` et `state.look.outfit_end` ; chez l'ami ils arrivent par `GHOSTLOOK <modèle> <hex> [<fin hex>]`.
+- Compatibilité : un pilote ou un compagnon 0.9.x ignore la fin et garde l'apparence de 56 octets ; un pilote 0.9.7
+  qui ne reçoit pas la fin crée le personnage exactement comme en 0.9.x (liste de 0x30 octets).
 - Le pilote crée alors le personnage avec cette description (4e argument de la fonction de création du jeu).
   Si le modèle (1 héroïne, 2 héros) n'est pas chargé sur la carte, il l'ajoute à la table des modèles et
   demande son chargement. Si le jeu ne construit pas le personnage en 4 s, repli sur l'apparence locale.

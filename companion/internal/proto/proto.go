@@ -15,6 +15,7 @@ package proto
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 )
 
@@ -150,10 +151,25 @@ func EmoteText(id string) string {
 //   - Model : modèle du personnage dans le jeu (celui de l'emplacement du joueur), toujours présent.
 //   - Gender : 0 garçon, 1 fille, absent si inconnu.
 //   - Outfit : tenue, octets bruts en hexadécimal (format défini par la lecture dans le jeu), absent si inconnue.
+//   - OutfitEnd : suite de la tenue (compagnons 0.9.7 et plus), absente chez les plus anciens. Séparée
+//     d'Outfit pour que les pilotes 0.9.x, qui veulent exactement la longueur d'Outfit, l'acceptent encore.
 type Look struct {
-	Model  uint16 `json:"model"`
-	Gender *uint8 `json:"gender,omitempty"`
-	Outfit string `json:"outfit,omitempty"`
+	Model     uint16 `json:"model"`
+	Gender    *uint8 `json:"gender,omitempty"`
+	Outfit    string `json:"outfit,omitempty"`
+	OutfitEnd string `json:"outfit_end,omitempty"`
+}
+
+// GhostLookLine : ligne GHOSTLOOK donnée au pilote local pour cette apparence.
+func (l *Look) GhostLookLine() string {
+	s := fmt.Sprintf("GHOSTLOOK %d", l.Model)
+	if l.Outfit != "" {
+		s += " " + l.Outfit
+		if l.OutfitEnd != "" {
+			s += " " + l.OutfitEnd
+		}
+	}
+	return s
 }
 
 // Encode construit une enveloppe prête à envoyer.

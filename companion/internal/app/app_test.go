@@ -208,6 +208,9 @@ func TestStep2Syncs(t *testing.T) {
 	pa.send("LOOK 1 1 -")
 	pa.send(`TEAMJ [{"sp":656,"lv":12,"hp":0,"hpmax":34,"name":"Grenousse","ec":7,"moves":[1,45],"nature":3,"met":12,"ability":67}]`)
 	pb.wait(t, 0, "GHOSTLOOK 1", 5*time.Second)
+	// Tenue en deux morceaux (0.9.7) : les deux sont relayés tels quels, dans le même ordre.
+	pa.send("LOOK 1 1 a1b2 c3d4")
+	pb.wait(t, 0, "GHOSTLOOK 1 a1b2 c3d4", 5*time.Second)
 	i := pb.wait(t, 0, "FTEAM 1", 5*time.Second)
 	if j := pb.wait(t, 0, "IMG icon:812 40 30", 2*time.Second); j > i {
 		t.Fatal("icône envoyée après l'équipe")
@@ -257,7 +260,7 @@ func TestStep2Syncs(t *testing.T) {
 
 	// Un plugin qui se reconnecte reçoit tout de suite l'apparence, l'équipe et l'historique.
 	pc := dialPlugin(t, b.BridgeAddr)
-	pc.wait(t, 0, "GHOSTLOOK 1", 3*time.Second)
+	pc.wait(t, 0, "GHOSTLOOK 1 a1b2 c3d4", 3*time.Second)
 	pc.wait(t, 0, "FMON 0 Grenousse", 3*time.Second)
 	pc.wait(t, 0, "IMGE icon:812", 3*time.Second) // le plugin a oublié ses images : renvoyées
 	pc.wait(t, 0, "FMONI 0 icon:812", 3*time.Second)

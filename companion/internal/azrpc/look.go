@@ -15,12 +15,18 @@ import (
 // en 4e argument un pointeur vers {en-tête, pointeur vers la liste}. En lui passant la description
 // de l'ami, le jeu construit son vrai personnage. Vérifié : copie exacte = personnage habillé visible ;
 // liste invalide = aucun personnage créé, sans gel.
+//
+// La liste complète fait 0x40 octets (+0x9A4 à +0x9E4), relevé sur le Mac le 30/11. Les kits 0.9.x
+// n'en lisaient et n'en envoyaient que 0x30 : LookSizeOld reste accepté, et sur le réseau la tenue
+// part en deux morceaux (les 0x38 premiers octets, puis la fin) pour que ces kits l'acceptent encore.
 const (
 	lookOff     = 0x998
 	lookHead    = 8
-	lookItems   = 0x30
-	LookSize    = lookHead + lookItems
-	GhostIDLook = 0xF1 // identifiant du fantôme créé avec l'apparence de l'ami
+	lookItems   = 0x40
+	lookItemsV9 = 0x30
+	LookSize    = lookHead + lookItems   // apparence complète
+	LookSizeOld = lookHead + lookItemsV9 // apparence envoyée par les kits 0.9.x
+	GhostIDLook = 0xF1                   // identifiant du fantôme créé avec l'apparence de l'ami
 	modelCount  = npcMgr + 0x14BC
 	modelTable  = npcMgr + 0x14C0
 	modelResMgr = npcMgr + 0x14B0
@@ -41,6 +47,33 @@ func (c *Client) ReadLook(player Slot) ([]byte, error) {
 		return nil, err
 	}
 	return append(append([]byte{}, d[:lookHead]...), d[lookHead+4:]...), nil
+}
+
+// LookOK dit si une apparence a une longueur connue (complète, ou celle des kits 0.9.x).
+func LookOK(look []byte) bool { return len(look) == LookSize || len(look) == LookSizeOld }
+
+// LookFull dit si l'apparence contient la liste complète des pièces.
+func LookFull(look []byte) bool { return len(look) == LookSize }
+
+// SplitLook coupe une apparence pour le réseau : la partie que comprennent les kits 0.9.x, puis la fin
+// (vide si l'apparence n'est pas complète).
+func SplitLook(look []byte) (head, end []byte) {
+	if len(look) <= LookSizeOld {
+		return look, nil
+	}
+	return look[:LookSizeOld], look[LookSizeOld:]
+}
+
+// JoinLook recolle les deux morceaux reçus. Une fin absente ou de la mauvaise longueur est ignorée :
+// on garde alors l'apparence courte, comme avec un kit 0.9.x.
+func JoinLook(head, end []byte) []byte {
+	if len(head) != LookSizeOld {
+		return nil
+	}
+	if len(end) != LookSize-LookSizeOld {
+		return append([]byte{}, head...)
+	}
+	return append(append([]byte{}, head...), end...)
 }
 
 // ModelLoaded dit si un modèle figure dans la table des modèles de la carte (sinon le créer fige le jeu).
@@ -101,7 +134,7 @@ func (c *Client) EnsureHeroModel(model uint16) (bool, error) {
 // erreur : l'appelant se rabat alors sur SpawnGhost avec le modèle local. Jamais de gel.
 func (c *Client) SpawnGhostLook(player Slot, zone uint16, model uint16, look []byte) (Slot, error) {
 	var g Slot
-	if len(look) != LookSize || binary.LittleEndian.Uint32(look[4:]) != 0xFFFFFFFF || binary.LittleEndian.Uint16(look[lookHead:]) == 0 {
+	if !LookOK(look) || binary.LittleEndian.Uint32(look[4:]) != 0xFFFFFFFF || binary.LittleEndian.Uint16(look[lookHead:]) == 0 {
 		return g, errors.New("apparence de l'ami incomplète ou inattendue") // on ne passe au jeu que ce qui ressemble à une vraie description
 	}
 	if _, known := heroEntries[model]; !known {
@@ -119,7 +152,8 @@ func (c *Client) SpawnGhostLook(player Slot, zone uint16, model uint16, look []b
 	}
 	// {en-tête, pointeur vers la liste} puis la liste, dans une zone libre le temps de l'appel
 	// (le jeu en garde sa propre copie dans l'emplacement créé).
-	blk := make([]byte, 0x10+lookItems)
+	// Apparence courte (kit 0.9.x de l'autre côté) : même écriture qu'en 0.9.x, vérifiée dans le jeu.
+	blk := make([]byte, 0x10+len(look)-lookHead)
 	copy(blk, look[:lookHead])
 	binary.LittleEndian.PutUint32(blk[lookHead:], scratchLook+0x10)
 	copy(blk[0x10:], look[lookHead:])
