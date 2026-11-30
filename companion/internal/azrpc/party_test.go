@@ -55,12 +55,6 @@ func TestReadBattle(t *testing.T) {
 	if len(b.Mine) != 2 || b.Mine[0] != (BattleMon{653, 21, 17, 7}) || len(b.Foes) != 1 || b.Foes[0].Species != 13 {
 		t.Fatalf("combat : %+v", b)
 	}
-	for v, want := range map[uint32]string{0: "?", 0x126: "sauvage", 0x12E: "dresseur", 0x12F: "dresseur", 0xDEAD0126: "?"} {
-		f.SetBattleFlags(v)
-		if b, err := c.ReadBattle(); err != nil || b.Kind() != want {
-			t.Fatalf("drapeaux %X : %v %v", v, b, err)
-		}
-	}
 	f.SetCatchScreen()
 	if k, _, _ := c.Proc(); k != ProcCatch {
 		t.Fatalf("capture : %v", k)

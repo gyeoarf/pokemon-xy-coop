@@ -25,17 +25,11 @@ type battleWatch struct {
 	lastCheck time.Time
 }
 
-// battleKind : d'abord les drapeaux du combat (sauvage ou dresseur, bit 3) ; un combat sauvage à 5
-// adversaires est une horde. Drapeaux illisibles : horde pour 5 adversaires (X/Y n'a pas d'autre combat
-// sauvage à plusieurs), dresseur pour 2 à 4, « ? » pour un seul.
-func battleKind(flags string, foes int) string {
+// battleKind : sauvage seulement pour une horde (5 adversaires, X/Y n'a pas d'autre combat sauvage
+// à plusieurs) ; dresseur pour 2 à 4 adversaires en même temps ; « ? » pour un seul adversaire tant que
+// le jeu ne dit pas s'il appartient à un dresseur.
+func battleKind(foes int) string {
 	switch {
-	case flags == "dresseur":
-		return "dresseur"
-	case flags == "sauvage" && foes == 5:
-		return "horde"
-	case flags == "sauvage":
-		return "sauvage"
 	case foes == 5:
 		return "horde"
 	case foes >= 2:
@@ -108,7 +102,7 @@ func (w *battleWatch) step(rd *azrpc.Client, team []azrpc.Mon, send func(string)
 			for _, m := range b.Foes {
 				f = append(f, fmt.Sprintf("%d:%d", m.Species, m.Level))
 			}
-			send(fmt.Sprintf("BATTLE %d %s %s", zone, battleKind(b.Kind(), len(b.Foes)), strings.Join(f, " ")))
+			send(fmt.Sprintf("BATTLE %d %s %s", zone, battleKind(len(b.Foes)), strings.Join(f, " ")))
 			// Déjà à 0 PV au début (Pokémon bloqué) : ce n'est pas un K.O. de ce combat.
 			for _, m := range b.Mine {
 				if m.HP == 0 {

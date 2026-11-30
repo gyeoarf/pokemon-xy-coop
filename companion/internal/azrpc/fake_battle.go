@@ -38,13 +38,6 @@ func (f *Fake) SetBattle(mine, foes []BattleMon) {
 	put(foes, 0x20, 0x38)
 }
 
-// SetBattleFlags écrit les drapeaux du combat simulé (0x126 sauvage, 0x12E dresseur).
-func (f *Fake) SetBattleFlags(v uint32) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.w32(fakeProcB+bFlagsOff, v)
-}
-
 // SetCatchScreen simule la fin d'une capture (animation puis Pokédex).
 func (f *Fake) SetCatchScreen() {
 	f.mu.Lock()
