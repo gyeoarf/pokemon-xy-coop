@@ -18,6 +18,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/hub"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/soullink"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
@@ -316,7 +317,8 @@ func TestSoulLinkFromTeams(t *testing.T) {
 
 	// K.O. de Marisson chez Léa : le lien rompt, Tom est prévenu en jeu et doit mettre Feunnec au PC.
 	k := pb.n()
-	pa.send(`TEAMJ [{"sp":650,"lv":6,"hp":0,"hpmax":22,"name":"Marisson","ec":11,"met":8}]`)
+	// Léa garde un Pokémon valide (reçu en échange, hors run) : pas de fin du run.
+	pa.send(`TEAMJ [{"sp":650,"lv":6,"hp":0,"hpmax":22,"name":"Marisson","ec":11,"met":8},{"sp":1,"lv":5,"hp":10,"hpmax":10,"name":"Bulbi","ec":14,"met":12,"ht":true}]`)
 	pb.wait(t, k, "NOTIFY Soul Link : lien rompu a Don : Bourg Croquis (K.O. de Marisson), mets Feunnec au PC", 5*time.Second)
 	pb.wait(t, k, "SLL 1 AU PC : Feunnec (lien rompu (K.O. de Marisson))", 5*time.Second)
 
@@ -413,4 +415,19 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	pa.send("BATTLE 8 sauvage 13:3 mode:100")
 	pa.send("BATTLEEND capture 13 3")
 	pa.wait(t, k, "SLL 5 Route 4 : rompu | Moi rate, Tom -", 5*time.Second)
+
+	// Dernier Pokémon valide de Tom dans un lien rompu (Feunnec bloqué, l'autre à 0 PV) : fin du run,
+	// une seule fois, même après « continuer » et une nouvelle lecture de la même équipe.
+	k = pa.n()
+	pb.send(`TEAMJ [{"sp":653,"lv":5,"hp":0,"hpmax":20,"name":"Feunnec","ec":21,"met":8},{"sp":1,"hp":0,"hpmax":10,"name":"Echange","ec":29,"met":12,"ht":true}]`)
+	pa.wait(t, k, "NOTIFY Soul Link : toute l'equipe de Tom est K.O., fin du run", 5*time.Second)
+	if msg := a.soulContinue(); msg != "Le run continue." {
+		t.Fatal(msg)
+	}
+	pb.wait(t, 0, "NOTIFY Soul Link : le run continue", 5*time.Second)
+	pb.send(`TEAMJ [{"sp":653,"lv":5,"hp":0,"hpmax":20,"name":"Feunnec","ec":21,"met":8},{"sp":1,"hp":0,"hpmax":10,"name":"Echange","ec":29,"met":12,"ht":true}]`)
+	time.Sleep(500 * time.Millisecond)
+	if r := soullink.Build(a.client.Journal.All()); r.Runs[r.Last].Over {
+		t.Fatal("fin du run annoncée deux fois pour la même équipe")
+	}
 }

@@ -272,7 +272,7 @@ func (p *Player) Run(ctx context.Context) error {
 						}
 					}
 					p.mu.Unlock()
-					p.showChat("Soul Link : "+name+" épargné, c'est votre dernier Pokémon valide", true)
+					p.showChat("Soul Link : "+name+" n'est pas bloqué, c'est votre dernier Pokémon valide", true)
 				}
 			case "BATTLE": // BATTLE <zone> <genre> <sp>:<niv>... : début de combat (pilote 0.9.10)
 				if len(args) >= 2 {

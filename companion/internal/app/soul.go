@@ -117,6 +117,14 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 		}
 		p.sl.broken = now
 	}
+	// Plus aucun Pokémon valide dans l'équipe (le dernier vient de perdre son lien) : fin du run, comme
+	// une équipe entière K.O. (règle de l'organisateur, 30/11). Une fois par équipe : après « continuer »,
+	// rien n'est réannoncé tant que l'équipe ne change pas.
+	if dead, key := soullink.NoValid(run, me, team); dead && !run.Over && key != run.WipeKey[me] && fromTeam {
+		p.client.Emit(soullink.KindWipe, soullink.WipeData{Run: run.ID, Key: key})
+		reg = soullink.Build(p.client.Journal.All())
+		run = reg.Runs[reg.Last]
+	}
 	if p.sl.over == nil {
 		over := run.Over
 		p.sl.over = &over
@@ -379,7 +387,11 @@ func (p *Player) soulBattleEnd(outcome string) {
 	}
 	if run != nil {
 		if outcome == "perdu" && !run.Over {
-			p.client.Emit(soullink.KindWipe, soullink.MonRef{Run: run.ID})
+			p.mu.Lock()
+			team := p.myTeam
+			p.mu.Unlock()
+			_, key := soullink.NoValid(run, me, team)
+			p.client.Emit(soullink.KindWipe, soullink.WipeData{Run: run.ID, Key: key})
 		}
 		if bt != nil && bt.first && outcome != "capture" && !run.Taken(me, bt.loc) {
 			if bt.sure || outcome == "fuite" { // on ne fuit pas un combat de dresseur

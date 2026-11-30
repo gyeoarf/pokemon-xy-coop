@@ -36,7 +36,7 @@ const (
 	KindMiss     = "sl_miss"     // MissData : première rencontre ratée (K.O., fuite) sur un lieu
 	KindFaint    = "sl_faint"    // MonRef : Pokémon K.O.
 	KindApplied  = "sl_applied"  // MonRef : le jeu a rendu ce Pokémon inutilisable
-	KindWipe     = "sl_wipe"     // MonRef (EC 0) : toute l'équipe du joueur est K.O., fin du run
+	KindWipe     = "sl_wipe"     // WipeData : plus aucun Pokémon valide dans l'équipe du joueur, fin du run
 	KindContinue = "sl_continue" // MonRef (EC 0) : le run continue malgré tout
 )
 
@@ -70,6 +70,12 @@ type CatchData struct {
 type MissData struct {
 	Run string `json:"run"`
 	Loc uint16 `json:"loc"`
+}
+
+// WipeData : fin du run. Key identifie l'équipe à ce moment (pour ne pas l'annoncer deux fois).
+type WipeData struct {
+	Run string `json:"run"`
+	Key string `json:"key,omitempty"`
 }
 
 type MonRef struct {
@@ -121,9 +127,10 @@ type Run struct {
 	Seed     uint64
 	SeedEach bool
 	RandOpts string
-	Over     bool   // toute l'équipe d'un joueur est K.O. (et personne n'a choisi de continuer)
-	OverWhy  string // qui a perdu son équipe
-	Wipes    int    // nombre de fois où une équipe entière est tombée
+	Over     bool              // toute l'équipe d'un joueur est K.O. (et personne n'a choisi de continuer)
+	OverWhy  string            // qui a perdu son équipe
+	Wipes    int               // nombre de fois où une équipe entière est tombée
+	WipeKey  map[string]string // par joueur : équipe au moment de sa dernière fin de run
 }
 
 type Registry struct {
@@ -170,7 +177,7 @@ func (r *Registry) apply(ev proto.Event) {
 			return
 		}
 		r.Runs[d.Run] = &Run{ID: d.Run, Name: d.Name, Players: d.Players, Links: map[uint16]*Link{},
-			Seen: map[uint32]bool{}, Rejected: map[uint32]string{}, Why: map[uint32]string{}, Bonus: map[uint32]string{},
+			Seen: map[uint32]bool{}, Rejected: map[uint32]string{}, Why: map[uint32]string{}, Bonus: map[uint32]string{}, WipeKey: map[string]string{},
 			Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach, RandOpts: d.RandOpts}
 		r.Last = d.Run
 		return
@@ -230,8 +237,13 @@ func (r *Registry) apply(ev proto.Event) {
 			l.State, l.Cause = Broken, "rencontre ratée"
 		}
 	case KindWipe:
+		var d WipeData
+		json.Unmarshal(ev.Data, &d)
 		run.Over, run.OverWhy = true, ev.Origin
 		run.Wipes++
+		if d.Key != "" {
+			run.WipeKey[ev.Origin] = d.Key
+		}
 	case KindContinue:
 		run.Over = false
 	case KindFaint, KindApplied:
@@ -510,6 +522,30 @@ func Warnings(run *Run, me string, team []proto.TeamMon) []Warning {
 		}
 	}
 	return out
+}
+
+// NoValid : l'équipe n'a plus aucun Pokémon valide (tous K.O., ou dans un lien rompu, ou ne comptant
+// pas) ; key identifie cette équipe. Faux pour une équipe vide ou d'œufs seulement.
+func NoValid(run *Run, me string, team []proto.TeamMon) (bool, string) {
+	if run == nil {
+		return false, ""
+	}
+	bad := map[uint32]bool{}
+	for _, w := range Warnings(run, me, team) {
+		bad[w.EC] = true
+	}
+	var ecs []string
+	for _, m := range team {
+		if m.Egg || m.EC == 0 {
+			continue
+		}
+		if m.HP > 0 && !bad[m.EC] {
+			return false, ""
+		}
+		ecs = append(ecs, fmt.Sprintf("%08X", m.EC))
+	}
+	sort.Strings(ecs)
+	return len(ecs) > 0, strings.Join(ecs, ",")
 }
 
 // Broken : lieux dont le lien est rompu (pour annoncer une rupture une seule fois).
