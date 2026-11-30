@@ -1,6 +1,7 @@
 package pilot
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -15,14 +16,15 @@ import (
 //     soigne avant la fin) ;
 //   - BATTLEEND <issue> <sp> <niv> à la fin : capture, ko (adversaires K.O.), perdu, fuite.
 type battleWatch struct {
-	in        bool
-	zone      uint16
-	foes      []azrpc.BattleMon
-	mine      []azrpc.BattleMon
-	caught    bool
-	fainted   map[uint32]bool
-	lastSeen  time.Time // dernier relevé « en combat » ou « fin de capture »
-	lastCheck time.Time
+	in         bool
+	zone       uint16
+	foes       []azrpc.BattleMon
+	mine       []azrpc.BattleMon
+	caught     bool
+	fainted    map[uint32]bool
+	lastSeen   time.Time // dernier relevé « en combat » ou « fin de capture »
+	lastCheck  time.Time
+	capturedAt time.Time // fin du dernier combat terminé par une capture
 }
 
 // battleKind : sauvage seulement pour une horde (5 adversaires, X/Y n'a pas d'autre combat sauvage
@@ -133,8 +135,67 @@ func (w *battleWatch) step(rd *azrpc.Client, team []azrpc.Mon, send func(string)
 			if len(w.foes) > 0 {
 				sp, lv = w.foes[0].Species, w.foes[0].Level
 			}
-			send(fmt.Sprintf("BATTLEEND %s %d %d", battleOutcome(w.caught, w.mine, w.foes), sp, lv))
+			out := battleOutcome(w.caught, w.mine, w.foes)
+			send(fmt.Sprintf("BATTLEEND %s %d %d", out, sp, lv))
 			w.in = false
+			if out == "capture" {
+				w.capturedAt = now
+			}
 		}
+	}
+}
+
+// boxWatch : captures arrivées dans le PC (équipe pleine). Une première lecture sert de référence ; les
+// boîtes sont relues 1, 4 et 10 s après un combat terminé par une capture, et toutes les 60 s (dons reçus
+// avec l'équipe pleine). Chaque Pokémon nouveau part en BOXNEW <json>, que le compagnon traite comme une
+// arrivée dans l'équipe. Plus de 3 nouveaux d'un coup : autre sauvegarde chargée, nouvelle référence.
+type boxWatch struct {
+	seen     map[uint32]bool
+	lastScan time.Time
+	after    time.Time // capture prise en compte
+	done     int       // relectures faites après cette capture
+}
+
+var boxRescans = []time.Duration{time.Second, 4 * time.Second, 10 * time.Second}
+
+func (w *boxWatch) step(rd *azrpc.Client, teamOK bool, captured time.Time, send func(string)) {
+	now := time.Now()
+	if !teamOK {
+		return // jeu pas encore chargé : les boîtes ne veulent rien dire
+	}
+	if captured != w.after {
+		w.after, w.done = captured, 0
+	}
+	due := w.seen == nil || now.Sub(w.lastScan) > 60*time.Second
+	if !w.after.IsZero() && w.done < len(boxRescans) && now.Sub(w.after) > boxRescans[w.done] {
+		due = true
+		w.done++
+	}
+	if !due {
+		return
+	}
+	w.lastScan = now
+	box, err := rd.ReadBoxes()
+	if err != nil {
+		return
+	}
+	var fresh []azrpc.Mon
+	for _, b := range box {
+		if b.Mon.EC != 0 && !w.seen[b.Mon.EC] {
+			fresh = append(fresh, b.Mon)
+		}
+	}
+	first := w.seen == nil
+	if first {
+		w.seen = map[uint32]bool{}
+	}
+	for _, m := range fresh {
+		w.seen[m.EC] = true
+	}
+	if first || len(fresh) == 0 || len(fresh) > 3 {
+		return
+	}
+	if j, err := json.Marshal(fresh); err == nil {
+		send("BOXNEW " + string(j))
 	}
 }

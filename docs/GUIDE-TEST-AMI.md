@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.9.10, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
+Version de test 0.9.11, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
 Vu dans le vrai jeu : les combats par le salon, le Soul Link (captures notées, rencontre ratée,
 lien rompu annoncé, blocage à 0 PV gardé après sauvegarde), l'écran d'équipe de l'ami, et une
 partie entre deux ordinateurs éloignés (Mac et Windows, kit 0.9.4). Pas encore vu : un échange.
@@ -10,6 +10,9 @@ Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
+
+Nouveau dans la 0.9.11 (pas encore essayé dans le vrai jeu) : une capture faite avec l'équipe pleine,
+envoyée directement au PC, est notée aussi.
 
 Nouveau dans la 0.9.10 (pas encore essayé dans le vrai jeu) : Soul Link plus automatique. Au début
 d'un combat sauvage, une notification dit si c'est la rencontre qui compte pour ce lieu ; si le Pokémon
@@ -337,8 +340,8 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
   « coop join -soullink-bloquer <lien> ») met à 0 PV les Pokémon d'un lien rompu, seulement
   quand vous marchez (jamais en combat), et jamais votre dernier Pokémon valide. Vu dans le
   vrai jeu : 0 PV tenu après une sauvegarde et un rechargement. Pas encore essayé : après un
-  soin au Centre Pokémon. Faites une copie de la sauvegarde avant. Seule l'équipe est lue : une capture envoyée directement au PC (équipe
-  pleine) n'est notée que quand elle rejoint l'équipe. Un K.O. soigné en moins de 3 secondes
+  soin au Centre Pokémon. Faites une copie de la sauvegarde avant. Depuis la 0.9.11, une capture envoyée directement au PC (équipe pleine)
+  est notée aussi, si coop tournait à ce moment-là. Un K.O. soigné en moins de 3 secondes
   pourrait passer inaperçu.
 - Combats (vérifiés dans le vrai jeu, deux jeux sur un même Mac) et échanges (pas encore
   essayés) :

@@ -269,6 +269,7 @@ func Run(ctx context.Context, o Options) error {
 	var lastSpeedCheck, lastSpeedSend, lastGhostSpeed time.Time
 	speedFails := 0
 	var battle battleWatch // combats : Soul Link automatique (BATTLE, BFAINT, BATTLEEND)
+	var box boxWatch       // captures arrivées dans le PC (BOXNEW)
 	var lastMons []azrpc.Mon
 	var ghostSpeed float32 // vitesse d'animation écrite dans le fantôme actuel, 0 = pas encore
 	for ctx.Err() == nil {
@@ -301,6 +302,7 @@ func Run(ctx context.Context, o Options) error {
 		}
 		// Combats : suivis même quand le joueur n'est pas sur la carte.
 		battle.step(rd, lastMons, send)
+		box.step(rd, len(lastMons) > 0, battle.capturedAt, send)
 		if !havePlayer || !rd.Alive(player) || (haveGhost && !rd.Alive(ghost)) {
 			havePlayer, haveGhost = false, false
 			sl, err := rd.Slots()

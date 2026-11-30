@@ -411,3 +411,36 @@ func (p *Player) soulContinue() string {
 	p.soulLinkUpdate(false)
 	return msg
 }
+
+// soulBox : Pokémon arrivés dans le PC (BOXNEW du pilote) ; notés comme s'ils arrivaient dans l'équipe.
+func (p *Player) soulBox(mons []proto.TeamMon) {
+	p.sl.mu.Lock()
+	reg := soullink.Build(p.client.Journal.All())
+	run := reg.Runs[reg.Last]
+	me := p.client.Hello.PeerID
+	var caught []soullink.CatchData
+	if run != nil {
+		gift := p.sl.bt == nil && time.Since(p.sl.btEnd) > giftWindow
+		for _, o := range soullink.Observe(run, me, mons) {
+			d, ok := o.Data.(soullink.CatchData)
+			if !ok {
+				continue
+			}
+			d.Gift = d.Gift || gift
+			p.client.Emit(soullink.KindCatch, d)
+			p.Log.Printf("Soul Link : %s noté (arrivé au PC), rencontré à %s", d.Name, zones.Place(d.Loc))
+			caught = append(caught, d)
+		}
+	}
+	if len(caught) > 0 {
+		reg = soullink.Build(p.client.Journal.All())
+		run = reg.Runs[reg.Last]
+		for _, d := range caught {
+			if n := p.catchNote(run, d); n != "" {
+				p.notify(n + " (PC)")
+			}
+		}
+	}
+	p.sl.mu.Unlock()
+	p.soulLinkUpdate(false)
+}

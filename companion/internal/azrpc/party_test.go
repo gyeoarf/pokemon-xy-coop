@@ -64,3 +64,26 @@ func TestReadBattle(t *testing.T) {
 		t.Fatalf("fin : %v", k)
 	}
 }
+
+func TestReadBoxes(t *testing.T) {
+	f := &Fake{}
+	addr, err := StartFake("127.0.0.1:0", f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	c, err := Dial(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	f.SetBoxMon(0, FakeMon{EC: 0x77, Species: 16, Met: 12, Name: "Roucool"})
+	f.SetBoxMon(929, FakeMon{EC: 0x78, Species: 19, Met: 12, Name: "Rattata"})
+	got, err := c.ReadBoxes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Slot != 0 || got[0].Mon.EC != 0x77 || got[0].Mon.MetLoc != 12 || got[1].Slot != 929 || got[1].Mon.Name != "Rattata" {
+		t.Fatalf("boîtes : %+v", got)
+	}
+}

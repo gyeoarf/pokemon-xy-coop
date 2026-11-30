@@ -26,7 +26,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.9.10"
+var AppVersion = "0.9.11"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -275,6 +275,11 @@ func (p *Player) Run(ctx context.Context) error {
 				if len(args) >= 2 {
 					zone, _ := strconv.Atoi(args[0])
 					p.soulBattle(zone, args[1], args[2:])
+				}
+			case "BOXNEW": // BOXNEW <json> : Pokémon arrivés dans le PC (capture avec l'équipe pleine)
+				var mons []proto.TeamMon
+				if json.Unmarshal([]byte(strings.Join(args, " ")), &mons) == nil {
+					p.soulBox(mons)
 				}
 			case "BFAINT": // BFAINT <ec> : un Pokémon du joueur tombe à 0 PV en combat
 				if len(args) >= 1 {

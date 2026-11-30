@@ -99,4 +99,17 @@ func TestPilotReportsBattle(t *testing.T) {
 	if l := wait("BATTLEEND "); l != "BATTLEEND fuite 13 3" {
 		t.Fatalf("fin : %q", l)
 	}
+	// Capture avec l'équipe pleine : le Pokémon arrive dans le PC, signalé par BOXNEW.
+	f.SetBattle([]azrpc.BattleMon{{Species: 653, HPMax: 21, HP: 21, Level: 7}}, []azrpc.BattleMon{{Species: 16, HPMax: 15, HP: 3, Level: 3}})
+	wait("BATTLE ")
+	f.SetCatchScreen()
+	time.Sleep(400 * time.Millisecond)
+	f.SetBoxMon(0, azrpc.FakeMon{EC: 0x77, Species: 16, Met: 12, Name: "Roucool"})
+	f.SetBattle(nil, nil)
+	if l := wait("BATTLEEND "); l != "BATTLEEND capture 16 3" {
+		t.Fatalf("fin : %q", l)
+	}
+	if l := wait("BOXNEW "); !strings.Contains(l, `"name":"Roucool"`) || !strings.Contains(l, `"met":12`) {
+		t.Fatalf("PC : %q", l)
+	}
 }

@@ -397,4 +397,12 @@ func TestSoulLinkFromTeams(t *testing.T) {
 		t.Fatal(msg)
 	}
 	pa.wait(t, 0, "NOTIFY Soul Link : le run continue", 5*time.Second)
+
+	// Capture avec l'équipe pleine : le pilote signale le Pokémon arrivé au PC.
+	k = pa.n()
+	pa.send("BATTLE 7 ? 16:3")
+	pa.send("BATTLEEND capture 16 3")
+	pa.send(`BOXNEW [{"sp":16,"lv":0,"hp":0,"hpmax":0,"name":"Roucool","ec":119,"met":9}]`)
+	pa.wait(t, k, "NOTIFY Soul Link : Roucool note a Route 3, en attente de l'ami (PC)", 5*time.Second)
+	pa.wait(t, k, "SLL 4 Route 3 : en attente | Moi Roucool, Tom -", 5*time.Second)
 }

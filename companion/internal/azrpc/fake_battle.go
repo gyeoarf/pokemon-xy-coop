@@ -45,3 +45,10 @@ func (f *Fake) SetCatchScreen() {
 	f.w32(procPtr, fakeProc)
 	f.w32(fakeProc, vtCatchAnim)
 }
+
+// SetBoxMon met un Pokémon dans la case slot du PC simulé.
+func (f *Fake) SetBoxMon(slot int, m FakeMon) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.write(uint32(boxBase+boxStride*slot), EncryptPK6(FakePK6(m.EC, m.Species, m.Met, m.EC*7, m.Name, []uint16{33})))
+}

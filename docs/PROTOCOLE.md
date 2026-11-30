@@ -36,6 +36,7 @@ Plugin → compagnon
 | `SLLAST <ec hex>` | pilote : Pokémon de `SLBLOCK` laissé tel quel, c'est le dernier Pokémon valide de l'équipe |
 | `SLMISS` | menu Soul Link du plugin : première rencontre de la carte courante ratée (0.7). Le compagnon répond par `NOTIFY` |
 | `BATTLE <zone> <genre> <sp>:<niv>...` | pilote, 0.9.10 : début de combat. `genre` : `horde` (5 adversaires), `dresseur` (2 à 4), `sauvage` (quand le jeu le dira), `?` (un seul adversaire : sauvage ou dresseur, pas encore lu). Lu dans le processus de combat (0x08C6701C, relevés du 30/11) |
+| `BOXNEW <json>` | pilote, 0.9.11 : Pokémon nouveaux dans le PC (capture avec l'équipe pleine), même forme que `TEAMJ` sans niveau ni PV. Boîtes lues à 0x08C861B8 + 232 × case (31 × 30 cases, PK6 chiffré ; relevé du 30/11 sur X), 1, 4 et 10 s après une capture et toutes les 60 s ; la première lecture sert de référence |
 | `BFAINT <ec hex>` | pilote : un Pokémon du joueur tombe à 0 PV pendant le combat (noté `sl_faint` tout de suite) |
 | `BATTLEEND <issue> <sp> <niv>` | pilote : fin du combat ; `capture`, `ko` (adversaires K.O.), `perdu` (toute l'équipe K.O.), `fuite` |
 | `EMOTE <id>` | emote choisie dans le menu du plugin (`salut bravo merci oui non attends suis rire gg aide`) |
@@ -151,8 +152,8 @@ Pokémon au PC (adresses des boîtes inconnues), ou un drapeau du jeu.
 
 Vérifié dans le vrai jeu (30/11) : l'indice du nom de lieu d'une zone (+0x1C) est bien la numérotation du
 « lieu de rencontre » des Pokémon (rencontre ratée sur la carte du starter : « déjà une rencontre à
-Quarellis »). Limites connues [H] : seule l'équipe est lue, donc une capture envoyée directement au PC
-(équipe pleine) n'est notée qu'en arrivant dans l'équipe ;
+Quarellis »). Limites connues [H] : depuis 0.9.11 le PC est lu aussi (`BOXNEW`), mais un Pokémon arrivé au PC pendant
+que coop ne tournait pas n'est noté qu'en arrivant dans l'équipe ;
 un K.O. soigné en moins de 3 s (relecture de l'équipe) passerait inaperçu.
 
 Soul Link automatique (0.9.10, règles choisies par l'organisateur le 30/11) :
