@@ -60,6 +60,14 @@ namespace LocalLink
             int n = (int)strtol(line + 3, nullptr, 10);
             s.soul.assign(n < 0 ? 0 : (n > 24 ? 24 : n), std::string());
         }
+        else if (!strncmp(line, "FMONI ", 6))
+        {
+            // FMONI <i> <clé> : icône du jeu (image IMG) de l'emplacement i ; après FMOND.
+            char *end = nullptr;
+            long i = strtol(line + 6, &end, 10);
+            if (end != line + 6 && *end == ' ' && i >= 0 && i < 6 && s.cards[i].valid)
+                s.cards[i].icon = end + 1;
+        }
         else if (!strncmp(line, "FMOND ", 6))
         {
             // FMOND <i> <espece> <niveau> <pv> <pvmax> <sexe> <statut> <chroma> <oeuf> <nom>

@@ -1,8 +1,10 @@
-// Écran d'équipe de l'ami (0.8), dessiné par le plugin dans le style de l'écran Pokémon du jeu :
-// écran du bas, 6 cartes (niveau, nom, sexe, barre de PV, statut) ; écran du haut, détail du Pokémon
-// choisi (nature, talent, objet, attaques). Jeu en pause pendant l'affichage. Chaque image redessine
-// entièrement les deux écrans puis échange les tampons : pas d'image à moitié dessinée (scintillement).
-// Icônes : images lues par le compagnon dans le jeu du joueur (lignes IMG), dessinées si présentes.
+// Écran d'équipe de l'ami : l'écran Pokémon du jeu, avec ses propres images (cartes, socles, fond,
+// barre de PV, pastilles de statut, icônes) lues par le compagnon dans le jeu du joueur et envoyées par
+// le lien local (lignes IMG), placées comme dans la mise en page du jeu (pokelist_lower.bclyt). Sans
+// ces images (jeu non donné à coop), un dessin de repli aux mêmes places. Écran du haut : détail du
+// Pokémon choisi (nature, talent, objet, attaques) et son icône en grand. Jeu en pause pendant
+// l'affichage ; les deux écrans sont redessinés en entier, puis les tampons échangés (pas de
+// scintillement), seulement quand quelque chose change.
 #include "TeamScreen.hpp"
 #include "TeamLayout.hpp"
 #include "Hud.hpp"
@@ -64,99 +66,204 @@ namespace TeamScreen
         s.Draw(txt, x + 4, y + 1, fg, Color(0, 0, 0, 0));
     }
 
-    // Image du jeu (envoyée par le compagnon), agrandie scale fois, centrée en (cx, cy), avec transparence.
-    static void DrawImage(const Screen &s, const Image &img, int cx, int cy, int scale, int maxX, int maxY)
+    static std::shared_ptr<const Image> Ui(const char *name)
     {
-        const int x0 = cx - img.w * scale / 2, y0 = cy - img.h * scale / 2;
-        for (int y = 0; y < img.h; y++)
-            for (int x = 0; x < img.w; x++)
+        return LocalLink::GetImage(std::string("ui:") + name);
+    }
+
+    // Copie une image du jeu dans le rectangle (x, y, w, h) (agrandie au plus proche), avec sa
+    // transparence, une opacité globale (0..255) et une teinte facultative (multiplication).
+    static void Blit(const Screen &s, const Image &img, int x, int y, int w, int h, int alpha = 255,
+                     const Color *tint = nullptr)
+    {
+        const int maxX = s.IsTop ? 400 : 320, maxY = 240;
+        for (int dy = 0; dy < h; dy++)
+        {
+            int py = y + dy;
+            if (py < 0 || py >= maxY)
+                continue;
+            int sy = dy * img.h / h;
+            for (int dx = 0; dx < w; dx++)
             {
-                const uint8_t *p = img.At(x, y);
-                if (p[3] == 0)
+                int px = x + dx;
+                if (px < 0 || px >= maxX)
                     continue;
-                for (int dy = 0; dy < scale; dy++)
-                    for (int dx = 0; dx < scale; dx++)
-                    {
-                        int px = x0 + x * scale + dx, py = y0 + y * scale + dy;
-                        if (px < 0 || py < 0 || px >= maxX || py >= maxY)
-                            continue;
-                        if (p[3] == 255)
-                        {
-                            s.DrawPixel(px, py, Color(p[0], p[1], p[2]));
-                            continue;
-                        }
-                        Color bg;
-                        s.ReadPixel(px, py, bg);
-                        const int a = p[3];
-                        s.DrawPixel(px, py, Color((p[0] * a + bg.r * (255 - a)) / 255, (p[1] * a + bg.g * (255 - a)) / 255,
-                                                  (p[2] * a + bg.b * (255 - a)) / 255));
-                    }
+                const uint8_t *p = img.At(dx * img.w / w, sy);
+                int a = p[3] * alpha / 255;
+                if (a == 0)
+                    continue;
+                int r = p[0], g = p[1], b = p[2];
+                if (tint)
+                {
+                    r = r * tint->r / 255;
+                    g = g * tint->g / 255;
+                    b = b * tint->b / 255;
+                }
+                if (a < 255)
+                {
+                    Color bg;
+                    s.ReadPixel(px, py, bg);
+                    r = (r * a + bg.r * (255 - a)) / 255;
+                    g = (g * a + bg.g * (255 - a)) / 255;
+                    b = (b * a + bg.b * (255 - a)) / 255;
+                }
+                s.DrawPixel(px, py, Color(r, g, b));
             }
+        }
+    }
+
+    static void Tile(const Screen &s, const Image &img, int x, int y, int w, int h)
+    {
+        for (int dy = 0; dy < h; dy++)
+            for (int dx = 0; dx < w; dx++)
+            {
+                const uint8_t *p = img.At(dx % img.w, dy % img.h);
+                s.DrawPixel(x + dx, y + dy, Color(p[0], p[1], p[2]));
+            }
+    }
+
+    // Texte centré horizontalement sur cx (police système si sys, sinon petite police 6 x 10).
+    static void TextCenter(const Screen &s, const std::string &t, int cx, int cy, const Color &c, bool sys)
+    {
+        int w = (int)OSD::GetTextWidth(sys, t);
+        if (sys)
+            s.DrawSysfont(t, cx - w / 2, cy - 8, c);
+        else
+            s.Draw(t, cx - w / 2, cy - 5, c, Color(0, 0, 0, 0));
     }
 
     static std::shared_ptr<const Image> IconFor(const LocalLink::MonCard &m)
     {
-        char key[32];
-        snprintf(key, sizeof(key), m.egg ? "icon:egg" : "icon:%d", m.species);
-        return LocalLink::GetImage(key);
+        return m.icon.empty() ? nullptr : LocalLink::GetImage(m.icon);
+    }
+
+    // Pastille de statut du jeu (sick_icon_*), dans la langue du joueur.
+    static std::shared_ptr<const Image> StatusIcon(const std::string &st)
+    {
+        static const char *const codes[][2] = {{"PAR", "sick_icon_01_mahi"}, {"SOM", "sick_icon_02_nemuri"},
+            {"GEL", "sick_icon_03_koori"}, {"BRU", "sick_icon_04_yakedo"}, {"PSN", "sick_icon_05_doku"},
+            {"TOX", "sick_icon_06_dokudoku"}, {"KO", "dead_icon"}};
+        for (auto &c : codes)
+            if (st == c[0])
+                return Ui(c[1]);
+        return nullptr;
+    }
+
+    static bool HoldsItem(const LocalLink::MonCard &m)
+    {
+        size_t p = m.detail.find("Objet : ");
+        return p != std::string::npos && m.detail.compare(p + 8, 1, "-") != 0;
+    }
+
+    static void DrawBackgroundBottom(const Screen &s)
+    {
+        if (auto bg = Ui("pokelist_bg"))
+        {
+            Tile(s, *bg, 0, 0, 320, 210);
+            s.DrawRect(0, 210, 320, 30, kDark);
+        }
+        else
+            Background(s, 320);
+    }
+
+    static void DrawBase(const Screen &s, int slot)
+    {
+        TeamLayout::Rect b = TeamLayout::Base(slot);
+        if (auto base = Ui("pokelist_base"))
+        {
+            Blit(s, *base, b.x, b.y, b.w, b.h, slot == 0 ? 150 : 100);
+            if (slot == 0)
+                if (auto top = Ui("pokelist_base_top"))
+                    Blit(s, *top, b.x, b.y, b.w, b.h, 150);
+        }
+        else
+        {
+            RoundRect(s, b.x + 2, b.y + 2, b.w - 4, b.h - 4, 14, kEmptyFill);
+        }
     }
 
     static void DrawCard(const Screen &s, int slot, const LocalLink::MonCard &m, bool selected)
     {
-        TeamLayout::Rect r = TeamLayout::Card(slot);
         if (!m.valid)
-        {
-            RoundRect(s, r.x, r.y, r.w, r.h, 16, kEmptyEdge);
-            RoundRect(s, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 14, kEmptyFill);
             return;
-        }
-        RoundRect(s, r.x, r.y, r.w, r.h, 16, kCardEdge);
-        RoundRect(s, r.x + 3, r.y + 3, r.w - 6, r.h - 6, 13, selected ? kCardSel : kCardFill);
-        // Icône du jeu du joueur si le compagnon l'a envoyée ; sinon rond avec l'initiale.
-        if (auto icon = IconFor(m))
-            DrawImage(s, *icon, r.x + 19, r.y + 19, 1, 320, 240);
+        TeamLayout::Rect r = TeamLayout::Card(slot);
+        const int cx = r.x + r.w / 2, cy = r.y + r.h / 2; // centre de la carte (repère du jeu)
+        auto card = Ui(selected ? "pokelist_select" : "pokelist_0");
+        if (card)
+            Blit(s, *card, r.x, r.y, r.w, r.h);
         else
         {
-            RoundRect(s, r.x + 8, r.y + 8, 22, 22, 11, m.shiny ? Color(250, 214, 90) : Color(196, 214, 196));
-            if (!m.name.empty())
-                s.Draw(std::string(1, m.name[0]), r.x + 16, r.y + 14, kDark, Color(0, 0, 0, 0));
+            RoundRect(s, r.x + 2, r.y + 2, r.w - 4, r.h - 4, 14, kCardEdge);
+            RoundRect(s, r.x + 5, r.y + 5, r.w - 10, r.h - 10, 11, selected ? kCardSel : kCardFill);
         }
-        char buf[32];
-        if (!m.egg)
-        {
-            snprintf(buf, sizeof(buf), "N. %d", m.level);
-            Pill(s, r.x + 58, r.y + 4, buf, kDark, Color::White);
-        }
-        s.DrawSysfont(m.name.substr(0, 12), r.x + 34, r.y + 18, kText);
+        // Icône : 40 x 30 centrée en (-59, +10).
+        if (auto icon = IconFor(m))
+            Blit(s, *icon, cx - 79, cy - 25, 40, 30);
+        else
+            RoundRect(s, cx - 70, cy - 21, 22, 22, 11, m.shiny ? Color(250, 214, 90) : Color(196, 214, 196));
+        if (HoldsItem(m))
+            if (auto it = Ui("item_hold_icon"))
+                Blit(s, *it, cx - 50, cy - 5, 10, 10);
+        // Nom (gauche à cx - 40, centre vertical cy - 5) et sexe (centré en cx + 66).
+        s.DrawSysfont(m.name.substr(0, 12), cx - 40, cy - 13, Color::White);
         if (!m.egg && m.gender < 2)
-            s.DrawSysfont(m.gender == 0 ? "♂" : "♀", r.x + r.w - 22, r.y + 18, m.gender == 0 ? kMale : kFemale);
+            TextCenter(s, m.gender == 0 ? "♂" : "♀", cx + 66, cy - 5, m.gender == 0 ? kMale : kFemale, true);
         if (m.egg)
             return;
-        // Barre de PV
-        Pill(s, r.x + 10, r.y + 40, "PV", kDark, Color::White);
-        const int bx = r.x + 36, by = r.y + 43, bw = 92;
-        s.DrawRect(bx - 1, by - 1, bw + 2, 7, kDark);
-        s.DrawRect(bx, by, bw, 5, Color(80, 90, 86));
-        int fw = TeamLayout::HpWidth(m.hp, m.hpMax, bw);
+        // Niveau, ou pastille de statut à sa place (50 x 10 centrée en (25, 23)).
+        auto st = m.status.empty() ? nullptr : StatusIcon(m.status);
+        if (st)
+            Blit(s, *st, cx, cy - 28, 50, 10);
+        else if (!m.status.empty())
+            Pill(s, cx, cy - 29, m.status, m.status == "KO" ? kSelMark : Color(200, 150, 40), Color::White);
+        else
+        {
+            TextCenter(s, "N.", cx + 10, cy - 23, Color::White, false);
+            s.Draw(std::to_string(m.level), cx + 20, cy - 28, Color::White, Color(0, 0, 0, 0));
+        }
+        // Barre de PV : cadre 80 x 10 en (-15, +10) ; jauge 64 x 4 partant de x = -41.
+        if (auto bar = Ui("hp_bar"))
+            Blit(s, *bar, cx - 55, cy + 5, 80, 10);
+        else
+        {
+            s.DrawRect(cx - 55, cy + 5, 80, 10, kDark);
+            s.Draw("PV", cx - 54, cy + 5, Color::White, Color(0, 0, 0, 0));
+        }
+        const int fw = TeamLayout::HpWidth(m.hp, m.hpMax, 64);
+        auto filler = Ui("hp_bar_filler");
+        static const Color kTrough(64, 72, 72);
+        if (filler)
+            Blit(s, *filler, cx - 42, cy + 8, 64, 5, 255, &kTrough);
+        else
+            s.DrawRect(cx - 42, cy + 8, 64, 5, kTrough);
         if (fw > 0)
-            s.DrawRect(bx, by, fw, 5, kHp[TeamLayout::HpColor(m.hp, m.hpMax)]);
-        snprintf(buf, sizeof(buf), "%d / %d", m.hp, m.hpMax);
-        s.Draw(buf, r.x + 40, r.y + 53, kText, Color(0, 0, 0, 0));
-        if (!m.status.empty())
-            Pill(s, r.x + r.w - 40, r.y + 52, m.status, m.status == "KO" ? kSelMark : Color(200, 150, 40), Color::White);
-        if (selected) // coins rouges, comme le curseur du jeu
+        {
+            const Color &c = kHp[TeamLayout::HpColor(m.hp, m.hpMax)];
+            if (filler)
+                Blit(s, *filler, cx - 41, cy + 8, fw, 4, 255, &c);
+            else
+                s.DrawRect(cx - 41, cy + 8, fw, 4, c);
+        }
+        // PV : actuels centrés en -35, « / » en -15, max en +5 (ligne cy + 20).
+        TextCenter(s, std::to_string(m.hp), cx - 35, cy + 20, Color::White, false);
+        TextCenter(s, "/", cx - 15, cy + 20, Color::White, false);
+        TextCenter(s, std::to_string(m.hpMax), cx + 5, cy + 20, Color::White, false);
+        if (selected && !card) // curseur de repli ; le jeu change l'image de la carte
         {
             const int L = 10, T = 3;
-            s.DrawRect(r.x - 2, r.y - 2, L, T, kSelMark);           s.DrawRect(r.x - 2, r.y - 2, T, L, kSelMark);
-            s.DrawRect(r.x + r.w - L + 2, r.y - 2, L, T, kSelMark); s.DrawRect(r.x + r.w - 1, r.y - 2, T, L, kSelMark);
-            s.DrawRect(r.x - 2, r.y + r.h - 1, L, T, kSelMark);     s.DrawRect(r.x - 2, r.y + r.h - L + 2, T, L, kSelMark);
-            s.DrawRect(r.x + r.w - L + 2, r.y + r.h - 1, L, T, kSelMark); s.DrawRect(r.x + r.w - 1, r.y + r.h - L + 2, T, L, kSelMark);
+            s.DrawRect(r.x, r.y, L, T, kSelMark);                 s.DrawRect(r.x, r.y, T, L, kSelMark);
+            s.DrawRect(r.x + r.w - L, r.y, L, T, kSelMark);       s.DrawRect(r.x + r.w - T, r.y, T, L, kSelMark);
+            s.DrawRect(r.x, r.y + r.h - T, L, T, kSelMark);       s.DrawRect(r.x, r.y + r.h - L, T, L, kSelMark);
+            s.DrawRect(r.x + r.w - L, r.y + r.h - T, L, T, kSelMark); s.DrawRect(r.x + r.w - T, r.y + r.h - L, T, L, kSelMark);
         }
     }
 
     static void DrawTop(const Screen &s, const LocalLink::Snapshot &st, int sel)
     {
-        Background(s, 400);
+        if (auto bg = Ui("pokelist_bg"))
+            Tile(s, *bg, 0, 0, 400, 240);
+        else
+            Background(s, 400);
         RoundRect(s, 10, 8, 380, 26, 10, kDark);
         std::string title = "Equipe de " + (st.nearName.empty() ? std::string("l'ami") : st.nearName);
         s.DrawSysfont(title, 22, 13, Color::White);
@@ -178,8 +285,8 @@ namespace TeamScreen
                 if (sep == std::string::npos) break;
                 pos = sep + 3;
             }
-            if (auto icon = IconFor(st.cards[sel]))
-                DrawImage(s, *icon, 330, 100, 2, 400, 240);
+            if (auto icon = IconFor(st.cards[sel])) // icône en grand (pixels nets), à droite
+                Blit(s, *icon, 266, 70, 120, 90);
             int y = 52;
             for (size_t i = 0; i < parts.size(); i++)
             {
@@ -187,7 +294,11 @@ namespace TeamScreen
                 y += (i == 0 ? 20 : 15);
             }
         }
-        s.Draw("Croix / stylet : choisir     B : fermer", 70, 222, Color::White, Color(0, 0, 0, 0));
+    }
+
+    static void s_help(const Screen &s)
+    {
+        s.Draw("Croix / stylet : choisir     B : fermer", 46, 222, Color::White, Color(0, 0, 0, 0));
     }
 
     void Show(void)
@@ -196,7 +307,8 @@ namespace TeamScreen
         if (!wasPaused)
             Process::Pause(false);
         Hud::suspended = true;
-        int sel = 0;
+        int sel = 0, dirty = 2;
+        std::string lastSig;
         // Laisser relâcher la touche qui a ouvert l'écran.
         for (int i = 0; i < 30; i++)
         {
@@ -228,12 +340,34 @@ namespace TeamScreen
             if (sel >= count)
                 sel = count > 0 ? count - 1 : 0;
 
-            const Screen &bottom = OSD::GetBottomScreen();
-            Background(bottom, 320);
+            // Signature de ce qui est affiché : on ne redessine (deux fois, un par tampon) que si elle change.
+            std::string sig = std::to_string(sel) + "|" + std::to_string(st.teamCount) + "|" + st.nearName;
             for (int i = 0; i < 6; i++)
-                DrawCard(bottom, i, st.cards[i], i == sel);
-            DrawTop(OSD::GetTopScreen(), st, sel);
-            OSD::SwapBuffers();
+            {
+                const LocalLink::MonCard &m = st.cards[i];
+                sig += "|" + std::to_string(m.valid) + m.name + std::to_string(m.hp) + "/" + std::to_string(m.level) +
+                       m.status + m.icon + (IconFor(m) ? "+" : "-") + std::to_string(m.detail.size());
+            }
+            sig += Ui("pokelist_0") ? "T" : "t";
+            sig += Ui("hp_bar") ? "H" : "h";
+            if (sig != lastSig)
+            {
+                lastSig = sig;
+                dirty = 2;
+            }
+            if (dirty > 0)
+            {
+                dirty--;
+                const Screen &bottom = OSD::GetBottomScreen();
+                DrawBackgroundBottom(bottom);
+                for (int i = 0; i < 6; i++)
+                    DrawBase(bottom, i);
+                for (int i = 0; i < 6; i++)
+                    DrawCard(bottom, i, st.cards[i], i == sel);
+                s_help(bottom);
+                DrawTop(OSD::GetTopScreen(), st, sel);
+                OSD::SwapBuffers();
+            }
             Sleep(Milliseconds(16));
         }
         Hud::suspended = false;

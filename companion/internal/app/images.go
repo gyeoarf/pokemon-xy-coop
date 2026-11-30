@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"image"
+	"sort"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 )
@@ -29,20 +30,19 @@ func imageLines(key string, img *image.NRGBA) []string {
 	return append(out, "IMGE "+key)
 }
 
-func iconKey(m proto.TeamMon) string {
-	if m.Egg {
-		return "icon:egg"
-	}
-	return fmt.Sprintf("icon:%d", m.Species)
-}
-
-// sendIcons envoie au plugin les icônes de l'équipe qu'il n'a pas encore reçues dans cette session.
-func (p *Player) sendIcons(team []proto.TeamMon) {
+// sendIcons envoie au plugin les icônes de l'équipe qu'il n'a pas encore reçues dans cette session et
+// renvoie les lignes FMONI (icône de chaque emplacement), à envoyer après FTEAM/FMON.
+func (p *Player) sendIcons(team []proto.TeamMon) []string {
 	if p.Icon == nil {
-		return
+		return nil
 	}
-	for _, m := range team {
-		key := iconKey(m)
+	var slots []string
+	for i, m := range team {
+		key, img := p.Icon(m)
+		if img == nil {
+			continue
+		}
+		slots = append(slots, fmt.Sprintf("FMONI %d %s", i, key))
 		p.mu.Lock()
 		if p.iconsSent == nil {
 			p.iconsSent = map[string]bool{}
@@ -53,11 +53,22 @@ func (p *Player) sendIcons(team []proto.TeamMon) {
 		if done {
 			continue
 		}
-		img := p.Icon(m.Species, m.Form, m.Egg)
-		if img == nil {
-			continue
-		}
 		for _, l := range imageLines(key, img) {
+			p.br.SendRaw(l)
+		}
+	}
+	return slots
+}
+
+// sendUI envoie les images d'interface du jeu (cartes, barres, pastilles) : clés « ui:<nom du jeu> ».
+func (p *Player) sendUI() {
+	names := make([]string, 0, len(p.UI))
+	for n := range p.UI {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		for _, l := range imageLines("ui:"+n, p.UI[n]) {
 			p.br.SendRaw(l)
 		}
 	}

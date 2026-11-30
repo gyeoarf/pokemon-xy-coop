@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"image"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/app"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gameimg"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
 )
 
@@ -186,4 +189,35 @@ func cmdPlaceNames(args []string) error {
 	}
 	fmt.Printf("%d lieux écrits dans %s\n", n, zonesFile())
 	return nil
+}
+
+// attachGameImages lit dans le jeu retenu (jeu.json) les icônes et images de l'écran d'équipe, pour le
+// plugin. Sans jeu retenu ou en cas d'échec, le plugin garde son dessin de repli.
+func attachGameImages(p *app.Player) {
+	b, err := os.ReadFile(romChoiceFile())
+	if err != nil {
+		return
+	}
+	var c romChoice
+	if json.Unmarshal(b, &c) != nil || c.Rom == "" {
+		return
+	}
+	if c.Lang == "" {
+		c.Lang = "fr"
+	}
+	src, err := gameimg.Load(c.Rom, c.Lang)
+	if err != nil {
+		fmt.Println("Images du jeu incomplètes :", err)
+	}
+	if src == nil {
+		return
+	}
+	if src.HasIcons() {
+		p.Icon = func(m proto.TeamMon) (string, *image.NRGBA) {
+			n, img := src.Icon(int(m.Species), int(m.Form), int(m.Gender), m.Egg)
+			return fmt.Sprintf("icon:%d", n), img
+		}
+	}
+	p.UI = src.UI
+	fmt.Printf("Images du jeu lues dans votre fichier (%s).\n", src)
 }

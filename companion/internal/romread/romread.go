@@ -16,6 +16,7 @@ var le = binary.LittleEndian
 
 type Rom struct {
 	f                 *os.File
+	ncch              int64
 	l3                int64
 	dirMeta, fileMeta []byte
 	fileData          int64
@@ -50,6 +51,7 @@ func Open(path string) (*Rom, error) {
 	if err != nil || string(nh[:4]) != "NCCH" {
 		return nil, errors.New("partition du jeu introuvable")
 	}
+	r.ncch = ncch
 	romfs := ncch + int64(le.Uint32(nh[0xB0:]))*0x200
 	iv, err := r.at(romfs, 0x60)
 	if err != nil || string(iv[:4]) != "IVFC" {

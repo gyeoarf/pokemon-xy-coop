@@ -144,6 +144,9 @@ func cmdHost(ctx context.Context, args []string) error {
 	}
 	// L'hôte joue aussi : il se connecte à son propre serveur, en local.
 	p := &app.Player{Name: *name, URL: fmt.Sprintf("ws://127.0.0.1:%d/ws", *port), UseBridge: !*noBridge, BridgeAddr: *pluginAddr, Log: logger, SoulBlock: *slBlock}
+	if !*noBridge {
+		attachGameImages(p)
+	}
 	pf.start(ctx, !*noBridge, *pluginAddr)
 	if *slBlock {
 		logger.Printf("Soul Link : blocage EXPÉRIMENTAL activé (Pokémon d'un lien rompu mis à 0 PV quand vous marchez). Gardez une copie de votre sauvegarde.")
@@ -186,6 +189,9 @@ func cmdJoin(ctx context.Context, args []string) error {
 	defer cancel()
 	logger.Printf("connexion à %s", url)
 	p := &app.Player{Name: *name, URL: url, UseBridge: !*noBridge, BridgeAddr: *pluginAddr, Log: logger, SoulBlock: *slBlock}
+	if !*noBridge {
+		attachGameImages(p)
+	}
 	pf.start(ctx, !*noBridge, *pluginAddr)
 	if *slBlock {
 		logger.Printf("Soul Link : blocage EXPÉRIMENTAL activé (Pokémon d'un lien rompu mis à 0 PV quand vous marchez). Gardez une copie de votre sauvegarde.")

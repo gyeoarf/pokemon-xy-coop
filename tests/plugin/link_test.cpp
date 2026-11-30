@@ -59,6 +59,12 @@ int main()
     CHECK(s.cards[0].gender == 0 && s.cards[0].status.empty() && s.cards[0].name == "Feunnec");
     CHECK(s.cards[0].detail == "Feunnec | N. 6   PV 21 / 21 | - Griffe"); // détail gardé quand FMOND arrive après
     CHECK(s.cards[1].status == "KO" && s.cards[1].shiny && s.cards[1].gender == 1 && s.cards[1].name == "Passe rouge");
+    L(s, "FMONI 0 icon:812");
+    L(s, "FMONI 2 icon:1");  // emplacement vide : ignoré
+    L(s, "FMONI 7 icon:1");
+    CHECK(s.cards[0].icon == "icon:812" && s.cards[2].icon.empty());
+    L(s, "FMOND 0 653 6 20 21 0 - 0 0 Feunnec");
+    CHECK(s.cards[0].icon.empty()); // FMONI suit toujours FMOND
     L(s, "FMOND 9 1 1 1 1 0 - 0 0 hors limite");
     L(s, "FMOND 2 1 2"); // tronquée
     L(s, "FMOND x");

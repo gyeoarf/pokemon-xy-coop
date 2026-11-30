@@ -56,6 +56,8 @@ Compagnon → plugin
 | `IMGD <clé> <base64>` | 0.9 : morceau de pixels (600 caractères au plus par ligne, envoyé sans repli d'accents ni coupure à 200) |
 | `IMGE <clé>` | 0.9 : fin de l'image, visible si complète ; renvoyées à chaque reconnexion du plugin ; budget plugin 2 Mo |
 | `IMGX` | 0.9 : oublier toutes les images |
+| `FMONI <i> <clé>` | 0.9 : icône (clé d'image `icon:<n>`, n = entrée de a/0/9/3) de l'emplacement i, envoyée après FMOND |
+| (images `ui:<nom>`) | 0.9 : images de l'écran d'équipe du jeu, envoyées à chaque connexion du plugin : pokelist_0, pokelist_select, pokelist_base, pokelist_base_top, pokelist_bg, hp_bar, hp_bar_filler, sick_icon_*, dead_icon, item_hold_icon, rare_icon |
 | `SLBLOCK [ec hex ...]` | pour le pilote, seulement avec `-soullink-bloquer` : liste complète des Pokémon à garder à 0 PV (vide = aucun) |
 | `SL <n>` puis `SLL <i> <texte>` | page Soul Link toute prête (24 lignes au plus) : état du run, Pokémon à mettre au PC, un lieu par ligne (0.7) |
 | `CHAT <texte>` | message ou emote, ajouté à l'historique du plugin (6 derniers). Tout l'historique est rejoué quand le plugin se reconnecte |
@@ -209,3 +211,15 @@ UDP dans un message WebSocket binaire (`internal/roomrelay`).
   salon voit la même adresse et ENet continue au lieu d'expulser le joueur. Sans `s` (compagnon 0.6), pas
   de reprise. Vérifié avec le vrai `azahar-room` et deux vrais membres : coupure de 3 s au milieu de
   2000 paquets Wi-Fi dans chaque sens, aucun membre sorti, 2000/2000 reçus de chaque côté.
+
+## Images de l'écran d'équipe (0.9)
+
+Lues par `coop` dans le jeu retenu (`jeu.json`) à chaque lancement (package `gameimg`), jamais copiées
+ni distribuées. Emplacements vérifiés dans X 1.0 le 30/11 [V] : icônes a/0/9/3 (GARC, LZ11, BCLIM 40x30 à
+palette) ; numéro d'icône donné par la table du code du jeu (0x53EA98 dans X et Y 1.0, retrouvée par ses
+valeurs connues dans le .code décompressé de l'ExeFS) : œuf ou espèce > 721 = 944, sinon forme connue =
+icône de la forme, sinon femelle = icône femelle, sinon icône de base. Écran du bas : a/0/0/2 entrée 1
+(paquet à noms). Barres et pastilles : a/2/3/9, un sous-fichier par langue (ja, en, fr, it, de, es, ko).
+Objet tenu : a/0/9/7. Positions : pokelist_lower.bclyt (cartes 160x60, centres (-80,85) (80,75) (-80,20)
+(80,10) (-80,-45) (80,-55), origine au centre de l'écran, y vers le haut). Outil de contrôle :
+`go run ./cmd/romgfx -rom <jeu> -ecran-equipe [-o dossier hors dépôt]`.

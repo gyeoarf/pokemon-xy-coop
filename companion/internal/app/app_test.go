@@ -1,10 +1,10 @@
 package app
 
 import (
-	"image"
 	"bufio"
 	"context"
 	"fmt"
+	"image"
 	"io"
 	"log"
 	"net"
@@ -17,6 +17,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gametext"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/hub"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
@@ -181,13 +182,14 @@ func TestStep2Syncs(t *testing.T) {
 	a := &Player{Name: "Lea", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
 	b := &Player{Name: "Tom", URL: "ws://" + paddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
 	icons := 0
-	b.Icon = func(sp uint16, form uint8, egg bool) *image.NRGBA { // icône lue dans le jeu de Tom (simulée)
-		if sp != 656 {
-			return nil
+	b.Icon = func(m proto.TeamMon) (string, *image.NRGBA) { // icône lue dans le jeu de Tom (simulée)
+		if m.Species != 656 {
+			return "", nil
 		}
 		icons++
-		return image.NewNRGBA(image.Rect(0, 0, 40, 30))
+		return "icon:812", image.NewNRGBA(image.Rect(0, 0, 40, 30))
 	}
+	b.UI = map[string]*image.NRGBA{"pokelist_0": image.NewNRGBA(image.Rect(0, 0, 160, 60))}
 	go a.Run(ctx)
 	go b.Run(ctx)
 	pa, pb := dialPlugin(t, a.BridgeAddr), dialPlugin(t, b.BridgeAddr)
@@ -206,10 +208,14 @@ func TestStep2Syncs(t *testing.T) {
 	pa.send(`TEAMJ [{"sp":656,"lv":12,"hp":0,"hpmax":34,"name":"Grenousse","ec":7,"moves":[1,45],"nature":3,"met":12,"ability":67}]`)
 	pb.wait(t, 0, "GHOSTLOOK 1", 5*time.Second)
 	i := pb.wait(t, 0, "FTEAM 1", 5*time.Second)
-	if j := pb.wait(t, 0, "IMG icon:656 40 30", 2*time.Second); j > i {
+	if j := pb.wait(t, 0, "IMG icon:812 40 30", 2*time.Second); j > i {
 		t.Fatal("icône envoyée après l'équipe")
 	}
-	pb.wait(t, 0, "IMGE icon:656", 2*time.Second)
+	pb.wait(t, 0, "IMGE icon:812", 2*time.Second)
+	if j := pb.wait(t, i, "FMONI 0 icon:812", 2*time.Second); j < pb.wait(t, i, "FMONX 0", time.Second) {
+		t.Fatal("FMONI avant la fin de l'équipe")
+	}
+	pb.wait(t, 0, "IMGE ui:pokelist_0", 2*time.Second)
 	if l := pb.line(pb.wait(t, i, "FMON 0 ", 2*time.Second)); l != "FMON 0 Grenousse N12 PV 0/34 KO, Rigide, 2 attaque(s)" {
 		t.Fatalf("ligne d'équipe : %q", l)
 	}
@@ -249,7 +255,9 @@ func TestStep2Syncs(t *testing.T) {
 	pc := dialPlugin(t, b.BridgeAddr)
 	pc.wait(t, 0, "GHOSTLOOK 1", 3*time.Second)
 	pc.wait(t, 0, "FMON 0 Grenousse", 3*time.Second)
-	pc.wait(t, 0, "IMGE icon:656", 3*time.Second) // le plugin a oublié ses images : renvoyées
+	pc.wait(t, 0, "IMGE icon:812", 3*time.Second) // le plugin a oublié ses images : renvoyées
+	pc.wait(t, 0, "FMONI 0 icon:812", 3*time.Second)
+	pc.wait(t, 0, "IMGE ui:pokelist_0", 3*time.Second)
 	pc.wait(t, 0, "CHAT * Lea applaudit", 3*time.Second)
 }
 

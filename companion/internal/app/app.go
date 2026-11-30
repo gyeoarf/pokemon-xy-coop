@@ -25,7 +25,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.8.1"
+var AppVersion = "0.9.0"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -65,8 +65,10 @@ type Player struct {
 	Log        *log.Logger
 	Dir        string // dossier de données (défaut DataDir()), pour plusieurs joueurs dans un même processus
 	SoulBlock  bool   // Soul Link : le pilote met à 0 PV les Pokémon d'un lien rompu (expérimental)
-	// Icon : icône d'un Pokémon lue dans le jeu du joueur (nil = pas d'icônes, le plugin dessine une pastille).
-	Icon func(species uint16, form uint8, egg bool) *image.NRGBA
+	// Icon : clé et icône d'un Pokémon lue dans le jeu du joueur (nil = pas d'icônes, le plugin dessine
+	// une pastille). UI : images d'interface du jeu (cartes, barres, pastilles), par nom.
+	Icon func(m proto.TeamMon) (string, *image.NRGBA)
+	UI   map[string]*image.NRGBA
 
 	client             *peer.Client
 	br                 *bridge.Bridge
@@ -388,8 +390,11 @@ func (p *Player) Run(ctx context.Context) error {
 			p.friendMons = s.Team
 			p.mu.Unlock()
 			if changed {
-				p.sendIcons(s.Team)
+				slots := p.sendIcons(s.Team)
 				for _, l := range teamLines(s.Team) {
+					p.br.Send(l)
+				}
+				for _, l := range slots {
 					p.br.Send(l)
 				}
 				p.status()
@@ -508,9 +513,13 @@ func (p *Player) replayToLocal() {
 	p.mu.Lock()
 	p.iconsSent = nil // le plugin a oublié ses images
 	p.mu.Unlock()
+	p.sendUI()
 	if mons != nil {
-		p.sendIcons(mons)
+		slots := p.sendIcons(mons)
 		for _, l := range teamLines(mons) {
+			p.br.Send(l)
+		}
+		for _, l := range slots {
 			p.br.Send(l)
 		}
 	}

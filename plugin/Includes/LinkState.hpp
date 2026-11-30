@@ -17,6 +17,7 @@ namespace LocalLink
         std::string status;             // "", "KO", "PAR", "SOM"...
         std::string name;
         std::string detail;             // morceaux séparés par " | " (écran du haut)
+        std::string icon;               // clé de l'image de l'icône (FMONI), vide si aucune
     };
 
     // État partagé, lu par le dessin (OSD) et écrit par le fil réseau.

@@ -1,0 +1,155 @@
+// Package gameimg : images de l'écran d'équipe lues dans le jeu du joueur, sur sa machine, à chaque
+// lancement de coop (icônes des Pokémon, cartes, barres, pastilles). Rien n'est copié ni distribué :
+// les images vont seulement au plugin du joueur, par le lien local.
+//
+// Emplacements trouvés dans X 1.0 le 30/11 [V] (table des icônes : même adresse dans Y 1.0) :
+//   - icônes : a/0/9/3 (GARC, LZ11, BCLIM 40x30 à palette), numéro donné par une table du code du jeu ;
+//   - écran d'équipe, écran du bas : a/0/0/2 entrée 1 (paquet à noms : pokelist_0, pokelist_select…) ;
+//   - barres et pastilles : a/2/3/9, un sous-fichier par langue (ja, en, fr, it, de, es, ko, vérifié [V]) ;
+//   - objet tenu : a/0/9/7 ; chromatique et Poké Ball : a/0/9/8.
+package gameimg
+
+import (
+	"errors"
+	"fmt"
+	"image"
+	"path"
+	"strings"
+	"sync"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gfx"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
+)
+
+// Images de l'interface envoyées au plugin, par nom de fichier du jeu (sans .bclim).
+var uiWanted = map[string]bool{
+	"pokelist_0": true, "pokelist_select": true, "pokelist_base": true, "pokelist_base_top": true,
+	"pokelist_bg": true, "item_bg": true,
+	"hp_bar": true, "hp_bar_filler": true, "dead_icon": true,
+	"sick_icon_01_mahi": true, "sick_icon_02_nemuri": true, "sick_icon_03_koori": true,
+	"sick_icon_04_yakedo": true, "sick_icon_05_doku": true, "sick_icon_06_dokudoku": true,
+	"item_hold_icon": true, "rare_icon": true,
+}
+
+// Ordre des sous-fichiers par langue dans a/2/3/9 (vérifié sur hp_bar et les pastilles).
+var langSub = map[string]int{"ja": 0, "en": 1, "fr": 2, "it": 3, "de": 4, "es": 5, "ko": 6}
+
+type Source struct {
+	table *romread.IconTable
+	icons [][]byte // entrées de a/0/9/3 (compressées)
+	mu    sync.Mutex
+	cache map[int]*image.NRGBA
+	UI    map[string]*image.NRGBA
+}
+
+// Load lit le jeu du joueur. Une partie absente n'empêche pas le reste (icônes sans textures, etc.) ;
+// l'erreur renvoyée résume ce qui manque.
+func Load(romPath, lang string) (*Source, error) {
+	r, err := romread.Open(romPath)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	s := &Source{cache: map[int]*image.NRGBA{}, UI: map[string]*image.NRGBA{}}
+	var miss []string
+	if code, err := r.Code(); err != nil {
+		miss = append(miss, "code : "+err.Error())
+	} else if s.table, err = romread.FindIconTable(code); err != nil {
+		miss = append(miss, err.Error())
+	}
+	if d, err := r.ReadFile("a/0/9/3"); err != nil {
+		miss = append(miss, err.Error())
+	} else if s.icons, err = romread.Garc(d); err != nil {
+		miss = append(miss, "icônes : "+err.Error())
+	}
+	sub := langSub[lang]
+	for _, src := range []struct {
+		path  string
+		entry int
+		sub   int
+	}{{"a/0/0/2", 1, 0}, {"a/2/3/9", 0, sub}, {"a/0/9/7", -1, 0}, {"a/0/9/8", -1, 0}} {
+		if err := s.loadUI(r, src.path, src.entry, src.sub); err != nil {
+			miss = append(miss, src.path+" : "+err.Error())
+		}
+	}
+	if s.table == nil || s.icons == nil {
+		s.table, s.icons = nil, nil
+	}
+	if len(miss) > 0 {
+		return s, errors.New(strings.Join(miss, " ; "))
+	}
+	return s, nil
+}
+
+// loadUI lit les images voulues d'un fichier : une entrée précise (entry >= 0, sous-fichier sub) ou
+// toutes les entrées (entry < 0).
+func (s *Source) loadUI(r *romread.Rom, p string, entry, sub int) error {
+	d, err := r.ReadFile(p)
+	if err != nil {
+		return err
+	}
+	var blobs [][]byte
+	if entry >= 0 {
+		subs, err := romread.GarcEntry(d, entry)
+		if err != nil {
+			return err
+		}
+		if sub >= len(subs) {
+			sub = 0
+		}
+		blobs = subs[sub : sub+1]
+	} else if blobs, err = romread.Garc(d); err != nil {
+		return err
+	}
+	for _, b := range blobs {
+		files, err := gfx.Pack(gfx.MaybeDecompress(b))
+		if err != nil {
+			continue
+		}
+		for _, f := range files {
+			name := strings.TrimSuffix(path.Base(f.Name), ".bclim")
+			if !uiWanted[name] || s.UI[name] != nil {
+				continue
+			}
+			t, err := gfx.ParseLIM(f.Data)
+			if err != nil {
+				continue
+			}
+			if img, err := t.Decode(false); err == nil {
+				s.UI[name] = img
+			}
+		}
+	}
+	return nil
+}
+
+// HasIcons : la table et les icônes ont été trouvées.
+func (s *Source) HasIcons() bool { return s != nil && s.table != nil }
+
+// Icon renvoie le numéro et l'image de l'icône d'un Pokémon (gender : 0 mâle, 1 femelle, 2 asexué).
+func (s *Source) Icon(species, form, gender int, egg bool) (int, *image.NRGBA) {
+	if !s.HasIcons() {
+		return 0, nil
+	}
+	n := s.table.Icon(species, form, gender, egg)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if img, ok := s.cache[n]; ok {
+		return n, img
+	}
+	var img *image.NRGBA
+	if n > 0 && n < len(s.icons) && s.icons[n] != nil {
+		if t, err := gfx.ParseLIM(gfx.MaybeDecompress(s.icons[n])); err == nil {
+			img, _ = t.Decode(false)
+		}
+	}
+	s.cache[n] = img
+	return n, img
+}
+
+func (s *Source) String() string {
+	if s == nil {
+		return "aucune image du jeu"
+	}
+	return fmt.Sprintf("icônes : %v, images d'interface : %d", s.HasIcons(), len(s.UI))
+}

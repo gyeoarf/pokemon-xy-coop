@@ -4,9 +4,16 @@ namespace TeamLayout
 {
     Rect Card(int slot)
     {
+        // Centres du jeu (origine au centre de l'écran, y vers le haut) : (-80, 85) (80, 75) (-80, 20)
+        // (80, 10) (-80, -45) (80, -55), image de la carte décalée de 2 px vers le bas.
         int col = slot % 2, row = slot / 2;
-        // Colonne de droite un peu plus bas, comme dans le jeu.
-        return Rect{ 6 + col * 158, 8 + row * 77 + col * 8, kCardW, kCardH };
+        return Rect{ col * 160, 7 + row * 65 + col * 10, kCardW, kCardH };
+    }
+
+    Rect Base(int slot)
+    {
+        Rect c = Card(slot);
+        return Rect{ c.x, c.y - 3, 160, 64 };
     }
 
     int CardAt(int x, int y)

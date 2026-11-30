@@ -10,12 +10,14 @@ package main
 import (
 	"flag"
 	"fmt"
+	"image"
 	"image/png"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gameimg"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gfx"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
 )
@@ -25,12 +27,18 @@ var (
 	flip   = flag.Bool("retourner", false, "retourner les images verticalement")
 	only   = flag.Int("index", -1, "seulement cette entrée de l'archive GARC")
 	size   = flag.String("cherche", "", "parcourir tout a/*/*/* et lister les images de cette taille (ex. 32x32, ou * pour toutes)")
+	ecran  = flag.Bool("ecran-equipe", false, "lire comme coop les images de l'écran d'équipe (icônes et interface) ; avec -o, les enregistrer")
+	langue = flag.String("langue", "fr", "langue du jeu (pour -ecran-equipe)")
 )
 
 func main() {
 	rom := flag.String("rom", "", "votre dump déchiffré (.3ds/.cci/.cxi)")
 	path := flag.String("chemin", "", "fichier du RomFS, ex. a/0/9/3")
 	flag.Parse()
+	if *rom != "" && *ecran {
+		teamScreen(*rom)
+		return
+	}
 	if *rom == "" || (*path == "" && *size == "") {
 		flag.Usage()
 		os.Exit(2)
@@ -164,6 +172,52 @@ func save(name string, t gfx.Texture) {
 	f, err := os.Create(p)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "  ", err)
+		return
+	}
+	defer f.Close()
+	png.Encode(f, img)
+}
+
+// teamScreen : contrôle de gameimg.Load sur le vrai jeu (ce que coop enverra au plugin).
+func teamScreen(rom string) {
+	src, err := gameimg.Load(rom, *langue)
+	if err != nil {
+		fmt.Println("incomplet :", err)
+	}
+	if src == nil {
+		os.Exit(1)
+	}
+	fmt.Println(src)
+	names := make([]string, 0, len(src.UI))
+	for n := range src.UI {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		b := src.UI[n].Rect
+		fmt.Printf("  ui:%s %dx%d\n", n, b.Dx(), b.Dy())
+		writePNG("ui_"+n, src.UI[n])
+	}
+	for _, c := range []struct {
+		sp, form, gender int
+		egg              bool
+	}{{1, 0, 0, false}, {3, 0, 0, false}, {25, 0, 1, false},
+		{150, 1, 2, false}, {521, 0, 1, false}, {656, 0, 0, false}, {658, 0, 0, false}, {1, 0, 0, true}} {
+		n, img := src.Icon(c.sp, c.form, c.gender, c.egg)
+		fmt.Printf("  espèce %d forme %d sexe %d œuf %v -> icône %d (%v)\n", c.sp, c.form, c.gender, c.egg, n, img != nil)
+		if img != nil {
+			writePNG(fmt.Sprintf("icone_%d", n), img)
+		}
+	}
+}
+
+func writePNG(name string, img *image.NRGBA) {
+	if *outDir == "" {
+		return
+	}
+	os.MkdirAll(*outDir, 0o755)
+	f, err := os.Create(filepath.Join(*outDir, name+".png"))
+	if err != nil {
 		return
 	}
 	defer f.Close()
