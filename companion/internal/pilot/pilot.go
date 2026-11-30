@@ -470,6 +470,12 @@ func Run(ctx context.Context, o Options) error {
 					near = math.Abs(d) < 0.4
 				}
 			}
+			// Jamais pendant un dialogue, une scène, un combat ou un menu du jeu (octet « occupé »).
+			if near {
+				if busy, err := rd.Busy(); err == nil && busy {
+					near = false
+				}
+			}
 			if near != lastNear {
 				lastNear = near
 				if near {
