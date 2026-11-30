@@ -167,6 +167,26 @@ func (f *Font) Has(text string) bool {
 	return true
 }
 
+// GlyphInfo : pour le diagnostic, numéro de glyphe et largeurs d'un caractère, et s'il est dans la table.
+func (f *Font) GlyphInfo(r rune) (index, left, glyph, char int, mapped bool) {
+	_, mapped = f.cmap[r]
+	i, g := f.glyph(r)
+	return i, g.Left, g.Glyph, g.Char, mapped
+}
+
+// Empty : l'image n'a aucun pixel visible.
+func Empty(img *image.NRGBA) bool {
+	if img == nil {
+		return true
+	}
+	for i := 3; i < len(img.Pix); i += 4 {
+		if img.Pix[i] != 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // Runes : caractères de la police, triés.
 func (f *Font) Runes() []rune {
 	out := make([]rune, 0, len(f.cmap))

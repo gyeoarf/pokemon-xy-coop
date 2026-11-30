@@ -44,6 +44,10 @@ var langSub = map[string]int{"ja": 0, "en": 1, "fr": 2, "it": 3, "de": 4, "es": 
 // retournées).
 var FontSpec, OutlineFontSpec = "a/1/8/5@216", "a/1/8/5@3241664"
 
+// LevelMarkHeight : hauteur de cellule (px) du « N. » écrit avec la police courante cernée de noir,
+// pour des capitales de la hauteur des chiffres (≈ 9 px) [H, à régler avec romgfx -ecran-equipe].
+var LevelMarkHeight = 14
+
 type Source struct {
 	lang        string
 	Font        *gfx.Font // nil : le plugin écrit avec sa propre police
@@ -226,20 +230,24 @@ func loadFont(r *romread.Rom, spec string, flip bool) (*gfx.Font, error) {
 func (s *Source) Text(text string, height, outline int) *image.NRGBA {
 	if outline > 0 && s.OutlineFont != nil {
 		// « N. » du niveau : glyphe propre à la langue dans la police des chiffres (N = « N. » en français
-		// et en espagnol, L = « Lv. » ailleurs [H, vu dans la police : F I L M N]).
-		if text == "N." {
-			mark := "L"
+		// et en espagnol, L = « Lv. » ailleurs [H, vu dans la police : F I L M N]). Vu le 30/11 : le N de
+		// X 1.0 sort vide ; on se rabat alors sur la police courante cernée de noir.
+		t := text
+		if t == "N." {
+			t = "L"
 			if s.lang == "fr" || s.lang == "es" {
-				mark = "N"
-			}
-			if s.OutlineFont.Has(mark) {
-				text = mark
+				t = "N"
 			}
 		}
-		if !s.OutlineFont.Has(text) { // « N. » absent de la police des chiffres : le plugin le dessine
-			return nil
+		if s.OutlineFont.Has(t) {
+			if img := s.OutlineFont.Render(t, 0, 0); !gfx.Empty(img) {
+				return img
+			}
 		}
-		return s.OutlineFont.Render(text, 0, 0)
+		if text != "N." || s.Font == nil {
+			return nil // le plugin écrit lui-même ce champ
+		}
+		return s.Font.Render(text, LevelMarkHeight, 1)
 	}
 	if s.Font == nil {
 		return nil
