@@ -1,14 +1,26 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.7.1, KIT À ESSAYER. Vu dans le vrai jeu (deux jeux sur le Mac de
+Version de test 0.8, KIT À ESSAYER. Vu dans le vrai jeu (deux jeux sur le Mac de
 l'organisateur) : les combats par le salon, le Soul Link (captures notées, rencontre ratée,
-lien rompu annoncé). Pas encore vu : la page Soul Link du plugin, un échange, deux ordinateurs
-éloignés. Le dernier kit entièrement vérifié est le 0.6 : en cas de souci, reprenez-le.
+lien rompu annoncé, blocage à 0 PV gardé après sauvegarde). Pas encore vu : le nouvel écran
+d'équipe de l'ami, la page Soul Link du plugin, un échange, deux ordinateurs éloignés.
+Le dernier kit entièrement vérifié est le 0.6 : en cas de souci, reprenez-le.
 Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
+
+Nouveau dans la 0.8 :
+- « Voir son équipe » (A devant l'ami, ou Select > Ami) ouvre un écran façon écran Pokémon du
+  jeu : les 6 Pokémon de l'ami en cartes sur l'écran du bas (niveau, sexe, barre de PV,
+  statut), et le détail du Pokémon choisi en haut (nature, talent, objet, attaques). Croix
+  directionnelle ou stylet pour choisir, B pour fermer. Le jeu est en pause pendant ce temps.
+- Plus de scintillement de l'écran du haut quand on ouvre l'équipe de l'ami.
+- L'équipe de l'ami se met à jour plus vite (toutes les demi-secondes).
+- Les noms des attaques, talents et objets sont lus dans VOTRE jeu, dans sa langue : coop
+  relit une fois le fichier du jeu retenu (ou le redemande s'il ne l'a pas).
+- Les icônes des Pokémon ne sont pas encore là (une pastille avec l'initiale les remplace).
 
 Nouveau dans la 0.7.1 :
 - coop host / coop join lancés directement demandent aussi le fichier du jeu s'il manque une
@@ -322,6 +334,12 @@ lieu de la carte correspond bien au lieu de rencontre des Pokémon), lien rompu 
 l'ami. Blocage expérimental : Pokémon mis à 0 PV après quelques pas, toujours à 0 après une
 sauvegarde, un redémarrage et « Continuer ». Pas encore vu : la page Soul Link à l'écran, un
 soin au Centre Pokémon avec le blocage.
+
+Nouveautés de la 0.8, vérifiées seulement par les tests automatiques (jamais vues dans le
+vrai jeu) : l'écran d'équipe de l'ami compile, la place des cartes et le déplacement du curseur
+sont testés sur l'ordinateur, ainsi que la lecture des lignes de détail envoyées par coop. Les
+noms des attaques, talents et objets viennent de fichiers du jeu dont le numéro est supposé,
+pas encore contrôlé : si un nom est faux ou bizarre, dites-le à l'organisateur.
 
 Nouveautés de la 0.7, vérifiées par les tests automatiques :
 - Soul Link de bout en bout entre deux compagnons, avec des équipes simulées : captures
