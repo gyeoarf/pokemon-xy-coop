@@ -1,0 +1,40 @@
+package pilot
+
+import (
+	"math"
+	"testing"
+)
+
+func TestTrail(t *testing.T) {
+	var tr trail
+	tr.push([3]float32{100, 0, 100}, 0) // regarde vers le bas (+z) : suiveur au-dessus
+	p, yaw, ok := tr.behind()
+	if !ok || p[0] != 100 || math.Abs(float64(p[2]-82)) > 0.01 || math.Abs(float64(yaw)) > 0.01 {
+		t.Fatalf("départ : %v %v", p, yaw)
+	}
+	// Marche de 3 cases vers la droite (+x) : le suiveur est une case derrière, tourné vers la droite.
+	for x := float32(100); x <= 154; x += 2 {
+		tr.push([3]float32{x, 0, 100}, math.Pi/2)
+	}
+	p, yaw, _ = tr.behind()
+	if math.Abs(float64(p[0]-136)) > 0.01 || p[2] != 100 || math.Abs(float64(yaw)-math.Pi/2) > 0.01 {
+		t.Fatalf("à droite : %v %v", p, yaw)
+	}
+	// Virage vers le bas : le suiveur reprend le chemin (il passe par le coin).
+	for z := float32(100); z <= 110; z += 2 {
+		tr.push([3]float32{154, 0, z}, 0)
+	}
+	p, _, _ = tr.behind()
+	if math.Abs(float64(p[0]-146)) > 0.01 || p[2] != 100 {
+		t.Fatalf("virage : %v", p)
+	}
+	// Porte ou changement de carte : repart une case derrière.
+	tr.push([3]float32{500, 0, 500}, math.Pi)
+	p, _, _ = tr.behind()
+	if p[0] != 500 || math.Abs(float64(p[2]-518)) > 0.01 {
+		t.Fatalf("saut : %v", p)
+	}
+	if len(tr.pts) > 10 {
+		t.Fatal("chemin trop long gardé")
+	}
+}
