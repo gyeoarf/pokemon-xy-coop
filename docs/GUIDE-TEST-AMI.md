@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.9.9, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
+Version de test 0.9.10, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
 Vu dans le vrai jeu : les combats par le salon, le Soul Link (captures notées, rencontre ratée,
 lien rompu annoncé, blocage à 0 PV gardé après sauvegarde), l'écran d'équipe de l'ami, et une
 partie entre deux ordinateurs éloignés (Mac et Windows, kit 0.9.4). Pas encore vu : un échange.
@@ -10,6 +10,14 @@ Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
+
+Nouveau dans la 0.9.10 (pas encore essayé dans le vrai jeu) : Soul Link plus automatique. Au début
+d'un combat sauvage, une notification dit si c'est la rencontre qui compte pour ce lieu ; si le Pokémon
+s'enfuit ou tombe K.O. sans être capturé, la rencontre ratée est notée toute seule (pour un Pokémon seul,
+le mod ne sait pas encore s'il s'agit d'un dresseur et vous le demande). Un K.O. en combat casse le lien
+tout de suite. Règles du run choisies par l'organisateur : clause doublons, dons (starter, fossile, œuf)
+dans un lien « Don » à part, chromatique toujours gardé hors lien, équipe entière K.O. = fin du run
+(« /soullink continuer » pour poursuivre). Voir la section Soul Link plus bas.
 
 Nouveau dans la 0.9.9 (pas encore vu à l'écran) : si l'un de vous joue en accéléré, les pas du
 personnage de l'ami suivent sa vitesse (plus de pieds qui glissent) ; notifications longues sur deux
@@ -316,6 +324,14 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
       de ce lieu casse aussi ;
     - la page Soul Link liste d'abord les Pokémon à mettre au PC, puis chaque lieu ;
       /soullink donne le même état dans la fenêtre coop.
+    - 0.9.10 : la rencontre ratée est notée toute seule pour une horde, ou si le Pokémon s'enfuit
+      (pour un Pokémon seul battu, le mod vous demande d'utiliser « Rencontre ratee ici » si c'était
+      un sauvage : il ne sait pas encore reconnaître un dresseur) ;
+    - règles par défaut : clause doublons (une espèce déjà capturée ne compte pas, la rencontre
+      suivante compte), Pokémon reçus sans combat (starter, fossile, œuf, don) dans un lien « Don »
+      du lieu, à part de la rencontre sauvage ; chromatique toujours gardé, hors lien. Pour les retirer :
+      /soullink nouveau sans-doublons dons-au-lieu ;
+    - équipe entière K.O. : fin du run annoncée aux deux ; /soullink continuer pour poursuivre.
   Limites : par défaut le jeu n'est pas modifié (rangez vous-même le Pokémon au PC).
   Option expérimentale, à lancer dans un terminal : « coop host -soullink-bloquer » (ou
   « coop join -soullink-bloquer <lien> ») met à 0 PV les Pokémon d'un lien rompu, seulement

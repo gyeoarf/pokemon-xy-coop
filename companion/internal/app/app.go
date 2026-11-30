@@ -26,7 +26,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.9.9"
+var AppVersion = "0.9.10"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -270,6 +270,19 @@ func (p *Player) Run(ctx context.Context) error {
 					}
 					p.mu.Unlock()
 					p.showChat("Soul Link : "+name+" épargné, c'est votre dernier Pokémon valide", true)
+				}
+			case "BATTLE": // BATTLE <zone> <genre> <sp>:<niv>... : début de combat (pilote 0.9.10)
+				if len(args) >= 2 {
+					zone, _ := strconv.Atoi(args[0])
+					p.soulBattle(zone, args[1], args[2:])
+				}
+			case "BFAINT": // BFAINT <ec> : un Pokémon du joueur tombe à 0 PV en combat
+				if len(args) >= 1 {
+					p.soulFaint(args[0])
+				}
+			case "BATTLEEND": // BATTLEEND <issue> ... : fin du combat (capture, ko, perdu, fuite)
+				if len(args) >= 1 {
+					p.soulBattleEnd(args[0])
 				}
 			case "SLMISS": // menu Soul Link du plugin : rencontre ratée ici
 				p.notify(p.soulLinkMiss())
@@ -639,14 +652,18 @@ func (p *Player) command(c string) {
 		}
 	case "soullink", "sl":
 		fmt.Println(p.soulLinkStatus())
-	case "soullink nouveau", "sl nouveau":
-		fmt.Println(p.newSoulLinkRun())
-		p.soulLinkUpdate(true)
+	case "soullink continuer", "sl continuer":
+		fmt.Println(p.soulContinue())
 	case "soullink rate", "sl rate", "soullink raté", "sl raté":
 		fmt.Println(p.soulLinkMiss())
 	case "aide", "help", "?":
 		fmt.Println(helpText())
 	default:
+		if f := strings.Fields(c); len(f) >= 2 && (f[0] == "soullink" || f[0] == "sl") && f[1] == "nouveau" {
+			fmt.Println(p.newSoulLinkRun(f[2:]))
+			p.soulLinkUpdate(true)
+			return
+		}
 		if !p.emote(c) {
 			fmt.Println("Commande inconnue. " + helpText())
 		}

@@ -282,8 +282,8 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	if testing.Verbose() {
 		quiet = log.Default()
 	}
-	zones.SetForTest(nil, []string{"", "", "", "", "", "", "", "", "Bourg Croquis", "", "", "", "Route 2"},
-		map[uint16]uint16{5: 8, 6: 12})
+	zones.SetForTest(nil, []string{"", "", "", "", "", "", "", "", "Bourg Croquis", "Route 3", "", "", "Route 2"},
+		map[uint16]uint16{5: 8, 6: 12, 7: 9})
 	defer zones.SetForTest(nil, nil, nil)
 	hj, err := journal.Open(filepath.Join(t.TempDir(), "hub.jsonl"))
 	if err != nil {
@@ -306,18 +306,18 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	pa.wait(t, 0, "CHAT Tom : rien", 5*time.Second)
 	pa.wait(t, 0, "SLL 0 Aucun run", 5*time.Second)
 
-	// Chacun a déjà son starter (Bourg Croquis) ; Léa crée le run : les deux starters sont liés.
+	// Chacun a déjà son starter (Bourg Croquis, reçu sans combat : lien « Don ») ; Léa crée le run : les deux starters sont liés.
 	pa.send(`TEAMJ [{"sp":650,"lv":5,"hp":20,"hpmax":20,"name":"Marisson","ec":11,"met":8}]`)
 	pb.send(`TEAMJ [{"sp":653,"lv":5,"hp":20,"hpmax":20,"name":"Feunnec","ec":21,"met":8},{"sp":1,"name":"Echange","ec":29,"met":12,"ht":true}]`)
 	time.Sleep(300 * time.Millisecond)
 	a.command("soullink nouveau")
-	pb.wait(t, 0, "SLL 1 Bourg Croquis : vivant | Lea Marisson, Moi Feunnec", 5*time.Second)
-	pa.wait(t, 0, "SLL 1 Bourg Croquis : vivant | Moi Marisson, Tom Feunnec", 5*time.Second)
+	pb.wait(t, 0, "SLL 1 Don : Bourg Croquis : vivant | Lea Marisson, Moi Feunnec", 5*time.Second)
+	pa.wait(t, 0, "SLL 1 Don : Bourg Croquis : vivant | Moi Marisson, Tom Feunnec", 5*time.Second)
 
 	// K.O. de Marisson chez Léa : le lien rompt, Tom est prévenu en jeu et doit mettre Feunnec au PC.
 	k := pb.n()
 	pa.send(`TEAMJ [{"sp":650,"lv":6,"hp":0,"hpmax":22,"name":"Marisson","ec":11,"met":8}]`)
-	pb.wait(t, k, "NOTIFY Soul Link : lien rompu a Bourg Croquis (K.O. de Marisson), mets Feunnec au PC", 5*time.Second)
+	pb.wait(t, k, "NOTIFY Soul Link : lien rompu a Don : Bourg Croquis (K.O. de Marisson), mets Feunnec au PC", 5*time.Second)
 	pb.wait(t, k, "SLL 1 AU PC : Feunnec (lien rompu (K.O. de Marisson))", 5*time.Second)
 
 	// Blocage expérimental (Tom l'a activé) : le pilote reçoit la liste, met Feunnec à 0 PV et le dit.
@@ -342,7 +342,7 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	k = pb.n()
 	pb.send("SLMISS")
 	pb.wait(t, k, "NOTIFY Rencontre ratee notee a Route 2.", 5*time.Second)
-	pa.wait(t, 0, "SLL 3 Route 2 : rompu | Moi -, Tom rate", 5*time.Second)
+	pa.wait(t, 0, "SLL 2 Route 2 : rompu | Moi -, Tom rate", 5*time.Second)
 	k = pb.n()
 	pb.send("SLMISS")
 	pb.wait(t, k, "NOTIFY Vous avez deja une rencontre a Route 2.", 5*time.Second)
@@ -351,4 +351,50 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	if r := a.soulLinkStatus(); strings.Contains(r, "Echange") {
 		t.Fatalf("Pokémon échangé noté dans le run : %s", r)
 	}
+
+	// Combats lus par le pilote. Horde sur la Route 2 : 1re rencontre de Léa, elle fuit -> ratée.
+	k = pa.n()
+	pa.send("BATTLE 6 horde 16:3 16:3 16:3 16:3 16:3")
+	pa.wait(t, k, "NOTIFY Soul Link : 1re rencontre de Route 2, c'est elle qui compte", 5*time.Second)
+	pa.send("BATTLEEND fuite 16 3")
+	pa.wait(t, k, "SLL 2 Route 2 : rompu | Moi rate, Tom rate", 5*time.Second)
+	k = pa.n()
+	pa.send("BATTLE 6 horde 16:3 16:3 16:3 16:3 16:3")
+	pa.wait(t, k, "NOTIFY Soul Link : rencontre de Route 2 deja faite, celle-ci ne compte pas", 5*time.Second)
+	pa.send("BATTLEEND ko 16 3")
+	// Clause doublons (par défaut) : Marisson déjà capturé par Léa, la rencontre suivante comptera.
+	k = pa.n()
+	pa.send("BATTLE 7 horde 650:4 650:4 650:4 650:4 650:4")
+	pa.wait(t, k, "NOTIFY Soul Link : n° 650 en double, la rencontre suivante comptera", 5*time.Second)
+	pa.send("BATTLEEND fuite 650 4")
+	time.Sleep(300 * time.Millisecond)
+	if r := a.soulLinkStatus(); strings.Contains(r, "Route 3") {
+		t.Fatalf("doublon noté comme rencontre : %s", r)
+	}
+	// Un seul adversaire (peut-être un dresseur) battu : rien n'est noté, le joueur est prévenu.
+	k = pa.n()
+	pa.send("BATTLE 5 ? 263:3")
+	pa.wait(t, k, "NOTIFY Soul Link : 1re rencontre de Bourg Croquis (si sauvage), c'est elle qui compte", 5*time.Second)
+	pa.send("BATTLEEND ko 263 3")
+	pa.wait(t, k, "NOTIFY Soul Link : si c'etait un Pokemon sauvage, menu Soul Link > Rencontre ratee ici", 5*time.Second)
+	// Capture en combat : lien du lieu (pas « Don »), en attente de Tom.
+	k = pa.n()
+	pa.send("BATTLE 5 ? 263:3")
+	pa.send(`TEAMJ [{"sp":650,"lv":6,"hp":0,"hpmax":22,"name":"Marisson","ec":11,"met":8},{"sp":263,"lv":3,"hp":12,"hpmax":12,"name":"Zigzaton","ec":12,"met":8}]`)
+	pa.send("BATTLEEND capture 263 3")
+	pa.wait(t, k, "NOTIFY Soul Link : Zigzaton note a Bourg Croquis, en attente de l'ami", 5*time.Second)
+	pa.wait(t, k, "SLL 2 Bourg Croquis : en attente | Moi Zigzaton, Tom -", 5*time.Second)
+	// K.O. en combat (BFAINT) : le lien est rompu tout de suite chez Tom.
+	k = pb.n()
+	pa.send("BATTLE 6 dresseur 16:5 19:5")
+	pa.send("BFAINT 0000000C")
+	pb.wait(t, k, "NOTIFY Soul Link : lien rompu a Bourg Croquis (K.O. de Zigzaton)", 5*time.Second)
+	// Combat perdu : équipe entière K.O., fin du run annoncée aux deux ; on peut continuer.
+	pa.send("BATTLEEND perdu 16 5")
+	pb.wait(t, k, "NOTIFY Soul Link : toute l'equipe de Lea est K.O., fin du run (/soullink continuer pour poursuivre)", 5*time.Second)
+	pb.wait(t, k, "SLL 1 RUN TERMINE : equipe de Lea K.O.", 5*time.Second)
+	if msg := b.soulContinue(); msg != "Le run continue." {
+		t.Fatal(msg)
+	}
+	pa.wait(t, 0, "NOTIFY Soul Link : le run continue", 5*time.Second)
 }

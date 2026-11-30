@@ -268,6 +268,8 @@ func Run(ctx context.Context, o Options) error {
 	localSpeed, lastSpeedSent := 1.0, 0.0
 	var lastSpeedCheck, lastSpeedSend, lastGhostSpeed time.Time
 	speedFails := 0
+	var battle battleWatch // combats : Soul Link automatique (BATTLE, BFAINT, BATTLEEND)
+	var lastMons []azrpc.Mon
 	var ghostSpeed float32 // vitesse d'animation écrite dans le fantôme actuel, 0 = pas encore
 	for ctx.Err() == nil {
 		// Azahar fermé ou jeu relancé : on attend de nouveau le jeu.
@@ -284,6 +286,7 @@ func Run(ctx context.Context, o Options) error {
 		if time.Since(lastTeam) > 500*time.Millisecond {
 			lastTeam = time.Now()
 			if mons, err := rd.ReadParty(); err == nil {
+				lastMons = mons
 				mons = applyBlock(rd, mons, &mu, &block, lastMove, lastWarned, lg, send)
 				if mons == nil {
 					mons = []azrpc.Mon{} // « [] » et non « null » : équipe vide connue
@@ -296,6 +299,8 @@ func Run(ctx context.Context, o Options) error {
 				}
 			}
 		}
+		// Combats : suivis même quand le joueur n'est pas sur la carte.
+		battle.step(rd, lastMons, send)
 		if !havePlayer || !rd.Alive(player) || (haveGhost && !rd.Alive(ghost)) {
 			havePlayer, haveGhost = false, false
 			sl, err := rd.Slots()

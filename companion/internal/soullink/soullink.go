@@ -12,6 +12,11 @@
 //   - Si un Pokémon du lien tombe K.O. (sl_faint) ou si une rencontre du lieu est ratée, le lien est
 //     rompu : tous les Pokémon du lien deviennent inutilisables, y compris ceux capturés plus tard.
 //   - Le jeu applique la sanction après le combat (jamais pendant) et le signale (sl_applied).
+//   - Règles choisies par l'organisateur le 30/11 : un Pokémon chromatique se capture toujours, hors lien
+//     (bonus) ; clause doublons réglable au début du run (une espèce déjà capturée par ce joueur ne
+//     compte pas et laisse le lieu libre) ; dons, œufs et fossiles comptent pour le lieu où on les reçoit,
+//     dans un lien à part « Don » si le run le demande (ils ne prennent pas la place de la rencontre
+//     sauvage) ; toute l'équipe K.O. termine le run (sl_wipe), qu'on peut continuer (sl_continue).
 package soullink
 
 import (
@@ -25,17 +30,25 @@ import (
 
 // Types d'événements du journal.
 const (
-	KindRun     = "sl_run"     // RunData : création d'un run
-	KindCatch   = "sl_catch"   // CatchData : première capture d'un joueur sur un lieu
-	KindMiss    = "sl_miss"    // MissData : première rencontre ratée (K.O., fuite) sur un lieu
-	KindFaint   = "sl_faint"   // MonRef : Pokémon K.O.
-	KindApplied = "sl_applied" // MonRef : le jeu a rendu ce Pokémon inutilisable
+	KindRun      = "sl_run"      // RunData : création d'un run
+	KindCatch    = "sl_catch"    // CatchData : première capture d'un joueur sur un lieu
+	KindMiss     = "sl_miss"     // MissData : première rencontre ratée (K.O., fuite) sur un lieu
+	KindFaint    = "sl_faint"    // MonRef : Pokémon K.O.
+	KindApplied  = "sl_applied"  // MonRef : le jeu a rendu ce Pokémon inutilisable
+	KindWipe     = "sl_wipe"     // MonRef (EC 0) : toute l'équipe du joueur est K.O., fin du run
+	KindContinue = "sl_continue" // MonRef (EC 0) : le run continue malgré tout
 )
+
+// GiftFlag : bit ajouté au lieu d'un lien « Don » (dons, œufs, fossiles reçus à ce lieu).
+const GiftFlag = 0x8000
 
 type RunData struct {
 	Run     string   `json:"run"`
 	Name    string   `json:"name,omitempty"`
 	Players []string `json:"players"` // peer_id
+	// Options choisies à la création (absentes = désactivées, comme les runs d'avant le 30/11).
+	Dupes      bool `json:"dupes,omitempty"` // clause doublons
+	GiftsApart bool `json:"gifts,omitempty"` // dons dans un lien à part
 }
 
 type CatchData struct {
@@ -44,6 +57,8 @@ type CatchData struct {
 	EC      uint32 `json:"ec"`  // identifiant stable du Pokémon
 	Species uint16 `json:"sp"`
 	Name    string `json:"name,omitempty"`
+	Shiny   bool   `json:"shiny,omitempty"` // chromatique : hors lien, toujours utilisable
+	Gift    bool   `json:"gift,omitempty"`  // reçu sans combat (don, œuf, fossile)
 }
 
 type MissData struct {
@@ -93,6 +108,13 @@ type Run struct {
 	Ignored  []string          // événements écartés (doublon de lieu, joueur hors run...), pour le diagnostic
 	Seen     map[uint32]bool   // tout Pokémon déjà annoncé (sl_catch), retenu ou non
 	Rejected map[uint32]string // capture écartée (pas la première rencontre du lieu) -> joueur
+	Why      map[uint32]string // raison de l'écart
+	Bonus    map[uint32]string // chromatique capturé hors lien -> joueur
+	Dupes    bool
+	Gifts    bool
+	Over     bool   // toute l'équipe d'un joueur est K.O. (et personne n'a choisi de continuer)
+	OverWhy  string // qui a perdu son équipe
+	Wipes    int    // nombre de fois où une équipe entière est tombée
 }
 
 type Registry struct {
@@ -139,7 +161,8 @@ func (r *Registry) apply(ev proto.Event) {
 			return
 		}
 		r.Runs[d.Run] = &Run{ID: d.Run, Name: d.Name, Players: d.Players, Links: map[uint16]*Link{},
-			Seen: map[uint32]bool{}, Rejected: map[uint32]string{}}
+			Seen: map[uint32]bool{}, Rejected: map[uint32]string{}, Why: map[uint32]string{}, Bonus: map[uint32]string{},
+			Dupes: d.Dupes, Gifts: d.GiftsApart}
 		r.Last = d.Run
 		return
 	}
@@ -163,13 +186,27 @@ func (r *Registry) apply(ev proto.Event) {
 			run.Ignored = append(run.Ignored, fmt.Sprintf("capture déjà connue (%08X)", d.EC))
 			return
 		}
-		l := run.link(d.Loc)
-		if l.Mons[ev.Origin] != nil || l.Missed[ev.Origin] {
-			run.Ignored = append(run.Ignored, fmt.Sprintf("lieu %d : pas la première rencontre de %s", d.Loc, ev.Origin))
-			run.Rejected[d.EC] = ev.Origin
+		if d.Shiny {
+			run.Bonus[d.EC] = ev.Origin
 			return
 		}
-		l.Mons[ev.Origin] = &Mon{Player: ev.Origin, EC: d.EC, Species: d.Species, Name: d.Name}
+		loc := d.Loc
+		if d.Gift && run.Gifts {
+			loc |= GiftFlag
+		}
+		if l := run.Links[loc]; l != nil && (l.Mons[ev.Origin] != nil || l.Missed[ev.Origin]) {
+			run.Ignored = append(run.Ignored, fmt.Sprintf("lieu %d : pas la première rencontre de %s", loc, ev.Origin))
+			run.Rejected[d.EC] = ev.Origin
+			run.Why[d.EC] = "pas la première rencontre du lieu"
+			return
+		}
+		if run.Dupes && d.Species != 0 && run.HasSpecies(ev.Origin, d.Species) {
+			run.Ignored = append(run.Ignored, fmt.Sprintf("lieu %d : doublon de %s", loc, ev.Origin))
+			run.Rejected[d.EC] = ev.Origin
+			run.Why[d.EC] = "doublon, le lieu reste libre"
+			return
+		}
+		run.link(loc).Mons[ev.Origin] = &Mon{Player: ev.Origin, EC: d.EC, Species: d.Species, Name: d.Name}
 	case KindMiss:
 		var d MissData
 		if json.Unmarshal(ev.Data, &d) != nil {
@@ -183,6 +220,11 @@ func (r *Registry) apply(ev proto.Event) {
 		if l.State != Broken {
 			l.State, l.Cause = Broken, "rencontre ratée"
 		}
+	case KindWipe:
+		run.Over, run.OverWhy = true, ev.Origin
+		run.Wipes++
+	case KindContinue:
+		run.Over = false
 	case KindFaint, KindApplied:
 		var d MonRef
 		if json.Unmarshal(ev.Data, &d) != nil {
@@ -215,6 +257,22 @@ func (run *Run) member(p string) bool {
 		}
 	}
 	return false
+}
+
+// HasSpecies : le joueur a déjà capturé cette espèce dans le run (clause doublons ; K.O. compris).
+func (run *Run) HasSpecies(player string, sp uint16) bool {
+	for _, l := range run.Links {
+		if m := l.Mons[player]; m != nil && m.Species == sp {
+			return true
+		}
+	}
+	return false
+}
+
+// Taken : le joueur a déjà sa rencontre (capture ou ratée) sur ce lieu.
+func (run *Run) Taken(player string, loc uint16) bool {
+	l := run.Links[loc]
+	return l != nil && (l.Mons[player] != nil || l.Missed[player])
 }
 
 func (run *Run) link(loc uint16) *Link {
@@ -274,6 +332,14 @@ func (run *Run) Locs() []uint16 {
 // PlaceName : nom d'un lieu de rencontre (le compagnon y met les noms lus dans le jeu du joueur).
 var PlaceName = func(loc uint16) string { return fmt.Sprintf("lieu %d", loc) }
 
+// Place : nom d'un lieu de lien (« Don : <lieu> » pour un lien de dons).
+func Place(loc uint16) string {
+	if loc&GiftFlag != 0 {
+		return "Don : " + PlaceName(loc&^GiftFlag)
+	}
+	return PlaceName(loc)
+}
+
 // Summary : texte lisible du run (fenêtre coop). names donne le nom d'un peer_id.
 func (run *Run) Summary(names func(string) string) string {
 	var b strings.Builder
@@ -282,10 +348,13 @@ func (run *Run) Summary(names func(string) string) string {
 	for _, p := range run.Players {
 		ps = append(ps, names(p))
 	}
-	fmt.Fprintf(&b, " (%s) : %d lieu(x)\n", strings.Join(ps, ", "), len(run.Links))
+	fmt.Fprintf(&b, " (%s) : %d lieu(x)%s\n", strings.Join(ps, ", "), len(run.Links), run.Options())
+	if run.Over {
+		fmt.Fprintf(&b, "  RUN TERMINÉ : toute l'équipe de %s est K.O. (« /soullink continuer » pour poursuivre)\n", names(run.OverWhy))
+	}
 	for _, loc := range run.Locs() {
 		l := run.Links[loc]
-		fmt.Fprintf(&b, "  %s, %s", PlaceName(loc), l.State)
+		fmt.Fprintf(&b, "  %s, %s", Place(loc), l.State)
 		if l.Cause != "" {
 			fmt.Fprintf(&b, " (%s)", l.Cause)
 		}
@@ -299,6 +368,21 @@ func (run *Run) Summary(names func(string) string) string {
 		b.WriteString("\n")
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// Options : règles du run, pour l'affichage.
+func (run *Run) Options() string {
+	var o []string
+	if run.Dupes {
+		o = append(o, "clause doublons")
+	}
+	if run.Gifts {
+		o = append(o, "dons à part")
+	}
+	if len(o) == 0 {
+		return ""
+	}
+	return " [" + strings.Join(o, ", ") + "]"
 }
 
 // Out : événement à émettre dans le journal.
@@ -323,10 +407,17 @@ func Observe(run *Run, me string, team []proto.TeamMon) []Out {
 			continue
 		}
 		if !run.Seen[m.EC] {
-			if m.HT || m.MetLoc == 0 {
+			loc, gift := m.MetLoc, false
+			if m.EggLoc > 0 && m.EggLoc < 30000 {
+				loc, gift = m.EggLoc, true // œuf reçu d'une personne : compte pour le lieu du don [H]
+			}
+			if m.HT || loc == 0 {
 				continue
 			}
-			out = append(out, Out{KindCatch, CatchData{Run: run.ID, Loc: m.MetLoc, EC: m.EC, Species: m.Species, Name: m.Name}})
+			out = append(out, Out{KindCatch, CatchData{Run: run.ID, Loc: loc, EC: m.EC, Species: m.Species, Name: m.Name, Shiny: m.Shiny, Gift: gift}})
+			continue
+		}
+		if run.Bonus[m.EC] != "" {
 			continue
 		}
 		// Lien déjà rompu : 0 PV vient du blocage (ou le lien est fini), ce n'est pas un nouveau K.O.
@@ -365,7 +456,7 @@ func Warnings(run *Run, me string, team []proto.TeamMon) []Warning {
 				out = append(out, Warning{EC: m.EC, Name: m.Name, Loc: l.Loc, Reason: "lien rompu (" + l.Cause + ")", Applied: mon.Applied})
 			}
 		} else if run.Rejected[m.EC] == me {
-			out = append(out, Warning{EC: m.EC, Name: m.Name, Loc: m.MetLoc, Reason: "pas la première rencontre du lieu"})
+			out = append(out, Warning{EC: m.EC, Name: m.Name, Loc: m.MetLoc, Reason: run.Why[m.EC]})
 		}
 	}
 	return out

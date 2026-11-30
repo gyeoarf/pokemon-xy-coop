@@ -165,3 +165,50 @@ func TestObserveFromTeams(t *testing.T) {
 		t.Fatalf("joueur hors run : %+v", o)
 	}
 }
+
+// Règles choisies le 30/11 : chromatique hors lien, clause doublons, dons à part, fin de run.
+func TestRunOptions(t *testing.T) {
+	var g gen
+	evs := []proto.Event{
+		g.ev("A", KindRun, RunData{Run: "r", Players: []string{"A", "B"}, Dupes: true, GiftsApart: true}),
+		g.ev("A", KindCatch, CatchData{Run: "r", Loc: 8, EC: 1, Species: 650, Name: "Starter", Gift: true}),
+		g.ev("B", KindCatch, CatchData{Run: "r", Loc: 8, EC: 2, Species: 653, Name: "Starter B", Gift: true}),
+		g.ev("A", KindCatch, CatchData{Run: "r", Loc: 8, EC: 3, Species: 16, Name: "Sauvage"}), // même lieu, pas un don
+		g.ev("A", KindCatch, CatchData{Run: "r", Loc: 12, EC: 4, Species: 16, Name: "Doublon"}),
+		g.ev("A", KindCatch, CatchData{Run: "r", Loc: 12, EC: 5, Species: 19, Name: "Rattata"}),
+		g.ev("A", KindCatch, CatchData{Run: "r", Loc: 12, EC: 6, Species: 25, Name: "Chroma", Shiny: true}),
+		g.ev("B", KindWipe, MonRef{Run: "r"}),
+	}
+	run := Build(evs).Runs["r"]
+	if l := run.Links[8|GiftFlag]; l == nil || l.State != Alive {
+		t.Fatalf("lien des dons : %+v", l)
+	}
+	if l := run.Links[8]; l == nil || l.Mons["A"] == nil || l.Mons["A"].EC != 3 {
+		t.Fatalf("rencontre sauvage du lieu des dons : %+v", l)
+	}
+	if run.Rejected[4] != "A" || run.Links[12].Mons["A"].EC != 5 {
+		t.Fatalf("clause doublons : %v %+v", run.Rejected, run.Links[12].Mons["A"])
+	}
+	if run.Bonus[6] != "A" || len(Warnings(run, "A", []proto.TeamMon{{EC: 6, Name: "Chroma"}})) != 0 {
+		t.Fatal("chromatique : doit rester hors lien et utilisable")
+	}
+	if !run.Over || run.OverWhy != "B" || Place(8|GiftFlag) != "Don : lieu 8" {
+		t.Fatalf("fin du run : %v %q", run.Over, run.OverWhy)
+	}
+	g2 := g
+	run = Build(append(evs, g2.ev("A", KindContinue, MonRef{Run: "r"}))).Runs["r"]
+	if run.Over || run.Wipes != 1 {
+		t.Fatal("continuer le run")
+	}
+	// Sans options (runs d'avant le 30/11) : le don prend la place de la rencontre, pas de clause doublons.
+	var h gen
+	run = Build([]proto.Event{
+		h.ev("A", KindRun, RunData{Run: "s", Players: []string{"A", "B"}}),
+		h.ev("A", KindCatch, CatchData{Run: "s", Loc: 8, EC: 1, Species: 16, Gift: true}),
+		h.ev("A", KindCatch, CatchData{Run: "s", Loc: 8, EC: 2, Species: 19}),
+		h.ev("A", KindCatch, CatchData{Run: "s", Loc: 9, EC: 3, Species: 16}),
+	}).Runs["s"]
+	if run.Links[8].Mons["A"].EC != 1 || run.Rejected[2] != "A" || run.Links[9] == nil {
+		t.Fatal("run sans options")
+	}
+}

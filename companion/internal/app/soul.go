@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gametext"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/soullink"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
@@ -18,7 +20,21 @@ type soulState struct {
 	broken map[uint16]bool // lieux rompus déjà annoncés (nil = pas encore initialisé)
 	sent   string          // dernières lignes envoyées au plugin
 	block  string          // dernière ligne SLBLOCK envoyée au pilote
+	over   *bool           // run terminé déjà annoncé (nil = pas encore initialisé)
+	bt     *slBattle       // combat en cours (BATTLE du pilote)
+	btEnd  time.Time       // fin du dernier combat
 }
+
+// slBattle : combat en cours, vu par le Soul Link.
+type slBattle struct {
+	loc   uint16
+	first bool // première rencontre du joueur sur ce lieu
+	sure  bool // sauvage certain (horde ou sauvage) ; sinon peut-être un dresseur
+}
+
+// giftWindow : une capture vue plus de 30 s après la fin du dernier combat est un don (œuf, fossile,
+// Pokémon offert) : elle va dans le lien « Don » du lieu si le run le demande.
+const giftWindow = 30 * time.Second
 
 func init() { soullink.PlaceName = zones.Place }
 
@@ -34,11 +50,18 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 	run := reg.Runs[reg.Last]
 	if fromTeam && run != nil && team != nil {
 		outs := soullink.Observe(run, me, team)
+		gift := p.sl.bt == nil && time.Since(p.sl.btEnd) > giftWindow
+		var caught []soullink.CatchData
 		for _, o := range outs {
+			if d, ok := o.Data.(soullink.CatchData); ok && gift {
+				d.Gift = true
+				o.Data = d
+			}
 			p.client.Emit(o.Kind, o.Data)
 			switch d := o.Data.(type) {
 			case soullink.CatchData:
 				p.Log.Printf("Soul Link : %s noté, rencontré à %s", d.Name, zones.Place(d.Loc))
+				caught = append(caught, d)
 			case soullink.MonRef:
 				p.Log.Printf("Soul Link : K.O. noté (%08X)", d.EC)
 			}
@@ -46,6 +69,11 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 		if len(outs) > 0 {
 			reg = soullink.Build(p.client.Journal.All())
 			run = reg.Runs[reg.Last]
+		}
+		for _, d := range caught {
+			if n := p.catchNote(run, d); n != "" {
+				p.notify(n)
+			}
 		}
 	}
 	if run == nil {
@@ -61,7 +89,7 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 				continue
 			}
 			l := run.Links[loc]
-			msg := fmt.Sprintf("Soul Link : lien rompu a %s (%s)", zones.Place(loc), l.Cause)
+			msg := fmt.Sprintf("Soul Link : lien rompu a %s (%s)", soullink.Place(loc), l.Cause)
 			if m := l.Mons[me]; m != nil {
 				msg += ", mets " + m.Name + " au PC"
 			}
@@ -69,6 +97,17 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 			p.showChat(msg, true)
 		}
 		p.sl.broken = now
+	}
+	if p.sl.over == nil {
+		over := run.Over
+		p.sl.over = &over
+	} else if run.Over != *p.sl.over {
+		*p.sl.over = run.Over
+		if run.Over {
+			p.showChat("Soul Link : toute l'equipe de "+p.who(run.OverWhy, me)+" est K.O., fin du run (/soullink continuer pour poursuivre)", true)
+		} else {
+			p.showChat("Soul Link : le run continue", true)
+		}
 	}
 	p.sendSoulLines(p.soulLines(run, me, team))
 	if p.SoulBlock && p.br != nil {
@@ -118,6 +157,9 @@ func (p *Player) soulLines(run *soullink.Run, me string, team []proto.TeamMon) [
 		}
 	}
 	lines := []string{fmt.Sprintf("Run %s : %d lien(s), %d rompu(s), %d en attente", run.Name, alive, broken, waiting)}
+	if run.Over {
+		lines = append(lines, "RUN TERMINE : equipe de "+p.who(run.OverWhy, me)+" K.O.")
+	}
 	for _, w := range soullink.Warnings(run, me, team) {
 		if w.Applied {
 			lines = append(lines, fmt.Sprintf("BLOQUE : %s (%s)", w.Name, w.Reason))
@@ -142,7 +184,7 @@ func (p *Player) soulLines(run *soullink.Run, me string, team []proto.TeamMon) [
 				who = append(who, n+" -")
 			}
 		}
-		lines = append(lines, fmt.Sprintf("%s : %s | %s", zones.Place(loc), l.State, strings.Join(who, ", ")))
+		lines = append(lines, fmt.Sprintf("%s : %s | %s", soullink.Place(loc), l.State, strings.Join(who, ", ")))
 	}
 	return lines
 }
@@ -192,6 +234,178 @@ func (p *Player) soulLinkMiss() string {
 			p.client.Emit(soullink.KindMiss, soullink.MissData{Run: run.ID, Loc: loc})
 			msg = "Rencontre ratee notee a " + zones.Place(loc) + "."
 		}
+	}
+	p.sl.mu.Unlock()
+	p.soulLinkUpdate(false)
+	return msg
+}
+
+// who : « Moi » ou le nom de l'ami.
+func (p *Player) who(peer, me string) string {
+	if peer == me {
+		return "Moi"
+	}
+	return p.nameOf(peer)
+}
+
+// catchNote : notification d'une capture notée (le lien reste « en attente » tant que l'ami n'a pas
+// sa rencontre au même lieu ; s'il la rate, le Pokémon devient inutilisable).
+func (p *Player) catchNote(run *soullink.Run, d soullink.CatchData) string {
+	if run == nil {
+		return ""
+	}
+	me := p.client.Hello.PeerID
+	if run.Bonus[d.EC] == me {
+		return "Soul Link : " + d.Name + " chromatique, garde hors lien"
+	}
+	if run.Rejected[d.EC] == me {
+		return "Soul Link : " + d.Name + " ne compte pas (" + run.Why[d.EC] + ")"
+	}
+	for _, loc := range run.Locs() {
+		l := run.Links[loc]
+		if m := l.Mons[me]; m == nil || m.EC != d.EC {
+			continue
+		}
+		for _, pl := range run.Players {
+			switch {
+			case pl == me:
+			case l.Mons[pl] != nil:
+				return "Soul Link : " + d.Name + " lie au " + l.Mons[pl].Name + " de " + p.nameOf(pl)
+			case l.Missed[pl]:
+				return "Soul Link : " + d.Name + " inutilisable, " + p.nameOf(pl) + " a rate " + soullink.Place(loc)
+			}
+		}
+		return "Soul Link : " + d.Name + " note a " + soullink.Place(loc) + ", en attente de l'ami"
+	}
+	return ""
+}
+
+// soulBattle : début de combat (BATTLE du pilote). Signale la première rencontre du lieu.
+func (p *Player) soulBattle(zone int, kind string, foes []string) {
+	p.sl.mu.Lock()
+	msg := p.soulBattleLocked(zone, kind, foes)
+	p.sl.mu.Unlock()
+	if msg != "" {
+		p.Log.Printf("%s", msg)
+		p.notify(msg)
+	}
+}
+
+func (p *Player) soulBattleLocked(zone int, kind string, foes []string) string {
+	bt := &slBattle{}
+	p.sl.bt = bt
+	if kind == "dresseur" || zone < 0 {
+		return ""
+	}
+	reg := soullink.Build(p.client.Journal.All())
+	run := reg.Runs[reg.Last]
+	me := p.client.Hello.PeerID
+	if run == nil || run.Over {
+		return ""
+	}
+	loc, ok := zones.PlaceOfZone(uint16(zone))
+	if !ok {
+		return ""
+	}
+	bt.loc, bt.sure = loc, kind == "horde" || kind == "sauvage"
+	place := zones.Place(loc)
+	if run.Taken(me, loc) {
+		if bt.sure {
+			return "Soul Link : rencontre de " + place + " deja faite, celle-ci ne compte pas"
+		}
+		return ""
+	}
+	var sp uint16
+	if len(foes) > 0 {
+		fmt.Sscanf(foes[0], "%d:", &sp)
+	}
+	if run.Dupes && sp != 0 && run.HasSpecies(me, sp) {
+		if bt.sure {
+			return "Soul Link : " + gametext.Species(sp) + " en double, la rencontre suivante comptera"
+		}
+		return ""
+	}
+	bt.first = true
+	msg := "Soul Link : 1re rencontre de " + place
+	if !bt.sure {
+		msg += " (si sauvage)"
+	}
+	if l := run.Links[loc]; l != nil {
+		for _, pl := range run.Players {
+			if m := l.Mons[pl]; pl != me && m != nil {
+				return msg + ", liee au " + m.Name + " de " + p.nameOf(pl)
+			}
+		}
+	}
+	return msg + ", c'est elle qui compte"
+}
+
+// soulBattleEnd : fin de combat (BATTLEEND <issue>). Première rencontre sauvage non capturée : notée
+// ratée (le lien du lieu est rompu chez les deux). Équipe entière K.O. : fin du run.
+func (p *Player) soulBattleEnd(outcome string) {
+	p.sl.mu.Lock()
+	bt := p.sl.bt
+	p.sl.bt = nil
+	p.sl.btEnd = time.Now()
+	reg := soullink.Build(p.client.Journal.All())
+	run := reg.Runs[reg.Last]
+	me := p.client.Hello.PeerID
+	var msg string
+	if run != nil {
+		if outcome == "perdu" && !run.Over {
+			p.client.Emit(soullink.KindWipe, soullink.MonRef{Run: run.ID})
+		}
+		if bt != nil && bt.first && outcome != "capture" && !run.Taken(me, bt.loc) {
+			if bt.sure || outcome == "fuite" { // on ne fuit pas un combat de dresseur
+				p.client.Emit(soullink.KindMiss, soullink.MissData{Run: run.ID, Loc: bt.loc})
+			} else {
+				msg = "Soul Link : si c'etait un Pokemon sauvage, menu Soul Link > Rencontre ratee ici"
+			}
+		}
+	}
+	p.sl.mu.Unlock()
+	if msg != "" {
+		p.notify(msg)
+	}
+	p.soulLinkUpdate(false)
+}
+
+// soulFaint : un Pokémon du joueur tombe à 0 PV en combat (BFAINT <ec>) ; noté tout de suite.
+func (p *Player) soulFaint(ecHex string) {
+	var ec uint32
+	if _, err := fmt.Sscanf(ecHex, "%X", &ec); err != nil || ec == 0 {
+		return
+	}
+	p.sl.mu.Lock()
+	reg := soullink.Build(p.client.Journal.All())
+	run := reg.Runs[reg.Last]
+	me := p.client.Hello.PeerID
+	if run != nil {
+		for _, l := range run.Links {
+			if m := l.Mons[me]; m != nil && m.EC == ec && !m.Fainted && l.State != soullink.Broken {
+				p.client.Emit(soullink.KindFaint, soullink.MonRef{Run: run.ID, EC: ec})
+				p.Log.Printf("Soul Link : %s K.O. en combat", m.Name)
+			}
+		}
+	}
+	p.sl.mu.Unlock()
+	p.soulLinkUpdate(false)
+}
+
+// soulContinue : poursuivre un run terminé (équipe entière K.O.).
+func (p *Player) soulContinue() string {
+	p.sl.mu.Lock()
+	reg := soullink.Build(p.client.Journal.All())
+	run := reg.Runs[reg.Last]
+	var msg string
+	switch {
+	case run == nil:
+		msg = "Aucun run Soul Link en cours."
+	case !run.Over:
+		msg = "Le run n'est pas termine."
+	default:
+		p.client.Emit(soullink.KindContinue, soullink.MonRef{Run: run.ID})
+		msg = "Le run continue."
 	}
 	p.sl.mu.Unlock()
 	p.soulLinkUpdate(false)

@@ -28,3 +28,39 @@ func TestPK6RoundTrip(t *testing.T) {
 		t.Fatal("somme de contrôle non écrite")
 	}
 }
+
+func TestReadBattle(t *testing.T) {
+	f := &Fake{Zone: 7}
+	addr, err := StartFake("127.0.0.1:0", f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	c, err := Dial(addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	if k, _, err := c.Proc(); err != nil || k != ProcFree {
+		t.Fatalf("libre : %v %v", k, err)
+	}
+	if _, err := c.ReadBattle(); err == nil {
+		t.Fatal("combat lu hors combat")
+	}
+	f.SetBattle([]BattleMon{{653, 21, 17, 7}, {661, 16, 8, 4}}, []BattleMon{{13, 14, 14, 3}})
+	b, err := c.ReadBattle()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Mine) != 2 || b.Mine[0] != (BattleMon{653, 21, 17, 7}) || len(b.Foes) != 1 || b.Foes[0].Species != 13 {
+		t.Fatalf("combat : %+v", b)
+	}
+	f.SetCatchScreen()
+	if k, _, _ := c.Proc(); k != ProcCatch {
+		t.Fatalf("capture : %v", k)
+	}
+	f.SetBattle(nil, nil)
+	if k, _, _ := c.Proc(); k != ProcFree {
+		t.Fatalf("fin : %v", k)
+	}
+}

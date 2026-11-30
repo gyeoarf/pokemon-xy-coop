@@ -35,6 +35,9 @@ Plugin → compagnon
 | `SLAPPLIED <ec hex>` | pilote : Pokémon de la liste `SLBLOCK` mis à 0 PV (expérimental). Le compagnon note `sl_applied` une fois |
 | `SLLAST <ec hex>` | pilote : Pokémon de `SLBLOCK` laissé tel quel, c'est le dernier Pokémon valide de l'équipe |
 | `SLMISS` | menu Soul Link du plugin : première rencontre de la carte courante ratée (0.7). Le compagnon répond par `NOTIFY` |
+| `BATTLE <zone> <genre> <sp>:<niv>...` | pilote, 0.9.10 : début de combat. `genre` : `horde` (5 adversaires), `dresseur` (2 à 4), `sauvage` (quand le jeu le dira), `?` (un seul adversaire : sauvage ou dresseur, pas encore lu). Lu dans le processus de combat (0x08C6701C, relevés du 30/11) |
+| `BFAINT <ec hex>` | pilote : un Pokémon du joueur tombe à 0 PV pendant le combat (noté `sl_faint` tout de suite) |
+| `BATTLEEND <issue> <sp> <niv>` | pilote : fin du combat ; `capture`, `ko` (adversaires K.O.), `perdu` (toute l'équipe K.O.), `fuite` |
 | `EMOTE <id>` | emote choisie dans le menu du plugin (`salut bravo merci oui non attends suis rire gg aide`) |
 
 Compagnon → plugin
@@ -121,8 +124,8 @@ Il n'y a pas de serveur central : **chaque joueur garde une copie du journal**
 
 Registre Soul Link (`companion/internal/soullink`) : recalculé à partir du journal par une fonction
 pure, triée par `(at, origin, n)`, donc identique chez les deux joueurs. Événements : `sl_run {run, name,
-players}`, `sl_catch {run, loc, ec, sp, name}` (première rencontre du lieu), `sl_miss {run, loc}`,
-`sl_faint {run, ec}`, `sl_applied {run, ec}`. Un K.O. ou une rencontre ratée rompt le lien du lieu.
+players, dupes, gifts}`, `sl_catch {run, loc, ec, sp, name, shiny, gift}` (première rencontre du lieu), `sl_miss {run, loc}`,
+`sl_faint {run, ec}`, `sl_applied {run, ec}`, `sl_wipe {run}`, `sl_continue {run}`. Un K.O. ou une rencontre ratée rompt le lien du lieu.
 Commandes de la fenêtre coop : `/soullink` (état), `/soullink nouveau`, `/soullink rate`.
 
 Relié à l'équipe lue (0.7, `soullink.Observe`) : à chaque `TEAMJ`, le compagnon émet `sl_catch` pour un
@@ -151,6 +154,22 @@ Vérifié dans le vrai jeu (30/11) : l'indice du nom de lieu d'une zone (+0x1C) 
 Quarellis »). Limites connues [H] : seule l'équipe est lue, donc une capture envoyée directement au PC
 (équipe pleine) n'est notée qu'en arrivant dans l'équipe ;
 un K.O. soigné en moins de 3 s (relecture de l'équipe) passerait inaperçu.
+
+Soul Link automatique (0.9.10, règles choisies par l'organisateur le 30/11) :
+- Début d'un combat sauvage sur un lieu où le joueur n'a pas encore sa rencontre : `NOTIFY` « 1re rencontre
+  de <lieu>, c'est elle qui compte » (ou « liée au <Pokémon> de <ami> »). Lieu déjà pris : « ne compte pas ».
+  Un seul adversaire (`?`) : « (si sauvage) », tant que le pilote ne sait pas distinguer un dresseur.
+- Fin de cette première rencontre sans capture : `sl_miss` tout seul si elle est sûrement sauvage (horde, ou
+  fuite : on ne fuit pas un dresseur) ; sinon le joueur est invité à utiliser « Rencontre ratée ici ».
+- Capture d'un seul côté : le lien reste « en attente » et le Pokémon utilisable ; si l'ami rate sa
+  rencontre, le lien est rompu. La capture est annoncée (« en attente de l'ami » ou « lié au … de … »).
+- Options du run (`sl_run {dupes, gifts}`, `/soullink nouveau [sans-doublons] [dons-au-lieu]`, les deux
+  actives par défaut) : clause doublons (une espèce déjà capturée par le joueur dans le run ne compte pas et
+  laisse le lieu libre ; même espèce seulement, pas encore la famille d'évolution) ; dons à part (`sl_catch
+  {gift}` : Pokémon arrivé sans combat depuis 30 s, œuf reçu (`eggloc`, PK6 +0xD8) ; lien « Don : <lieu> »
+  distinct de la rencontre sauvage du lieu).
+- Chromatique (`sl_catch {shiny}`) : toujours capturable, hors lien, jamais bloqué.
+- Combat `perdu` : `sl_wipe`, fin du run annoncée aux deux ; `/soullink continuer` émet `sl_continue`.
 
 Conflit entre deux captures « premières » sur un même lieu : tranché par l'ordre `(at, origin, n)`,
 identique chez les deux joueurs.

@@ -157,8 +157,9 @@ func helpText() string {
 	}
 	return "Tapez un message puis Entrée pour l'envoyer à l'ami.\n" +
 		"Emotes : " + strings.Join(ids, " ") + "\n" +
-		"/equipe : équipe de l'ami ; /soullink : registre Soul Link ; /soullink nouveau : nouveau run avec l'ami ;\n" +
-		"/soullink rate : rencontre ratée sur la carte où vous êtes ; /aide : cette aide"
+		"/equipe : équipe de l'ami ; /soullink : registre Soul Link ;\n" +
+		"/soullink nouveau : nouveau run avec l'ami (clause doublons et dons à part ; « /soullink nouveau sans-doublons dons-au-lieu » pour les retirer) ;\n" +
+		"/soullink rate : rencontre ratée sur la carte où vous êtes ; /soullink continuer : poursuivre un run terminé ; /aide : cette aide"
 }
 
 // soulLinkStatus : état du dernier run Soul Link, recalculé depuis le journal.
@@ -170,8 +171,9 @@ func (p *Player) soulLinkStatus() string {
 	return r.Runs[r.Last].Summary(p.nameOf)
 }
 
-// newSoulLinkRun crée un run avec soi et l'ami.
-func (p *Player) newSoulLinkRun() string {
+// newSoulLinkRun crée un run avec soi et l'ami. Options : sans-doublons, dons-au-lieu (par défaut,
+// clause doublons et dons dans un lien à part).
+func (p *Player) newSoulLinkRun(opts []string) string {
 	p.mu.Lock()
 	friend := p.friend
 	p.mu.Unlock()
@@ -180,6 +182,22 @@ func (p *Player) newSoulLinkRun() string {
 	}
 	me := p.client.Hello.PeerID
 	id := fmt.Sprintf("%s-%d", me[:min(8, len(me))], time.Now().Unix())
-	p.client.Emit(soullink.KindRun, soullink.RunData{Run: id, Name: time.Now().Format("02/01 15:04"), Players: []string{me, friend}})
-	return "Run Soul Link créé : " + id
+	d := soullink.RunData{Run: id, Name: time.Now().Format("02/01 15:04"), Players: []string{me, friend}, Dupes: true, GiftsApart: true}
+	for _, o := range opts {
+		switch o {
+		case "sans-doublons", "sans-doublon":
+			d.Dupes = false
+		case "doublons":
+			d.Dupes = true
+		case "dons-au-lieu":
+			d.GiftsApart = false
+		case "dons-a-part", "dons-à-part":
+			d.GiftsApart = true
+		default:
+			return "Option inconnue : " + o + " (sans-doublons, dons-au-lieu)"
+		}
+	}
+	p.client.Emit(soullink.KindRun, d)
+	run := &soullink.Run{Dupes: d.Dupes, Gifts: d.GiftsApart}
+	return "Run Soul Link créé : " + id + run.Options()
 }
