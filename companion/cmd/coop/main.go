@@ -94,7 +94,7 @@ func cmdHost(ctx context.Context, args []string) error {
 	slBlock := fs.Bool("soullink-bloquer", false, "EXPÉRIMENTAL, jamais essayé dans le jeu : met à 0 PV les Pokémon d'un lien rompu (seulement quand vous marchez, jamais en combat)")
 	pluginAddr := fs.String("plugin-addr", "127.0.0.1:47810", "adresse locale où le plugin se connecte")
 	dur := fs.Duration("duration", 0, "s'arrêter après cette durée (tests)")
-	salon := fs.String("salon", fmt.Sprintf("127.0.0.1:%d", roomrelay.DefaultPort), "salon Azahar de l'hôte (Multiplayer > Host Room) relayé vers l'ami pour les échanges et combats ; vide = désactivé")
+	salon := fs.String("salon", fmt.Sprintf("127.0.0.1:%d", roomrelay.DefaultPort), "salon Azahar de l'hôte (Multiplayer > Create Room, type Unlisted) relayé vers l'ami pour les échanges et combats ; vide = désactivé")
 	pf := pilotFlags(fs)
 	fs.Parse(args)
 	ctx, cancel := withDuration(ctx, *dur)
@@ -146,7 +146,7 @@ func cmdHost(ctx context.Context, args []string) error {
 		logger.Printf("Soul Link : blocage EXPÉRIMENTAL activé (Pokémon d'un lien rompu mis à 0 PV quand vous marchez). Gardez une copie de votre sauvegarde.")
 	}
 	if *salon != "" {
-		logger.Printf("échanges et combats : dans Azahar, Multiplayer > Host Room (port %s), puis l'ami se connecte de son côté", portOf(*salon))
+		logger.Printf("échanges et combats : dans Azahar, Multiplayer > Create Room (port %s, type Unlisted), puis l'ami se connecte de son côté", portOf(*salon))
 	}
 	logger.Printf("tapez un message + Entrée pour discuter avec l'ami ; Ctrl+C pour quitter")
 	return p.Run(ctx)
@@ -192,7 +192,7 @@ func cmdJoin(ctx context.Context, args []string) error {
 			}
 		}()
 		h, pt, _ := net.SplitHostPort(*salon)
-		logger.Printf("échanges et combats : dans Azahar, Multiplayer > Direct Connect to Room, adresse %s, port %s, un pseudo de 4 lettres ou plus (différent de l'ami)", h, pt)
+		logger.Printf("échanges et combats : dans Azahar, Multiplayer > Direct Connect to Room, adresse %s, port %s, un pseudo de 4 à 20 caractères (différent de l'ami)", h, pt)
 	}
 	logger.Printf("tapez un message + Entrée pour discuter avec l'ami ; Ctrl+C pour quitter")
 	return p.Run(ctx)

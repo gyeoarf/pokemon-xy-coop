@@ -135,10 +135,12 @@ namespace CTRPluginFramework
             case 3:
                 MessageBox("Echanger / combattre",
                     "1. Fenetre Azahar, menu Multiplayer :\n"
-                    "   l'hote : Host Room ; l'ami : Direct Connect\n"
-                    "   to Room (adresse donnee par coop).\n"
+                    "   l'hote : Create Room, type Unlisted ;\n"
+                    "   l'ami : Direct Connect to Room\n"
+                    "   (adresse donnee par coop).\n"
                     "2. Dans le jeu : ecran du bas, Passants,\n"
-                    "   touchez votre ami : Echange ou Combat.")();
+                    "   touchez votre ami : Combat ou Echange\n"
+                    "   (Echange : 2 Pokemon au moins).")();
                 break;
             case 4: ShowSoulLink(); break;
             default: break;

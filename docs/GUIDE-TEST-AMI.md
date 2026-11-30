@@ -253,11 +253,21 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
   le vous-même). Seule l'équipe est lue : une capture envoyée directement au PC (équipe
   pleine) n'est notée que quand elle rejoint l'équipe. Un K.O. soigné en moins de 3 secondes
   pourrait passer inaperçu.
-- Échanges et combats (essai, pas encore vérifié dans le jeu) : l'hôte ouvre dans Azahar
-  « Multiplayer > Host Room » (port 24872, laissez le reste). L'ami ouvre « Multiplayer >
-  Direct Connect to Room », adresse 127.0.0.1, port 24872. Chacun choisit un pseudo de 4
-  lettres ou plus, différent de l'autre. Ensuite, dans le jeu, écran du bas, « Passants » :
-  touchez votre ami, puis Échange ou Combat. Faites une copie de la sauvegarde avant (section 6).
+- Combats (vérifiés dans le vrai jeu, deux jeux sur un même Mac) et échanges (pas encore
+  essayés) :
+    1. L'hôte, dans Azahar : « Multiplayer > Create Room » (ou « Host Room »). Nom du salon
+       au choix, port 24872, et surtout type de salon « Unlisted » : avec « Public » (le
+       choix par défaut), Azahar répond « Failed to announce the room to the public lobby.
+       Credentials needed ». Puis « Host Room ».
+    2. L'ami, dans Azahar : « Multiplayer > Direct Connect to Room », adresse 127.0.0.1,
+       port 24872, puis « Connect ».
+    3. Chacun choisit un pseudo de 4 à 20 caractères, différent de l'autre.
+    4. Dans le jeu, écran du bas, « Passants » : votre ami y apparaît en une vingtaine de
+       secondes. Touchez-le, puis Combat (ou Échange). Le jeu demande de sauvegarder avant.
+  Le combat complet est vérifié : défi, règles, aperçu des équipes, tours, fin du combat et
+  retour sur la carte des deux côtés. L'échange n'a pas pu être essayé : le jeu grise le
+  bouton « Échange » tant qu'on n'a qu'un seul Pokémon. Pas encore essayé non plus : entre
+  deux ordinateurs éloignés. Faites une copie de la sauvegarde avant (section 6).
   Depuis la 0.7, une coupure d'internet de quelques secondes ne vous sort plus du salon.
 - Sauvegarde : voir la section 6.
 - Vélo et rollers : pas testés.
@@ -290,6 +300,9 @@ Pour signaler un problème : envoyez à l'organisateur une capture de la fenêtr
 
 9. CE QUI A ÉTÉ VÉRIFIÉ OU NON (30/11/2026)
 -------------------------------------------
+
+Vérifié dans le vrai jeu le 30/11 (deux jeux sur le Mac de l'organisateur, par le salon relayé
+de coop) : un combat complet entre X et Y. Pas encore : un échange, deux ordinateurs éloignés.
 
 Nouveautés de la 0.7, vérifiées seulement par les tests automatiques (pas dans le jeu) :
 - Soul Link de bout en bout entre deux compagnons, avec des équipes simulées : captures

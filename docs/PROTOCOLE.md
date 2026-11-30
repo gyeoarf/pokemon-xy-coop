@@ -165,18 +165,23 @@ Le sans-fil local de X/Y passe, sous Azahar, par un salon (`Multiplayer`, protoc
 port 24872). Le tunnel ne transporte que du WebSocket : le compagnon emballe donc chaque datagramme
 UDP dans un message WebSocket binaire (`internal/roomrelay`).
 
-- Hôte : son Azahar ouvre le salon (`Multiplayer > Host Room`, port 24872). `coop host` sert `/room`
+- Hôte : son Azahar ouvre le salon (`Multiplayer > Create Room`, port 24872, type « Unlisted » : « Public »
+  exige un compte et échoue avec « Credentials needed »). `coop host` sert `/room`
   sur le même serveur que `/ws` : chaque connexion reçoit sa socket UDP vers `127.0.0.1:24872`.
 - Invité : `coop join` écoute en UDP sur `127.0.0.1:24872` et relie chaque source à `/room` de l'hôte.
   Son Azahar rejoint par `Multiplayer > Direct Connect to Room`, adresse `127.0.0.1`, port 24872.
 - Un message WebSocket = un datagramme. ENet gère pertes, ordre et maintien de la connexion.
-- Contraintes d'Azahar : pseudo de 4 caractères ou plus, différent pour chacun ; identifiant de console
-  différent.
+- Contraintes d'Azahar : pseudo de 4 à 20 caractères, différent pour chacun ; identifiant de console
+  différent (deux copies du même dossier Azahar sur une machine sont refusées).
 - Vérifié (local, Linux) : vrai serveur de salon `azahar-room` (2127) et deux vrais membres (bibliothèque
   réseau d'Azahar), l'un en direct, l'autre par le relais : 300 paquets Wi-Fi de 1200 octets dans chaque
   sens et un message, sans perte. À travers un vrai tunnel Cloudflare (workflow `salon-tunnel`, hôte et
   invité sur la même machine GitHub) : 500 datagrammes de 1200 octets, 0 perte, aller-retour médian 14 ms.
-  Pas encore vérifié : échange ou combat complet dans le jeu, entre deux ordinateurs éloignés.
+  Vérifié dans le vrai jeu (30/11, main 5580383, macOS, Azahar 2127.0.1, deux jeux sur un même Mac, X hôte,
+  Y invité par `coop join -salon`) : les deux consoles dans le salon, chacun voit l'autre dans les Passants en
+  ~20 s, combat solo complet (défi, sauvegarde demandée, règles, aperçu des équipes, tours, minuteurs
+  identiques, fin, retour à la carte) à 30 images/s, sans désynchronisation. Pas encore vérifié : l'échange
+  (bouton grisé par le jeu avec un seul Pokémon), deux ordinateurs éloignés.
 - Options `-salon` de `coop host` / `coop join` (vide = désactivé).
 - Reprise après coupure (0.7) : l'invité ouvre `/room?s=<session>` (identifiant tiré au hasard par source
   UDP) et refait le lien tout seul s'il tombe ; l'hôte garde 2 min la socket UDP de la session, donc le
