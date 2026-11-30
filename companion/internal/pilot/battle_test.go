@@ -26,7 +26,7 @@ func TestBattleKindAndOutcome(t *testing.T) {
 		caught     bool
 		mine, foes []azrpc.BattleMon
 		want       string
-	}{{true, a, up, "capture"}, {false, a, ko, "ko"}, {false, dead, up, "perdu"}, {false, a, up, "fuite"}} {
+	}{{true, a, up, "capture"}, {false, a, ko, "ko"}, {false, dead, up, "perdu"}, {true, dead, up, "perdu"}, {true, a, ko, "ko"}, {false, a, up, "fuite"}} {
 		if got := battleOutcome(c.caught, c.mine, c.foes); got != c.want {
 			t.Errorf("issue %q, attendu %q", got, c.want)
 		}

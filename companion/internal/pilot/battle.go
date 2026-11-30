@@ -49,9 +49,6 @@ func battleKind(mode uint16, foes int) string {
 
 // battleOutcome : issue d'un combat d'après son dernier relevé.
 func battleOutcome(caught bool, mine, foes []azrpc.BattleMon) string {
-	if caught {
-		return "capture"
-	}
 	all0 := func(l []azrpc.BattleMon) bool {
 		for _, m := range l {
 			if m.HP > 0 {
@@ -61,10 +58,12 @@ func battleOutcome(caught bool, mine, foes []azrpc.BattleMon) string {
 		return len(l) > 0
 	}
 	switch {
+	case all0(mine): // défaite : même écran de fin qu'une capture (relevé du 30/11)
+		return "perdu"
 	case all0(foes):
 		return "ko"
-	case all0(mine):
-		return "perdu"
+	case caught: // cet écran suit aussi une fuite : le compagnon vérifie qu'un Pokémon est arrivé
+		return "capture"
 	}
 	return "fuite"
 }
