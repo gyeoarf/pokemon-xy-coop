@@ -245,10 +245,11 @@ func (o pilotOpts) start(ctx context.Context, bridge bool, link string) {
 	}
 	lg := log.New(os.Stderr, "[jeu] ", log.Ltime)
 	go func() {
-		// COOP_AUTRE_SEXE=1 : essai du vrai personnage d'un ami de l'autre sexe (pas encore validé en jeu).
-		autre := os.Getenv("COOP_AUTRE_SEXE") == "1"
-		if autre {
-			lg.Printf("essai : vrai personnage d'un ami de l'autre sexe (COOP_AUTRE_SEXE=1)")
+		// Vrai personnage d'un ami de l'autre sexe : actif par défaut depuis 0.9.7 (vérifié dans X et Y,
+		// sauvegarde et changement de carte compris). COOP_AUTRE_SEXE=0 le coupe (double du joueur local).
+		autre := os.Getenv("COOP_AUTRE_SEXE") != "0"
+		if !autre {
+			lg.Printf("ami de l'autre sexe affiché avec votre personnage (COOP_AUTRE_SEXE=0)")
 		}
 		if err := pilot.Run(ctx, pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, Log: lg}); err != nil && ctx.Err() == nil {
 			lg.Printf("pilote arrêté : %v", err)

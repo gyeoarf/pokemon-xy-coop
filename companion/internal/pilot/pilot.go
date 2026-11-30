@@ -33,8 +33,8 @@ type Options struct {
 	Hz        int           // positions envoyées par seconde (défaut 20)
 	Delay     time.Duration // retard d'affichage du fantôme (défaut 150 ms)
 	GhostMode string        // "cree" (défaut : personnage créé par le jeu, repli sur "auto"), "auto" (emprunte un PNJ), "aucun", ou numéro d'emplacement
-	// OppositeSex : essai du vrai personnage d'un ami de l'autre sexe (tenue préchargée en mode léger).
-	// Désactivé par défaut tant que ce n'est pas validé dans le jeu (variable COOP_AUTRE_SEXE=1).
+	// OppositeSex : vrai personnage d'un ami de l'autre sexe (tenue préchargée). coop l'active par
+	// défaut (COOP_AUTRE_SEXE=0 le coupe) ; rpcpilot seulement avec -autre-sexe.
 	OppositeSex bool
 	Log         *log.Logger
 }

@@ -20,7 +20,7 @@ func main() {
 	hz := flag.Int("hz", 20, "positions envoyées par seconde")
 	delay := flag.Duration("retard", 150*time.Millisecond, "retard d'affichage du fantôme (interpolation)")
 	ghostMode := flag.String("fantome", "auto", "auto, aucun, ou numéro d'emplacement du PNJ à emprunter")
-	autre := flag.Bool("autre-sexe", false, "essai : vrai personnage d'un ami de l'autre sexe (tenue préchargée, pas encore validé en jeu)")
+	autre := flag.Bool("autre-sexe", false, "vrai personnage d'un ami de l'autre sexe (tenue préchargée)")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

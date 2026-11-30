@@ -15,6 +15,8 @@ Nouveau dans la 0.9.7 (pas encore essayé par un joueur) : une fenêtre « Coop 
 l'installation (réglages d'Azahar cochés pour vous, plugin installé, jeu vérifié et copie corrigée
 si Azahar le dit « chiffré ») et la partie (lien à copier, journal, discussion). Les mêmes
 vérifications existent dans le programme coop : « coop installer » et « coop verifier-jeu ».
+Aussi en 0.9.7 (vérifié dans le jeu sur le Mac) : un ami de l'autre sexe apparaît avec son vrai
+personnage (garçon chez une fille et inversement), plus avec l'apparence de votre héros.
 
 Nouveau dans la 0.9.6 (pas encore vu à l'écran) : « N. » du niveau écrit avec la police du jeu.
 
@@ -258,10 +260,12 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
 - Allez tous les deux sur la même carte (par exemple Bourg Croquis, la ville de départ,
   ou la même route). Le héros de votre ami apparaît alors et reproduit ses déplacements, avec un
   léger retard (environ 0,2 s plus le réseau). Il marche, court et s'arrête comme lui.
-- Même sexe tous les deux : l'ami apparaît avec son vrai personnage (tenue, coiffure).
-  Garçon et fille : l'ami a l'apparence de VOTRE héros, par sécurité (un personnage de
-  l'autre sexe pourrait abîmer la sauvegarde au rechargement). Tenue changée en boutique et
-  deux héroïnes : pas encore vérifiés.
+- L'ami apparaît avec son vrai personnage (tenue, coiffure), y compris garçon et fille
+  (nouveau en 0.9.7 : vérifié dans X et Y, avec une sauvegarde faite pendant que l'ami est
+  là et un changement de carte). Limites : la tenue de l'ami ne change pas s'il en change
+  sur la même carte (elle se met à jour à la carte suivante) ; pas encore essayé sur une très
+  grande ville (Illumis) ni entre deux vrais joueurs de sexes différents. En cas de souci,
+  relancez coop avec la variable COOP_AUTRE_SEXE=0 : l'ami reprend l'apparence de votre héros.
 - Héroïne : essayé sur le Mac avec une partie fille face à un garçon, sans blocage. Si le
   jeu se fige quand l'ami arrive, fermez Azahar, relancez coop avec le choix 4 ou 5 (ancien
   mode, voir plus bas) et prévenez l'organisateur.
