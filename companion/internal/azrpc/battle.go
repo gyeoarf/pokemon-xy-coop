@@ -80,6 +80,20 @@ func (c *Client) Proc() (ProcKind, uint32, error) {
 
 var errNoBattle = errors.New("pas de combat lisible")
 
+// battleModeAddr : u16 en zone fixe (relevé du 30/11 au soir, X 1.0, CANDIDAT à un seul dresseur) :
+// 0x3D1 hors combat, 0x100 pendant un combat sauvage (6 combats), 0x102 pendant un combat de dresseur.
+// Horde, Pokémon fixe lancé par un script et Y pas encore relevés [H].
+const battleModeAddr = 0x08D03400
+
+// BattleMode lit ce mot pendant un combat.
+func (c *Client) BattleMode() (uint16, error) {
+	b, err := c.Read(battleModeAddr, 2)
+	if err != nil {
+		return 0, err
+	}
+	return binary.LittleEndian.Uint16(b), nil
+}
+
 // ReadBattle lit les deux équipes du combat en cours ; erreur si le jeu n'est pas en combat ou si une
 // valeur est invalide (le combat se met en place ou se termine).
 func (c *Client) ReadBattle() (*Battle, error) {

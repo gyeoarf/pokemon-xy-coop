@@ -35,7 +35,7 @@ Plugin → compagnon
 | `SLAPPLIED <ec hex>` | pilote : Pokémon de la liste `SLBLOCK` mis à 0 PV (expérimental). Le compagnon note `sl_applied` une fois |
 | `SLLAST <ec hex>` | pilote : Pokémon de `SLBLOCK` laissé tel quel, c'est le dernier Pokémon valide de l'équipe |
 | `SLMISS` | menu Soul Link du plugin : première rencontre de la carte courante ratée (0.7). Le compagnon répond par `NOTIFY` |
-| `BATTLE <zone> <genre> <sp>:<niv>...` | pilote, 0.9.10 : début de combat. `genre` : `horde` (5 adversaires), `dresseur` (2 à 4), `sauvage` (quand le jeu le dira), `?` (un seul adversaire : sauvage ou dresseur, pas encore lu). Lu dans le processus de combat (0x08C6701C, relevés du 30/11) |
+| `BATTLE <zone> <genre> <sp>:<niv>... mode:<hex>` | pilote, 0.9.10 : début de combat. `genre` : `sauvage`, `horde` (sauvage à 5) ou `dresseur` d'après le mot à 0x08D03400 (0x100 sauvage, 0x102 dresseur ; candidat relevé le 30/11 sur X avec un seul dresseur, valeur donnée dans `mode:`) ; autre valeur : `horde` (5), `dresseur` (2 à 4), `?` (un seul). Lu dans le processus de combat (0x08C6701C, relevés du 30/11) |
 | `BOXNEW <json>` | pilote, 0.9.11 : Pokémon nouveaux dans le PC (capture avec l'équipe pleine), même forme que `TEAMJ` sans niveau ni PV. Boîtes lues à 0x08C861B8 + 232 × case (31 × 30 cases, PK6 chiffré ; relevé du 30/11 sur X), 1, 4 et 10 s après une capture et toutes les 60 s ; la première lecture sert de référence |
 | `BFAINT <ec hex>` | pilote : un Pokémon du joueur tombe à 0 PV pendant le combat (noté `sl_faint` tout de suite) |
 | `BATTLEEND <issue> <sp> <niv>` | pilote : fin du combat ; `capture`, `ko` (adversaires K.O.), `perdu` (toute l'équipe K.O.), `fuite` |
@@ -159,7 +159,7 @@ un K.O. soigné en moins de 3 s (relecture de l'équipe) passerait inaperçu.
 Soul Link automatique (0.9.10, règles choisies par l'organisateur le 30/11) :
 - Début d'un combat sauvage sur un lieu où le joueur n'a pas encore sa rencontre : `NOTIFY` « 1re rencontre
   de <lieu>, c'est elle qui compte » (ou « liée au <Pokémon> de <ami> »). Lieu déjà pris : « ne compte pas ».
-  Un seul adversaire (`?`) : « (si sauvage) », tant que le pilote ne sait pas distinguer un dresseur.
+  Genre `?` (mot du genre inconnu, un seul adversaire) : « (si sauvage) ».
 - Fin de cette première rencontre sans capture : `sl_miss` tout seul si elle est sûrement sauvage (horde, ou
   fuite : on ne fuit pas un dresseur) ; sinon le joueur est invité à utiliser « Rencontre ratée ici ».
 - Capture d'un seul côté : le lien reste « en attente » et le Pokémon utilisable ; si l'ami rate sa

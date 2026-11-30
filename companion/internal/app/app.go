@@ -274,6 +274,7 @@ func (p *Player) Run(ctx context.Context) error {
 			case "BATTLE": // BATTLE <zone> <genre> <sp>:<niv>... : début de combat (pilote 0.9.10)
 				if len(args) >= 2 {
 					zone, _ := strconv.Atoi(args[0])
+					p.Log.Printf("Combat : %s (zone %d)", strings.Join(args[1:], " "), zone)
 					p.soulBattle(zone, args[1], args[2:])
 				}
 			case "BOXNEW": // BOXNEW <json> : Pokémon arrivés dans le PC (capture avec l'équipe pleine)

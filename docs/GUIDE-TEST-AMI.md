@@ -16,8 +16,8 @@ envoyée directement au PC, est notée aussi.
 
 Nouveau dans la 0.9.10 (pas encore essayé dans le vrai jeu) : Soul Link plus automatique. Au début
 d'un combat sauvage, une notification dit si c'est la rencontre qui compte pour ce lieu ; si le Pokémon
-s'enfuit ou tombe K.O. sans être capturé, la rencontre ratée est notée toute seule (pour un Pokémon seul,
-le mod ne sait pas encore s'il s'agit d'un dresseur et vous le demande). Un K.O. en combat casse le lien
+s'enfuit ou tombe K.O. sans être capturé, la rencontre ratée est notée toute seule ; les combats de
+dresseur sont reconnus (lecture encore à confirmer : si le mod hésite, il vous le demande). Un K.O. en combat casse le lien
 tout de suite. Règles du run choisies par l'organisateur : clause doublons, dons (starter, fossile, œuf)
 dans un lien « Don » à part, chromatique toujours gardé hors lien, équipe entière K.O. = fin du run
 (« /soullink continuer » pour poursuivre). Voir la section Soul Link plus bas.
@@ -327,9 +327,9 @@ Pour revenir en arrière : jeu fermé, remplacez le dossier « data » par votre
       de ce lieu casse aussi ;
     - la page Soul Link liste d'abord les Pokémon à mettre au PC, puis chaque lieu ;
       /soullink donne le même état dans la fenêtre coop.
-    - 0.9.10 : la rencontre ratée est notée toute seule pour une horde, ou si le Pokémon s'enfuit
-      (pour un Pokémon seul battu, le mod vous demande d'utiliser « Rencontre ratee ici » si c'était
-      un sauvage : il ne sait pas encore reconnaître un dresseur) ;
+    - 0.9.10 : la rencontre ratée est notée toute seule (fuite ou sauvage K.O.) ; les combats de
+      dresseur ne comptent pas comme rencontre (si le mod hésite, il vous demande d'utiliser
+      « Rencontre ratee ici ») ;
     - règles par défaut : clause doublons (une espèce déjà capturée ne compte pas, la rencontre
       suivante compte), Pokémon reçus sans combat (starter, fossile, œuf, don) dans un lien « Don »
       du lieu, à part de la rencontre sauvage ; chromatique toujours gardé, hors lien. Pour les retirer :

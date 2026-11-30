@@ -27,11 +27,18 @@ type battleWatch struct {
 	capturedAt time.Time // fin du dernier combat terminé par une capture
 }
 
-// battleKind : sauvage seulement pour une horde (5 adversaires, X/Y n'a pas d'autre combat sauvage
-// à plusieurs) ; dresseur pour 2 à 4 adversaires en même temps ; « ? » pour un seul adversaire tant que
-// le jeu ne dit pas s'il appartient à un dresseur.
-func battleKind(foes int) string {
+// battleKind : d'abord le mot du genre de combat (0x102 dresseur, 0x100 sauvage ; candidat relevé sur
+// un seul dresseur) ; un sauvage à 5 adversaires est une horde. Autre valeur : horde pour 5 adversaires
+// (X/Y n'a pas d'autre combat sauvage à plusieurs), dresseur pour 2 à 4, « ? » pour un seul. La valeur
+// part avec la ligne BATTLE (mode:XXX) pour être identifiée dans le journal.
+func battleKind(mode uint16, foes int) string {
 	switch {
+	case mode == 0x102:
+		return "dresseur"
+	case mode == 0x100 && foes == 5:
+		return "horde"
+	case mode == 0x100:
+		return "sauvage"
 	case foes == 5:
 		return "horde"
 	case foes >= 2:
@@ -104,7 +111,11 @@ func (w *battleWatch) step(rd *azrpc.Client, team []azrpc.Mon, send func(string)
 			for _, m := range b.Foes {
 				f = append(f, fmt.Sprintf("%d:%d", m.Species, m.Level))
 			}
-			send(fmt.Sprintf("BATTLE %d %s %s", zone, battleKind(len(b.Foes)), strings.Join(f, " ")))
+			mode, err := rd.BattleMode()
+			if err != nil {
+				mode = 0xFFFF
+			}
+			send(fmt.Sprintf("BATTLE %d %s %s mode:%X", zone, battleKind(mode, len(b.Foes)), strings.Join(f, " "), mode))
 			// Déjà à 0 PV au début (Pokémon bloqué) : ce n'est pas un K.O. de ce combat.
 			for _, m := range b.Mine {
 				if m.HP == 0 {

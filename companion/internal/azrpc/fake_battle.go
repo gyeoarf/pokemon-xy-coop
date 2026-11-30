@@ -38,6 +38,13 @@ func (f *Fake) SetBattle(mine, foes []BattleMon) {
 	put(foes, 0x20, 0x38)
 }
 
+// SetBattleMode écrit le mot du genre de combat (0x100 sauvage, 0x102 dresseur).
+func (f *Fake) SetBattleMode(v uint16) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.w16(battleModeAddr, v)
+}
+
 // SetCatchScreen simule la fin d'une capture (animation puis Pokédex).
 func (f *Fake) SetCatchScreen() {
 	f.mu.Lock()
