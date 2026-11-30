@@ -113,6 +113,39 @@ namespace Hud
         return true;
     }
 
+    // Notifications (« Compagnon connecté », « Lea a rejoint la partie », messages) dans la fenêtre des
+    // choix du jeu (menu_win_lu, coins réduits à 16 px), texte noir, en bas à droite de l'écran du haut,
+    // empilées vers le haut au-dessus de l'invite A ; chacune reste 5 s.
+    static void Toasts(const Screen &s, const LocalLink::Snapshot &st, uint64_t now, int bottom)
+    {
+        static const Color kBlack(0, 0, 0);
+        static constexpr int kN = LocalLink::Snapshot::kToasts, kShowMs = 5000, kCorner = 16, kH = 32;
+        static uint32_t seen = 0;
+        static uint64_t at[kN] = {};
+        if (st.toastSeq != seen)
+        {
+            uint32_t n = st.toastSeq - seen;
+            seen = st.toastSeq;
+            for (int i = kN - 1; i >= 0; i--)
+                at[i] = (uint32_t)i < n ? now : at[i - (int)n];
+        }
+        auto corner = GameUi::Ui("menu_win_lu");
+        int y = bottom;
+        for (int i = 0; i < kN; i++)
+        {
+            if (st.toast[i].empty() || now - at[i] >= (uint64_t)kShowMs || !corner)
+                continue;
+            int tw = GameUi::TextWidth(st.toast[i]);
+            if (tw == 0)
+                continue;
+            int w = tw + 2 * kCorner;
+            y -= kH + 2;
+            int x = 400 - w - 4;
+            GameUi::Frame(s, *corner, nullptr, x, y, w, kH, nullptr, kCorner);
+            GameUi::Text(s, st.toast[i], x + kCorner, y + kH / 2, 0, &kBlack);
+        }
+    }
+
     static void DrawTop(const Screen &s, const LocalLink::Snapshot &st)
     {
         // L'état ne reste pas affiché : il apparaît quand il change, puis s'efface (un petit témoin
@@ -138,8 +171,18 @@ namespace Hud
         else if (!PlaceBanner(s, st, now) && fresh)
             StatusLine(s, state.c_str(), true);
 
-        // L'ami est juste devant : invite de la touche A, en bas à droite.
-        if (st.near && !NearPrompt(s, st))
+        // L'ami est juste devant : invite de la touche A, en bas à droite ; notifications au-dessus.
+        int bottom = 240 - 2;
+        bool prompt = st.near && NearPrompt(s, st);
+        if (prompt)
+        {
+            auto corner = GameUi::Ui("menu_win_lu");
+            bottom = 240 - 4 - (corner && 2 * corner->h > 40 ? 2 * corner->h : 40) - 2;
+        }
+        else if (st.near)
+            bottom = 240 - 21; // invite de repli
+        Toasts(s, st, now, bottom);
+        if (st.near && !prompt)
         {
             char hint[64];
             snprintf(hint, sizeof(hint), "A : %s", st.nearName.empty() ? "l'ami" : st.nearName.c_str());

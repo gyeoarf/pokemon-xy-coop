@@ -77,15 +77,16 @@ namespace GameUi
         Blit(s, sub, x, y, w, h, 255, nullptr, flipX, flipY);
     }
 
-    void Frame(const Screen &s, const Image &lt, const Image *ld, int x, int y, int w, int h, const Image *c)
+    void Frame(const Screen &s, const Image &lt, const Image *ld, int x, int y, int w, int h, const Image *c,
+               int corner)
     {
         const Image &bl = ld ? *ld : lt;
         bool blFlip = ld == nullptr; // sans coin bas-gauche : miroir vertical du coin haut-gauche
-        int cw = lt.w, ch = lt.h;
+        int cw = corner > 0 ? corner : lt.w, ch = corner > 0 ? corner : lt.h;
         if (w < 2 * cw || h < 2 * ch)
             return;
         // Intérieur : pixel intérieur du coin (dernier pixel en bas à droite).
-        const uint8_t *in = lt.At(cw - 1, ch - 1);
+        const uint8_t *in = lt.At(lt.w - 1, lt.h - 1);
         if (c)
             Blit(s, *c, x + cw, y + ch, w - 2 * cw, h - 2 * ch);
         else if (in[3] > 0)
@@ -98,10 +99,10 @@ namespace GameUi
         Blit(s, bl, x, y + h - ch, cw, ch, 255, nullptr, false, blFlip);
         Blit(s, bl, x + w - cw, y + h - ch, cw, ch, 255, nullptr, true, blFlip);
         // Bords : dernière colonne du coin étirée en largeur, dernière rangée étirée en hauteur.
-        Part(s, lt, cw - 1, 0, 1, ch, x + cw, y, w - 2 * cw, ch, false, false);
-        Part(s, bl, cw - 1, 0, 1, ch, x + cw, y + h - ch, w - 2 * cw, ch, false, blFlip);
-        Part(s, lt, 0, ch - 1, cw, 1, x, y + ch, cw, h - 2 * ch, false, false);
-        Part(s, lt, 0, ch - 1, cw, 1, x + w - cw, y + ch, cw, h - 2 * ch, true, false);
+        Part(s, lt, lt.w - 1, 0, 1, lt.h, x + cw, y, w - 2 * cw, ch, false, false);
+        Part(s, bl, bl.w - 1, 0, 1, bl.h, x + cw, y + h - ch, w - 2 * cw, ch, false, blFlip);
+        Part(s, lt, 0, lt.h - 1, lt.w, 1, x, y + ch, cw, h - 2 * ch, false, false);
+        Part(s, lt, 0, lt.h - 1, lt.w, 1, x + w - cw, y + ch, cw, h - 2 * ch, true, false);
     }
 
     int Text(const Screen &s, const std::string &key, int x, int y, int align, const Color *tint, int alpha)

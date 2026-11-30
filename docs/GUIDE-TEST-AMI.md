@@ -16,7 +16,9 @@ s'ouvre avec A devant l'ami est dessiné comme le menu d'un joueur du jeu (image
 dans votre jeu : fond jaune, boutons ronds, flèche de retour ; croix, A, B ou stylet). En haut de
 l'écran, le panneau de lieu du jeu descend quand l'ami change de carte, avec son nom et son lieu,
 puis remonte : la ligne « Coop : … » ne reste plus affichée. Devant l'ami, une petite fenêtre du
-jeu indique « Ⓐ » et son nom. Sans le fichier du jeu donné à coop, dessin simple de repli.
+jeu indique « Ⓐ » et son nom. Les notifications (« Compagnon connecté », arrivée de l'ami,
+messages) s'affichent aussi dans une fenêtre du jeu, en bas à droite, 5 s chacune. Sans le fichier
+du jeu donné à coop, dessin simple de repli.
 
 Nouveau dans la 0.9.7 (pas encore essayé par un joueur) : une fenêtre « Coop XY » qui guide
 l'installation (réglages d'Azahar cochés pour vous, plugin installé, jeu vérifié et copie corrigée

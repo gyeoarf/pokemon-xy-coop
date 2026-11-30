@@ -76,6 +76,7 @@ type Player struct {
 	client             *peer.Client
 	br                 *bridge.Bridge
 	mu                 sync.Mutex
+	noteMu             sync.Mutex // NOTE et NOTIFY envoyés ensemble
 	names              map[string]string
 	friend             string // peer_id de l'ami (le premier autre joueur)
 	myZone, friendZone int    // zone courante de chacun, -1 = inconnue
@@ -197,9 +198,9 @@ func (p *Player) Run(ctx context.Context) error {
 			p.game = h.Game()
 			p.mu.Unlock()
 			p.client.SetGame(h.Game(), h.GameVer) // pris en compte à la prochaine (re)connexion
-			p.br.Send("NOTIFY Compagnon connecte")
 			p.status()
 			p.replayToLocal()
+			p.notify("Compagnon connecté") // après les images du jeu : la fenêtre de la notification est là
 		}
 		p.br.OnLine = func(cmd string, args []string) {
 			switch cmd {
@@ -260,7 +261,7 @@ func (p *Player) Run(ctx context.Context) error {
 					p.showChat("Soul Link : "+name+" n'est pas bloque, c'est votre dernier Pokemon valide", true)
 				}
 			case "SLMISS": // menu Soul Link du plugin : rencontre ratée ici
-				p.br.Send("NOTIFY " + p.soulLinkMiss())
+				p.notify(p.soulLinkMiss())
 			case "NEAR": // NEAR 1|0 du pilote : le joueur est devant l'ami ; relayé au plugin avec le nom de l'ami
 				if len(args) >= 1 {
 					p.setNear(args[0] == "1")
@@ -354,7 +355,7 @@ func (p *Player) Run(ctx context.Context) error {
 		p.mu.Unlock()
 		p.Log.Printf("%s a rejoint la partie (jeu %s)", pi.Name, pi.Game)
 		if p.br != nil {
-			p.br.Send("NOTIFY " + pi.Name + " a rejoint la partie")
+			p.notify(pi.Name + " a rejoint la partie")
 		}
 		p.status()
 		p.resendMine() // le nouveau venu ne connaît pas encore notre apparence ni notre équipe
@@ -372,7 +373,7 @@ func (p *Player) Run(ctx context.Context) error {
 		if p.br != nil {
 			p.br.Send("MARK -")
 			p.br.Send("GHOST -")
-			p.br.Send("NOTIFY " + pi.Name + " est parti")
+			p.notify(pi.Name + " est parti")
 			p.br.Send("FTEAM 0")
 		}
 		p.setNear(false)
@@ -564,7 +565,7 @@ func (p *Player) showChat(line string, notify bool) {
 	if p.br != nil {
 		p.br.Send("CHAT " + line)
 		if notify {
-			p.br.Send("NOTIFY " + line)
+			p.notify(line)
 		}
 	}
 }

@@ -87,8 +87,22 @@ namespace LocalLink
         }
         LightLock_Lock(&s_lock);
         std::string notify = ApplyLine(s_state, line, pingSeq, pingSentAt, NowMs());
-        LightLock_Unlock(&s_lock);
+        std::string key;
         if (!notify.empty())
+            key.swap(s_state.noteKey);
+        LightLock_Unlock(&s_lock);
+        if (notify.empty())
+            return;
+        // Texte rendu avec la police du jeu et pas trop long : fenêtre du jeu dessinée par Hud ;
+        // sinon notification simple de CTRPF.
+        auto img = key.empty() ? nullptr : GetImage(key);
+        if (img && img->w <= 340 && GetImage("ui:menu_win_lu"))
+        {
+            LightLock_Lock(&s_lock);
+            PushToast(s_state, key);
+            LightLock_Unlock(&s_lock);
+        }
+        else
             OSD::Notify(notify);
     }
 

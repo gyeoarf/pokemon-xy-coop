@@ -118,6 +118,11 @@ int main()
     L(s, "UITXT titre");
     L(s, "UITXT touche txt:15:0:41");
     CHECK(s.uiText[Snapshot::kKeyA] == "txt:15:0:41");
+    L(s, "NOTE txt:15:0:6869");
+    CHECK(s.noteKey == "txt:15:0:6869");
+    PushToast(s, "a");
+    PushToast(s, "b");
+    CHECK(s.toast[0] == "b" && s.toast[1] == "a" && s.toast[2].empty() && s.toastSeq == 2);
     L(s, "UITXT lieu txt:15:0:4d");
     CHECK(s.uiText[Snapshot::kWhere] == "txt:15:0:4d");
     CHECK(s.uiText[Snapshot::kTeam] == "txt:15:0:abc" && s.uiText[Snapshot::kFriend] == "txt:19:0:4c6561");

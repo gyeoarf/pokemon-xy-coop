@@ -18,8 +18,9 @@ namespace GameUi
     // Cadre à partir d'un coin haut-gauche (et d'un coin bas-gauche s'il existe) : les autres coins par
     // miroir, les bords étirés depuis la dernière rangée du coin, l'intérieur rempli de son pixel intérieur.
     // Avec c : intérieur = c étiré (cadre wnd1 du jeu à trois textures).
+    // corner > 0 : coins dessinés à cette taille (réduits) au lieu de leur taille d'origine.
     void Frame(const CTRPluginFramework::Screen &s, const Image &lt, const Image *ld, int x, int y, int w, int h,
-               const Image *c = nullptr);
+               const Image *c = nullptr, int corner = 0);
     // Texte rendu avec la police du jeu (clé d'image) : align 0 = bord gauche en x, 1 = centré sur x ;
     // centré verticalement sur y. Renvoie la largeur dessinée, 0 si l'image manque.
     int Text(const CTRPluginFramework::Screen &s, const std::string &key, int x, int y, int align,

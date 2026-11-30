@@ -198,3 +198,18 @@ func (p *Player) sendSide(text string) {
 		p.br.Send("UITXT lieu " + k)
 	}
 }
+
+// notify affiche un message en jeu. Avec la police du jeu, il est d'abord rendu en image et annoncé
+// par NOTE <clé> juste avant la ligne NOTIFY <texte> : le plugin l'affiche alors dans une fenêtre du
+// jeu, sinon en notification simple. Les deux lignes partent ensemble (verrou noteMu).
+func (p *Player) notify(text string) {
+	if p.br == nil {
+		return
+	}
+	p.noteMu.Lock()
+	defer p.noteMu.Unlock()
+	if k := p.textImage(text, 15, 0); k != "" {
+		p.br.Send("NOTE " + k)
+	}
+	p.br.Send("NOTIFY " + text)
+}

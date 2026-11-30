@@ -55,7 +55,14 @@ namespace LocalLink
         // Panneau de lieu (TOPI <clé ligne 1> [<clé ligne 2>]) ; topSeq change avec le texte.
         std::string topLine[2];
         uint32_t    topSeq = 0;
+        // Notifications au style du jeu : NOTE <clé> annonce l'image du texte de la ligne NOTIFY qui suit.
+        std::string noteKey;
+        static constexpr int kToasts = 3;
+        std::string toast[kToasts];     // clés des dernières notifications affichées, la plus récente en 0
+        uint32_t    toastSeq = 0;       // nombre de notifications reçues (le dessin date chacune)
     };
+    // Ajoute une notification rendue (clé d'image) en tête de la liste.
+    void PushToast(Snapshot &s, const std::string &key);
     // Identifiant de UITXT (« titre », « equipe »...) -> indice, -1 sinon.
     int UiTextId(const char *name, size_t len);
 

@@ -173,9 +173,19 @@ namespace LocalLink
             if (i >= 0 && i < 6 && end && *end == ' ')
                 s.team[i] = end + 1;
         }
+        if (!strncmp(line, "NOTE ", 5))
+            s.noteKey = line + 5;
         if (!strncmp(line, "NOTIFY ", 7))
             return line + 7;
         return std::string();
+    }
+
+    void PushToast(Snapshot &s, const std::string &key)
+    {
+        for (int i = Snapshot::kToasts - 1; i > 0; i--)
+            s.toast[i] = s.toast[i - 1];
+        s.toast[0] = key;
+        s.toastSeq++;
     }
 
     std::vector<std::string> WrapPanel(const std::string &src, size_t maxChars, int maxLines)
