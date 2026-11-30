@@ -221,7 +221,13 @@ func (c *Client) Player(player Slot) (PlayerState, error) {
 		st.Pos[i] = f32(d[4*i:])
 	}
 	st.Anim = uint16(a[2])
-	st.Yaw = f32(a[0x164-0x4C:])
+	// Rotation en angles d'Euler (x, y, z) en +0x160. Tourné vers le haut, le jeu écrit (pi, 0, pi)
+	// et non (0, pi, 0) : le lacet seul vaudrait 0, comme vers le bas. On ramène ce cas à pi - y.
+	rx, ry := f32(a[0x160-0x4C:]), f32(a[0x164-0x4C:])
+	if rx > 1.5 || rx < -1.5 {
+		ry = math.Pi - ry
+	}
+	st.Yaw = ry
 	return st, nil
 }
 
