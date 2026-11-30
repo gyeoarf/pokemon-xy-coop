@@ -92,6 +92,7 @@ jobs:
         env:
           CGO_ENABLED: "1"
           MACOSX_DEPLOYMENT_TARGET: "11.0"
+          CGO_LDFLAGS: "-framework UniformTypeIdentifiers" # UTType, utilisé par le sélecteur de fichiers de Wails
         run: |
           VERSION="${GITHUB_REF_NAME#v}"
           LDF="-s -w"
