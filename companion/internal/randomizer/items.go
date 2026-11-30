@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
 )
@@ -14,8 +15,8 @@ import (
 //   - entrée 17, à partir de 0xB04 : objets au sol (Poké Balls posées sur la carte) ;
 //   - entrée 26, à partir de 0xB18 : objets cachés.
 //
-// Les objets ordinaires sont mélangés entre eux (pas de nouvel objet : rien d'introuvable ou d'interdit
-// ne peut apparaître). CT, CS, objets rares, Master Ball et objets inutilisés restent à leur place.
+// Les objets ordinaires sont mélangés entre eux, dans chaque liste (pas de nouvel objet : rien
+// d'introuvable ou d'interdit ne peut apparaître). CT, CS, objets rares, Master Ball et objets inutilisés restent à leur place.
 const (
 	ScriptPath = "a/0/3/1"
 
@@ -138,20 +139,32 @@ func amxEncode(d []byte) []byte {
 	return out
 }
 
+// ItemsTrial : mode d'essai (variable COOP_OBJETS_ESSAI) : "identite" réécrit les deux scripts sans rien
+// changer (contrôle du conteneur). Vide = tirage normal.
+var ItemsTrial = os.Getenv("COOP_OBJETS_ESSAI")
+
+// encLen : taille compressée d'une instruction AMX.
+func encLen(v uint32) int {
+	var b [4]byte
+	le.PutUint32(b[:], v)
+	return len(amxEncode(b[:]))
+}
+
 // RandomizeItems renvoie l'archive a/0/3/1 avec les objets au sol et cachés mélangés, et leur nombre.
+//
+// Prudence (gel du jeu à l'entrée de la forêt de Neuvartault le 30/11 avec un mélange entre les deux
+// listes, qui changeait la taille des scripts) : la recompression doit redonner exactement les octets
+// d'origine, et un objet n'est échangé qu'avec un objet de la même liste dont l'instruction a la même
+// taille compressée, si bien que chaque script garde sa taille exacte.
 func RandomizeItems(garc []byte, seed uint64) ([]byte, int, error) {
 	type list struct {
 		entry, off int
 		s          *amxScript
+		size       int
 	}
 	lists := []*list{{entry: fieldItemsEntry, off: fieldItemsOff}, {entry: hiddenItemsEntry, off: hiddenItemsOff}}
-	type slot struct {
-		l   *list
-		pos int
-	}
-	var slots []slot
-	var items []uint16
-	for _, l := range lists {
+	total := 0
+	for li, l := range lists {
 		subs, err := romread.GarcEntry(garc, l.entry)
 		if err != nil {
 			return nil, 0, err
@@ -162,36 +175,57 @@ func RandomizeItems(garc []byte, seed uint64) ([]byte, int, error) {
 		if l.s, err = readAMX(subs[0]); err != nil {
 			return nil, 0, fmt.Errorf("scripts, entrée %d : %w", l.entry, err)
 		}
-		if back, err := amxDecode(amxEncode(l.s.data), len(l.s.data)); err != nil || string(back) != string(l.s.data) {
-			return nil, 0, errors.New("scripts : recompression infidèle")
+		orig := subs[0][:le.Uint32(subs[0])]
+		if string(l.s.bytes()) != string(orig) {
+			return nil, 0, fmt.Errorf("scripts, entrée %d : la recompression ne redonne pas le fichier d'origine", l.entry)
 		}
+		l.size = len(orig)
+		groups := map[int][]int{} // taille compressée -> positions
 		n := 0
-		for p := l.off; p+2 <= len(l.s.data); p += 12 {
+		for p := l.off; p+4 <= len(l.s.data); p += 12 {
 			id := le.Uint16(l.s.data[p:])
 			if id > maxItem {
 				return nil, 0, fmt.Errorf("scripts, entrée %d : objet %d invraisemblable en 0x%X", l.entry, id, p)
 			}
 			n++
 			if !fixedItem(id) {
-				slots = append(slots, slot{l, p})
-				items = append(items, id)
+				k := encLen(le.Uint32(l.s.data[p:]))
+				groups[k] = append(groups[k], p)
 			}
 		}
 		if n < 20 {
 			return nil, 0, fmt.Errorf("scripts, entrée %d : liste d'objets trop courte (%d)", l.entry, n)
 		}
-	}
-	for i := len(items) - 1; i > 0; i-- {
-		k := int(splitmix64(seed^0x6974^splitmix64(uint64(i))) % uint64(i+1))
-		items[i], items[k] = items[k], items[i]
-	}
-	for i, s := range slots {
-		le.PutUint16(s.l.s.data[s.pos:], items[i])
+		if ItemsTrial == "identite" {
+			continue
+		}
+		for k := 1; k <= 5; k++ {
+			pos := groups[k]
+			items := make([]uint16, len(pos))
+			for i, p := range pos {
+				items[i] = le.Uint16(l.s.data[p:])
+			}
+			for i := len(items) - 1; i > 0; i-- {
+				r := int(splitmix64(seed^0x6974^splitmix64(uint64(li)<<40|uint64(k)<<32|uint64(i))) % uint64(i+1))
+				items[i], items[r] = items[r], items[i]
+			}
+			for i, p := range pos {
+				le.PutUint16(l.s.data[p:], items[i])
+				if encLen(le.Uint32(l.s.data[p:])) != k {
+					return nil, 0, fmt.Errorf("scripts, entrée %d : taille changée en 0x%X", l.entry, p)
+				}
+			}
+			total += len(pos)
+		}
 	}
 	repl := map[int][]byte{}
 	for _, l := range lists {
-		repl[l.entry] = l.s.bytes()
+		b := l.s.bytes()
+		if len(b) != l.size {
+			return nil, 0, fmt.Errorf("scripts, entrée %d : taille changée (%d au lieu de %d)", l.entry, len(b), l.size)
+		}
+		repl[l.entry] = b
 	}
 	out, err := ReplaceGarc(garc, repl)
-	return out, len(items), err
+	return out, total, err
 }

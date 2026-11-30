@@ -47,7 +47,7 @@ func TestRandomizeItems(t *testing.T) {
 	var field, hidden []uint16
 	for i := 0; i < 40; i++ {
 		field = append(field, uint16(17+i))
-		hidden = append(hidden, uint16(50+i))
+		hidden = append(hidden, uint16(40+i))
 	}
 	field[3], field[7], hidden[5] = 328, 1, 216 // CT01, Master Ball, Multi Exp : fixes
 	files := make([][]byte, 30)
@@ -59,6 +59,7 @@ func TestRandomizeItems(t *testing.T) {
 	garc := garcOf(files)
 	out, n, err := RandomizeItems(garc, 42)
 	if err != nil || n != 80-3 {
+		// 3 objets fixes
 		t.Fatalf("%v %d", err, n)
 	}
 	read := func(e, off, cnt int) []uint16 {
@@ -83,11 +84,25 @@ func TestRandomizeItems(t *testing.T) {
 	if f2[3] != 328 || f2[7] != 1 || h2[5] != 216 {
 		t.Fatal("objet fixe déplacé")
 	}
-	all, all2 := append(slices.Clone(field), hidden...), append(slices.Clone(f2), h2...)
-	slices.Sort(all)
-	slices.Sort(all2)
-	if !slices.Equal(all, all2) {
-		t.Fatal("les objets doivent être les mêmes, seulement mélangés")
+	for _, c := range [][2][]uint16{{field, f2}, {hidden, h2}} {
+		a, b := slices.Clone(c[0]), slices.Clone(c[1])
+		slices.Sort(a)
+		slices.Sort(b)
+		if !slices.Equal(a, b) {
+			t.Fatal("chaque liste doit garder ses objets, seulement mélangés")
+		}
+		for i := range c[0] {
+			if (c[0][i] < 64) != (c[1][i] < 64) {
+				t.Fatalf("objet %d : %d -> %d change la taille compressée", i, c[0][i], c[1][i])
+			}
+		}
+	}
+	for _, e := range []int{fieldItemsEntry, hiddenItemsEntry} {
+		a, _ := romread.GarcEntry(garc, e)
+		b, _ := romread.GarcEntry(out, e)
+		if len(a[0]) != len(b[0]) {
+			t.Fatal("taille d'un script changée")
+		}
 	}
 	if slices.Equal(f2, field) {
 		t.Fatal("rien mélangé")

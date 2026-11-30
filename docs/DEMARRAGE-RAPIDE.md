@@ -1,4 +1,4 @@
-DÉMARRAGE RAPIDE — coop Pokémon X/Y (version 0.9.16, à essayer)
+DÉMARRAGE RAPIDE — coop Pokémon X/Y (version 0.9.17, à essayer)
 
 Ce qu'il faut : Azahar 2127.0.1 et votre propre Pokémon X ou Y en version 1.0, déchiffré (.3ds).
   Page de téléchargement : https://github.com/azahar-emu/azahar/releases/tag/2127.0.1

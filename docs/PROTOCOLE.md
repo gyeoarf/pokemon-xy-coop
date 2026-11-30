@@ -194,7 +194,11 @@ Soul Link automatique (0.9.10, règles choisies par l'organisateur le 30/11) :
 - Option `objets` (0.9.15, format repris d'UPR ZX, pas encore essayée) : a/0/3/1 (scripts AMX), entrée 17
   à partir de 0xB04 (objets au sol) et entrée 26 à partir de 0xB18 (objets cachés), un u16 objet tous
   les 12 octets des données décompressées. Les objets ordinaires sont mélangés entre eux ; CT, CS, objets
-  rares, Master Ball et objets inutilisés restent en place.
+  rares, Master Ball et objets inutilisés restent en place. 30/11 : un mélange entre les deux listes (qui
+  changeait la taille des scripts) figeait le jeu à l'entrée de la forêt de Neuvartault ; depuis 0.9.17 le
+  mélange se fait dans chaque liste, entre objets de même taille compressée (scripts de taille identique),
+  et la recompression doit redonner exactement le script d'origine. `COOP_OBJETS_ESSAI=identite` réécrit
+  les scripts sans rien changer (contrôle).
 - Options `apprenants` et `apprenants-famille` (0.9.16, format repris d'UPR ZX, pas encore essayées) :
   a/2/1/8, une entrée de 0x40 octets par espèce puis par forme, plus une dernière entrée qui recopie
   toutes les autres (réécrite aussi) ; bits des CT à 0x28 (CT01 = bit 0, CS01 à CS05 = bits 100 à 104).
