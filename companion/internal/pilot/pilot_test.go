@@ -137,6 +137,26 @@ func runEndToEnd(t *testing.T, noGate bool, periods [2]time.Duration) {
 			t.Fatalf("côté %d : fantôme créé avec le modèle %d, attendu celui du joueur local (%d)", i, m, 1+i)
 		}
 	}
+	if !noGate {
+		// Menu plein écran (écran d'équipe…) : rien n'est écrit pour nos personnages tant que le joueur n'a
+		// pas la main, puis le fantôme repart après quietDelay (gel au retour de l'écran d'équipe, 01/12).
+		f := sides[0].fake
+		f.SetBusy(true)
+		time.Sleep(300 * time.Millisecond)
+		_, w0 := f.Ghost()
+		time.Sleep(800 * time.Millisecond)
+		if _, w1 := f.Ghost(); w1 != w0 {
+			t.Fatalf("menu ouvert : %d écritures du fantôme, attendu aucune", w1-w0)
+		}
+		f.SetBusy(false)
+		time.Sleep(2 * time.Second)
+		if _, w2 := f.Ghost(); w2 == w0 {
+			t.Fatal("retour du menu : le fantôme ne repart pas")
+		}
+		if f.Frozen() {
+			t.Fatal("jeu figé après le retour du menu")
+		}
+	}
 }
 
 // Le pilote lit l'apparence et l'équipe complète dans la mémoire (chiffrée) du jeu simulé.

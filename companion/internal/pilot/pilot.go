@@ -354,6 +354,8 @@ func run(ctx context.Context, o Options) error {
 	var ffolTrail trail
 	var ffolTry, ffolAnimTry time.Time
 	var ffolFails int
+	var notCalmAt time.Time // dernier instant où le joueur n'avait pas la main (menu, dialogue, chargement)
+	wasBusy := false
 	var folRail bool       // suiveur créé dans une rue à rails (placé par fiches de rail)
 	var folRails railTrail // chemin du héros sur les rails
 	folFails := 0
@@ -564,7 +566,31 @@ func run(ctx context.Context, o Options) error {
 			continue
 		}
 		failures = 0
-		if o.FieldModels != nil && !gateRefused {
+		// Menu plein écran (équipe, sac…), dialogue, scène : le jeu peut démonter puis reconstruire la
+		// carte sans changer de zone ni de héros. Rien n'est écrit ni appelé pour nos personnages pendant
+		// ce temps, ni avant quietDelay de calme : créer le suiveur pendant la reconstruction, au retour
+		// de l'écran d'équipe, figeait le jeu (Mac, 01/12, 4 fois sur 4).
+		if rd.Calm(player) != nil {
+			notCalmAt = time.Now()
+		}
+		quiet := time.Since(notCalmAt) > quietDelay
+		if !quiet && lastNear { // plus devant l'ami tant qu'un menu est ouvert (A irait au menu du plugin)
+			lastNear = false
+			send("NEAR 0")
+		}
+		if !quiet && !wasBusy {
+			wasBusy = true
+		} else if quiet && wasBusy {
+			wasBusy = false
+			// Retour au jeu : un personnage que le jeu a retiré entre-temps est recréé de zéro.
+			if haveFol && !rd.Alive(fol) {
+				haveFol, folAnim, folTrail, folTry = false, 0, trail{}, time.Time{}
+			}
+			if haveFFol && !rd.Alive(ffol) {
+				haveFFol, ffolAnim, ffolTrail, ffolTry = false, 0, trail{}, time.Time{}
+			}
+		}
+		if o.FieldModels != nil && !gateRefused && quiet {
 			want := followerModel(lastMons, o.FollowerForms)
 			if why := followerWhy(lastMons, want, o.FieldModels); why != folWhy {
 				folWhy = why
@@ -756,7 +782,7 @@ func run(ctx context.Context, o Options) error {
 		mu.Lock()
 		friendRail := len(buf) > 0 && buf[len(buf)-1].rail != nil
 		mu.Unlock()
-		if (!haveGhost || upgrade) && o.GhostMode == "cree" && !gateRefused && (!(st.Rail && useRailFiches) || friendRail) && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
+		if quiet && (!haveGhost || upgrade) && o.GhostMode == "cree" && !gateRefused && (!(st.Rail && useRailFiches) || friendRail) && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
 			mu.Lock()
 			here := !hidden && len(buf) > 0 && buf[len(buf)-1].zone == st.Zone
 			fm := friendModel
@@ -833,7 +859,7 @@ func run(ctx context.Context, o Options) error {
 		}
 
 		// Fantôme : position de l'ami il y a « retard », interpolée entre deux messages.
-		if haveGhost {
+		if haveGhost && quiet {
 			mu.Lock()
 			target := time.Now().Add(-o.Delay)
 			var a, b *sample

@@ -343,6 +343,9 @@ func (t *trail) place(mode string) (pos [3]float32, yaw float32, ok bool) {
 	return
 }
 
+// quietDelay : calme demandé après un menu, un dialogue ou une scène avant de toucher à nos personnages.
+const quietDelay = time.Second
+
 // friendFollowerOn : Pokémon qui suit l'ami derrière son fantôme (01/12) ; COOP_SUIVEUR_AMI=0 le coupe.
 var friendFollowerOn = os.Getenv("COOP_SUIVEUR_AMI") != "0"
 
