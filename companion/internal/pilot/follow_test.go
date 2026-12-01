@@ -180,3 +180,14 @@ func TestPrepareConverted(t *testing.T) {
 		t.Fatalf("ajout : at=%d ok=%v", at, ok)
 	}
 }
+
+// Réglage des modes sans recompiler (COOP_SUIVEUR_CACHE, COOP_SUIVEUR_COURSE) : valeurs invalides ignorées.
+func TestParseAnims(t *testing.T) {
+	m := parseAnims(" 12, 40,x,,300,7")
+	if len(m) != 3 || !m[12] || !m[40] || !m[7] {
+		t.Fatalf("%v", m)
+	}
+	if len(parseAnims("")) != 0 {
+		t.Fatal("liste vide")
+	}
+}

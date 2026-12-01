@@ -280,6 +280,9 @@ func Run(ctx context.Context, o Options) error {
 	var folModel, folAnim uint16
 	var folTrail trail
 	var folTry, folAnimTry time.Time
+	var folHidden bool            // caché pendant le Surf, le vélo ou une monture
+	var folLand time.Time         // retour à pied (fin du Surf…) : il ressort après landDelay
+	animSeen := map[uint16]bool{} // animations inconnues du héros déjà notées dans le journal
 	folFails := 0
 	folWhy := ""       // dernière raison donnée dans le journal (pas de Pokémon qui suit, ou lequel)
 	memWhy := ""       // dernier refus du garde-fou mémoire donné dans le journal
@@ -411,7 +414,7 @@ func Run(ctx context.Context, o Options) error {
 			}
 			// Pokémon qui suit : le jeu l'a supprimé avec la carte ; un emplacement resté (revenu avec la
 			// sauvegarde, garé et déguisé) est retiré, il sera recréé proprement.
-			haveFol, folTrail, folFails, folAnim = false, trail{}, 0, 0
+			haveFol, folTrail, folFails, folAnim, folHidden = false, trail{}, 0, 0, false
 			if o.FieldModels != nil && !gateRefused {
 				if err := wr.InstallGate(); err == nil {
 					for _, s := range sl {
@@ -509,7 +512,7 @@ func Run(ctx context.Context, o Options) error {
 				folWant, folFails, memWhy = want, 0, ""
 			}
 			if !haveFol && !relPending && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
-				time.Since(mapSince) > 1500*time.Millisecond && time.Since(folTry) > 5*time.Second && wr.Calm(player) == nil {
+				time.Since(mapSince) > 1500*time.Millisecond && time.Since(folTry) > 5*time.Second && !hideAnims[st.Anim] && wr.Calm(player) == nil {
 				folTry = time.Now()
 				fits, at := true, -1
 				if _, c := o.FollowerCost[want]; c {
@@ -551,7 +554,7 @@ func Run(ctx context.Context, o Options) error {
 						folFails++
 						lg.Printf("Pokémon qui suit impossible ici : %v", err)
 					default:
-						fol, haveFol, folModel, folTrail = f, true, want, trail{}
+						fol, haveFol, folModel, folTrail, folHidden = f, true, want, trail{}, false
 						if at >= 0 {
 							lg.Printf("Pokémon qui suit créé (modèle %04X, à la place %d de la table)", want, at)
 						} else {
@@ -560,7 +563,26 @@ func Run(ctx context.Context, o Options) error {
 					}
 				}
 			}
-			if haveFol {
+			if !walkAnims[st.Anim] && !hideAnims[st.Anim] && !runAnims[st.Anim] && !animSeen[st.Anim] {
+				animSeen[st.Anim] = true // pour le relevé des modes (Surf, vélo, montures…)
+				lg.Printf("Pokémon qui suit : déplacement du joueur inconnu (anim %d, zone %d)", st.Anim, st.Zone)
+			}
+			if haveFol && hideAnims[st.Anim] {
+				// Surf, vélo, monture : il rentre dans sa Ball (caché), sans bruit.
+				if !folHidden {
+					wr.PlaceGhost(fol, hiddenPos(st.Pos), st.Yaw)
+					folHidden = true
+				}
+				folLand = time.Time{}
+			} else if haveFol && folHidden {
+				// De retour à pied : il ressort derrière le joueur une fois qu'il marche vraiment.
+				if folLand.IsZero() {
+					folLand = time.Now()
+				} else if time.Since(folLand) > landDelay {
+					folHidden, folTrail = false, trail{}
+				}
+			}
+			if haveFol && !folHidden {
 				folTrail.push(st.Pos, st.Yaw)
 				if p, yaw, ok := folTrail.behind(); ok {
 					wr.PlaceGhost(fol, p, yaw)
@@ -568,6 +590,8 @@ func Run(ctx context.Context, o Options) error {
 				anim := uint16(2)
 				if st.Anim == 4 || st.Anim == 5 {
 					anim = st.Anim
+				} else if runAnims[st.Anim] {
+					anim = 5 // rollers : il suit en courant
 				}
 				if anim != folAnim && time.Since(folAnimTry) > time.Second {
 					folAnimTry = time.Now()

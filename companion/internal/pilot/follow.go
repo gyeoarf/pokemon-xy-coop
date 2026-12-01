@@ -3,6 +3,9 @@ package pilot
 import (
 	"fmt"
 	"math"
+	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azrpc"
@@ -194,6 +197,36 @@ func prepareConverted(g modelRAM, cost map[uint16]int, want uint16, budget int, 
 	}
 	return at, true, used, nil
 }
+
+// Modes où le héros ne marche pas (octet d'animation du héros, acteur+0x4E, PlayerState.Anim) :
+// hideAnims, le suiveur disparaît (Surf, vélo, montures : Rhinocorne, Mammochon, Chevroum, Cabriolaine,
+// Lokhlass) et revient derrière le joueur dès qu'il marche de nouveau ; runAnims, il suit en courant
+// (rollers). Valeurs à relever en jeu (demandées au Mac le 01/12) ; en attendant, réglables sans
+// recompiler : COOP_SUIVEUR_CACHE et COOP_SUIVEUR_COURSE, listes de nombres séparés par des virgules.
+var (
+	hideAnims = parseAnims(os.Getenv("COOP_SUIVEUR_CACHE"))
+	runAnims  = parseAnims(os.Getenv("COOP_SUIVEUR_COURSE"))
+)
+
+// walkAnims : animations du héros à pied (2 arrêt, 4 marche, 5 course), connues.
+var walkAnims = map[uint16]bool{2: true, 4: true, 5: true}
+
+func parseAnims(s string) map[uint16]bool {
+	m := map[uint16]bool{}
+	for _, f := range strings.Split(s, ",") {
+		if v, err := strconv.ParseUint(strings.TrimSpace(f), 10, 8); err == nil {
+			m[uint16(v)] = true
+		}
+	}
+	return m
+}
+
+// landDelay : le joueur doit marcher depuis ce délai pour que le suiveur caché revienne (pas de retour
+// éclair entre deux mouvements de Surf).
+const landDelay = 500 * time.Millisecond
+
+// hiddenPos : sous le sol, hors de vue (comme le fantôme rangé).
+func hiddenPos(p [3]float32) [3]float32 { return [3]float32{p[0], p[1] - 3000, p[2]} }
 
 // followDist : une case (les cases font 18 unités : voir NEAR) ; teleport : saut qui n'est pas une
 // marche (porte, carte, vol).
