@@ -113,47 +113,92 @@ const (
 	resSlotSize = 0x90
 )
 
-// UnloadModel libère un modèle chargé (seulement ceux ajoutés par coop, jamais ceux de la carte) et
-// renvoie l'index de son entrée dans la table de zone (-1 s'il n'était pas chargé). L'acteur qui
-// l'utilise doit avoir été détruit avant.
-func (c *Client) UnloadModel(model uint16) (int, error) {
+// slotTemplate : valeur constante à +8 d'un emplacement libre jamais utilisé (relevé du Mac, X 1.0).
+const slotTemplate = 0x00597B60
+
+type resSlot struct {
+	addr  uint32 // adresse de l'emplacement
+	fiche uint32 // fiche pointée (0 : libre)
+	model uint32
+	state byte
+}
+
+// resSlotsRead lit les 33 emplacements du gestionnaire de ressources et leurs fiches ; vierge : copie
+// d'un emplacement libre jamais utilisé (le dernier trouvé), nil s'il n'y en a pas.
+func (c *Client) resSlotsRead() ([]resSlot, []byte, error) {
 	rb, err := c.Read(modelResMgr, 4)
 	if err != nil {
-		return -1, err
+		return nil, nil, err
 	}
 	rm := u32(rb)
 	if rm == 0 {
-		return -1, errors.New("gestionnaire des modèles absent")
+		return nil, nil, errors.New("gestionnaire des modèles absent")
 	}
-	slots, err := c.Read(rm+resSlotBase, resSlots*resSlotSize)
+	raw, err := c.Read(rm+resSlotBase, resSlots*resSlotSize)
 	if err != nil {
-		return -1, err
+		return nil, nil, err
 	}
+	var out []resSlot
+	var blank []byte
 	for i := 0; i < resSlots; i++ {
-		p := u32(slots[i*resSlotSize:])
-		if p == 0 {
+		e := raw[i*resSlotSize : (i+1)*resSlotSize]
+		sl := resSlot{addr: rm + resSlotBase + uint32(i*resSlotSize), fiche: u32(e)}
+		if sl.fiche == 0 {
+			if u32(e[8:]) == slotTemplate {
+				blank = append([]byte{}, e...)
+			}
+		} else {
+			f, err := c.Read(sl.fiche, 0x28)
+			if err != nil {
+				return nil, nil, err
+			}
+			sl.model, sl.state = u32(f), f[0x14]
+		}
+		out = append(out, sl)
+	}
+	return out, blank, nil
+}
+
+// ResidentModels : modèles réellement chargés (une fiche à l'état 3), qu'ils soient ou non dans la
+// table de la carte (une entrée dont le modèle a été déchargé y reste écrite).
+func (c *Client) ResidentModels() (map[uint16]bool, error) {
+	sl, _, err := c.resSlotsRead()
+	if err != nil {
+		return nil, err
+	}
+	out := map[uint16]bool{}
+	for _, s := range sl {
+		if s.fiche != 0 && s.state == 3 && s.model <= 0xFFFF {
+			out[uint16(s.model)] = true
+		}
+	}
+	return out, nil
+}
+
+// UnloadModel libère un modèle chargé (seulement ceux ajoutés par coop, jamais ceux de la carte) ; rien
+// s'il n'est pas chargé. L'acteur qui l'utilise doit avoir été détruit avant. L'emplacement libéré
+// reçoit la copie d'un emplacement vierge (pas des zéros : il garde un pointeur constant à +8).
+func (c *Client) UnloadModel(model uint16) error {
+	sl, blank, err := c.resSlotsRead()
+	if err != nil {
+		return err
+	}
+	for _, s := range sl {
+		if s.fiche == 0 || s.model != uint32(model) || s.state == 0 {
 			continue
 		}
-		f, err := c.Read(p, 0x28)
-		if err != nil {
-			return -1, err
+		if blank == nil {
+			return errors.New("aucun emplacement vierge à recopier : modèle gardé")
 		}
-		if u32(f) != uint32(model) || f[0x14] == 0 {
-			continue
-		}
-		idx := -1
-		if e := u32(f[0x20:]); e >= modelTable && (e-modelTable)%0x18 == 0 && (e-modelTable)/0x18 < 32 {
-			idx = int((e - modelTable) / 0x18)
-		}
-		if err := c.Write(p+0x1C, []byte{4}); err != nil {
-			return -1, err
+		if err := c.Write(s.fiche+0x1C, []byte{4}); err != nil {
+			return err
 		}
 		freed := false
 		for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); {
 			time.Sleep(50 * time.Millisecond)
-			d, err := c.Read(p+0x10, 4)
+			d, err := c.Read(s.fiche+0x10, 4)
 			if err != nil {
-				return -1, err
+				return err
 			}
 			if u32(d) == 0 {
 				freed = true
@@ -161,14 +206,11 @@ func (c *Client) UnloadModel(model uint16) (int, error) {
 			}
 		}
 		if !freed {
-			return -1, errors.New("le jeu n'a pas libéré le modèle")
+			return errors.New("le jeu n'a pas libéré le modèle")
 		}
-		if err := c.Write(rm+resSlotBase+uint32(i*resSlotSize), make([]byte, resSlotSize)); err != nil {
-			return -1, err
-		}
-		return idx, nil
+		return c.Write(s.addr, blank)
 	}
-	return -1, nil
+	return nil
 }
 
 // LoadModelAt réécrit l'entrée idx de la table de zone (celle d'un modèle déchargé) et charge ce modèle
@@ -194,22 +236,6 @@ func (c *Client) LoadModelAt(idx int, entry []byte) error {
 	}
 	_, err = c.Call(fnLoadModel, u32(rm), addr)
 	return err
-}
-
-// ModelAt : numéro de modèle de l'entrée idx de la table de zone (0 si hors de la table).
-func (c *Client) ModelAt(idx int) (uint16, error) {
-	nb, err := c.Read(modelCount, 4)
-	if err != nil {
-		return 0, err
-	}
-	if idx < 0 || idx >= int(u32(nb)) || idx >= 32 {
-		return 0, nil
-	}
-	d, err := c.Read(modelTable+uint32(0x18*idx), 2)
-	if err != nil {
-		return 0, err
-	}
-	return binary.LittleEndian.Uint16(d), nil
 }
 
 // SpawnFollowerAt : comme SpawnFollower, mais charge le modèle à la place idx de la table (entrée d'un

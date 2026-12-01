@@ -265,7 +265,8 @@ func Run(ctx context.Context, o Options) error {
 	var folTry, folAnimTry time.Time
 	folFails := 0
 	folWhy := ""       // dernière raison donnée dans le journal (pas de Pokémon qui suit, ou lequel)
-	var conv convSlots // places des modèles convertis déchargés
+	memWhy := ""       // dernier refus du garde-fou mémoire donné dans le journal
+	var folWant uint16 // Pokémon de tête voulu au dernier tour (un changement remet les essais à zéro)
 	var ghostWrites, failures int
 	var noPlayerSince time.Time
 	warned := false
@@ -450,10 +451,13 @@ func Run(ctx context.Context, o Options) error {
 				}
 				haveFol, folAnim = false, 0
 				if _, c := o.FollowerCost[folModel]; c && want != folModel {
-					if err := conv.release(wr, folModel); err != nil {
-						lg.Printf("Pokémon qui suit : modèle %04X non libéré : %v", folModel, err)
+					if err := releaseConverted(wr, o.FollowerCost, want, lg.Printf); err != nil {
+						lg.Printf("Pokémon qui suit : %v", err)
 					}
 				}
+			}
+			if want != folWant {
+				folWant, folFails, memWhy = want, 0, ""
 			}
 			if !haveFol && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
 				time.Since(mapSince) > 1500*time.Millisecond && time.Since(folTry) > 5*time.Second {
@@ -466,14 +470,14 @@ func Run(ctx context.Context, o Options) error {
 					}
 					var used int
 					var err error
-					at, fits, used, err = conv.prepare(wr, o.FollowerCost, want, budget, lg.Printf)
+					at, fits, used, err = prepareConverted(wr, o.FollowerCost, want, budget, lg.Printf)
 					if err != nil {
 						fits = false
 						lg.Printf("Pokémon qui suit : table des modèles illisible : %v", err)
 					} else if !fits {
-						why := fmt.Sprintf("aucun ici (modèle %04X : plus assez de mémoire sur cette carte, %d Ko déjà pris)", want, used>>10)
-						if why != folWhy {
-							folWhy = why
+						why := fmt.Sprintf("modèle %04X pas chargé : plus assez de mémoire sur cette carte (%d Ko déjà pris)", want, used>>10)
+						if why != memWhy {
+							memWhy = why
 							lg.Printf("Pokémon qui suit : %s", why)
 						}
 					}
