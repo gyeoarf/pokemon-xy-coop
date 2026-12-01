@@ -210,8 +210,9 @@ var (
 	runAnims  = parseAnims(os.Getenv("COOP_SUIVEUR_COURSE"))
 )
 
-// walkAnims : animations du héros à pied (2 arrêt, 4 marche, 5 course), connues.
-var walkAnims = map[uint16]bool{2: true, 4: true, 5: true}
+// walkAnims : animations du héros à pied (2 arrêt, 4 marche, 5 course), connues. 103 : vu à pied à
+// Illumis et à l'intérieur du Centre de Flusselles, sans rollers (Mac, 01/12) : pas un mode à cacher.
+var walkAnims = map[uint16]bool{2: true, 4: true, 5: true, 103: true}
 
 func parseAnims(s string) map[uint16]bool {
 	m := map[uint16]bool{}
