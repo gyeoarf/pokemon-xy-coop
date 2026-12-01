@@ -212,7 +212,7 @@ func (p *Player) Run(ctx context.Context) error {
 			}
 			p.status()
 			p.replayToLocal()
-			p.notify("Compagnon connecté") // après les images du jeu : la fenêtre de la notification est là
+			p.notify("Coop XY est prêt") // après les images du jeu : la fenêtre de la notification est là
 		}
 		p.br.OnLine = func(cmd string, args []string) {
 			switch cmd {

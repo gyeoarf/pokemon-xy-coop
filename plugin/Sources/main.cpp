@@ -112,7 +112,7 @@ namespace CTRPluginFramework
         LocalLink::Snapshot st = LocalLink::Get();
         std::vector<std::string> opts = st.soul;
         if (opts.empty())
-            opts.push_back("Pas encore recu du compagnon.");
+            opts.push_back("Pas encore recu de Coop XY.");
         int miss = (int)opts.size();
         opts.push_back("> Rencontre ratee ici");
         opts.push_back("> Fermer");

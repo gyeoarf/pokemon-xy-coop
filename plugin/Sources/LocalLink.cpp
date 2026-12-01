@@ -55,7 +55,10 @@ namespace LocalLink
     static void SetError(const char *what, int code)
     {
         char buf[64];
-        snprintf(buf, sizeof(buf), "%s (%d)", what, code);
+        if (code != 0)
+            snprintf(buf, sizeof(buf), "%s (%d)", what, code);
+        else
+            snprintf(buf, sizeof(buf), "%s", what);
         COOP_LOG("lien: %s", buf);
         LightLock_Lock(&s_lock);
         s_state.lastError = buf;
@@ -108,7 +111,7 @@ namespace LocalLink
         }
         if (fits && nLines <= 3 && GetImage("ui:menu_win_lu"))
         {
-            // Même message deux fois en moins de 3 s (« Compagnon connecté » à la connexion) : une seule fenêtre.
+            // Même message deux fois en moins de 3 s (« Coop XY est prêt » à la connexion) : une seule fenêtre.
             static uint64_t lastAt = 0;
             uint64_t now = NowMs();
             LightLock_Lock(&s_lock);
@@ -130,7 +133,7 @@ namespace LocalLink
         int r = MiniSoc::Connect(fd, 0x7F000001, s_port);
         static int lastR = 12345;
         if (r != lastR) { COOP_LOG("lien: socket %d connect %d", fd, r); lastR = r; }
-        if (r < 0) { SetError("compagnon absent", r); MiniSoc::Close(fd); return; }
+        if (r < 0) { COOP_LOG("lien: connexion refusee (%d)", r); SetError("Coop XY absent", 0); MiniSoc::Close(fd); return; }
         MiniSoc::SetNonBlocking(fd, true);
 
         LightLock_Lock(&s_lock);
@@ -158,7 +161,7 @@ namespace LocalLink
             {
                 char tmp[1024];
                 int n = MiniSoc::Recv(fd, tmp, sizeof(tmp));
-                if (n == 0) { SetError("compagnon parti", 0); lost = true; break; }
+                if (n == 0) { SetError("Coop XY absent", 0); lost = true; break; }
                 if (n < 0 && n != MiniSoc::kEAGAIN) { SetError("recv", n); lost = true; break; }
                 if (n <= 0) break;
                 for (int i = 0; i < n; i++)

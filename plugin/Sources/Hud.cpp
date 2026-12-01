@@ -114,7 +114,7 @@ namespace Hud
         return true;
     }
 
-    // Notifications (« Compagnon connecté », « Lea a rejoint la partie », messages) dans la fenêtre des
+    // Notifications (« Coop XY est prêt », « Lea a rejoint la partie », messages) dans la fenêtre des
     // choix du jeu (menu_win_lu, coins réduits à 16 px), texte noir, en bas à droite de l'écran du haut,
     // empilées vers le haut au-dessus de l'invite A ; chacune reste 5 s (1,5 s de plus par ligne).
     static void Toasts(const Screen &s, const LocalLink::Snapshot &st, uint64_t now, int bottom)
@@ -186,7 +186,7 @@ namespace Hud
         static std::string lastState;
         static uint64_t stateSince = 0;
         uint64_t now = NowMs();
-        std::string state = !st.connected ? std::string("Coop : compagnon absent")
+        std::string state = !st.connected ? std::string("Coop : lancez Coop XY")
                           : !st.top.empty() ? st.top : std::string("Coop : en ligne");
         // Pas de ligne d'état ni de témoin pendant un combat : ils recouvraient la barre de PV de
         // l'adversaire (haut à droite). Un état changé pendant le combat s'affiche à la fin.
