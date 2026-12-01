@@ -40,7 +40,10 @@ type Options struct {
 	// octets) ; avec elle, le premier Pokémon de l'équipe suit le joueur s'il a un modèle de carte.
 	// nil = pas de Pokémon qui suit.
 	FieldModels map[uint16][]byte
-	Log         *log.Logger
+	// FollowerForms : modèles de combat convertis (FormKey -> modèle, entrées ajoutées à FieldModels),
+	// pour les Pokémon sans modèle de carte. nil = seulement les modèles de carte du jeu.
+	FollowerForms map[uint32]uint16
+	Log           *log.Logger
 }
 
 type sample struct {
@@ -431,7 +434,7 @@ func Run(ctx context.Context, o Options) error {
 		}
 		failures = 0
 		if o.FieldModels != nil && !gateRefused {
-			want := followerModel(lastMons)
+			want := followerModel(lastMons, o.FollowerForms)
 			if why := followerWhy(lastMons, want, o.FieldModels); why != folWhy {
 				folWhy = why
 				lg.Printf("Pokémon qui suit : %s", why)

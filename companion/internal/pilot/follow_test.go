@@ -44,22 +44,41 @@ func TestTrail(t *testing.T) {
 
 func TestFollowerModel(t *testing.T) {
 	team := []azrpc.Mon{{Species: 448, Egg: true, HP: 10}, {Species: 653, HP: 0}, {Species: 448, HP: 30}, {Species: 143, HP: 50}}
-	if followerModel(team) != 0x1009 {
+	if followerModel(team, nil) != 0x1009 {
 		t.Fatal("premier valide : Lucario")
 	}
-	if followerModel([]azrpc.Mon{{Species: 653, HP: 20}, {Species: 448, HP: 30}}) != 0 {
+	if followerModel([]azrpc.Mon{{Species: 653, HP: 20}, {Species: 448, HP: 30}}, nil) != 0 {
 		t.Fatal("premier valide sans modèle de carte : personne ne suit")
+	}
+}
+
+func TestFollowerConverted(t *testing.T) {
+	conv := map[uint32]uint16{FormKey(653, 0): 0x1800, FormKey(666, 3): 0x1801, FormKey(666, 0): 0x1802, FormKey(448, 0): 0x1803}
+	cases := []struct {
+		m    azrpc.Mon
+		want uint16
+	}{
+		{azrpc.Mon{Species: 653, HP: 1}, 0x1800},
+		{azrpc.Mon{Species: 666, Form: 3, HP: 1}, 0x1801},
+		{azrpc.Mon{Species: 666, Form: 9, HP: 1}, 0x1802}, // forme non convertie : forme normale
+		{azrpc.Mon{Species: 448, HP: 1}, 0x1009},          // le modèle de carte du jeu passe d'abord
+		{azrpc.Mon{Species: 25, HP: 1}, 0},
+	}
+	for _, c := range cases {
+		if got := followerModel([]azrpc.Mon{c.m}, conv); got != c.want {
+			t.Errorf("espèce %d forme %d : %04X, attendu %04X", c.m.Species, c.m.Form, got, c.want)
+		}
 	}
 }
 
 func TestFollowerWhy(t *testing.T) {
 	models := map[uint16][]byte{0x1009: {1}}
 	team := []azrpc.Mon{{Species: 448, HP: 0}, {Species: 25, HP: 10}}
-	if w := followerWhy(team, followerModel(team), models); !strings.Contains(w, "espèce 25") || !strings.Contains(w, "sans modèle") {
+	if w := followerWhy(team, followerModel(team, nil), models); !strings.Contains(w, "espèce 25") || !strings.Contains(w, "sans modèle") {
 		t.Fatalf("%q", w)
 	}
 	team[0].HP = 5
-	if w := followerWhy(team, followerModel(team), models); w != "espèce 448 (modèle 1009)" {
+	if w := followerWhy(team, followerModel(team, nil), models); w != "espèce 448 (modèle 1009)" {
 		t.Fatalf("%q", w)
 	}
 }

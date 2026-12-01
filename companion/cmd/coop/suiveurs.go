@@ -1,0 +1,141 @@
+package main
+
+import (
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azsetup"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/battlemodel"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
+)
+
+// cmdFollowers : modèles des Pokémon qui suivent, convertis depuis les modèles de combat du jeu du joueur.
+//
+//	coop suiveurs                 état
+//	coop suiveurs preparer        convertit toutes les formes (lignes « @progression suiveurs <fait> <total> »)
+//	coop suiveurs retirer         retire ce qui a été posé
+//	coop suiveurs essai <espèce> [forme] [réduction]   tailles et SHA-256 des étapes (comparaison), rien d'écrit
+func cmdFollowers(args []string) error {
+	rom, err := rememberedRom()
+	if err != nil {
+		return err
+	}
+	if len(args) > 0 && args[0] == "essai" {
+		return followerTrial(rom, args[1:])
+	}
+	a, err := azsetup.Find()
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(args) == 0:
+		in, err := battlemodel.Load(a.UserDir, rom)
+		switch {
+		case err != nil:
+			fmt.Println(err)
+		case in == nil:
+			fmt.Println("Modèles des Pokémon qui suivent pas encore préparés : « coop suiveurs preparer ».")
+		default:
+			fmt.Printf("%d Pokémon peuvent vous suivre.\n", len(in.Forms))
+		}
+		return nil
+	case args[0] == "retirer":
+		ok, err := battlemodel.Remove(a.UserDir, rom)
+		if err == nil && ok {
+			fmt.Println("Modèles des Pokémon qui suivent retirés : relancez le jeu dans Azahar.")
+		} else if err == nil {
+			fmt.Println("Rien à retirer.")
+		}
+		return err
+	case args[0] == "preparer":
+		t0 := time.Now()
+		last := ""
+		changed, n, err := battlemodel.Install(a.UserDir, rom, battlemodel.DefaultShrink, func(step string, done, total int) {
+			pct := 0
+			if total > 0 {
+				pct = done * 100 / total
+			}
+			// Index : 0 à 10 %, conversion : 10 à 95 %, écriture : 95 à 100 %.
+			switch step {
+			case "index":
+				pct = pct / 10
+			case "conversion":
+				pct = 10 + pct*85/100
+			default:
+				pct = 95 + pct*5/100
+			}
+			if l := fmt.Sprintf("@progression suiveurs %d", pct); l != last {
+				last = l
+				fmt.Println(l)
+			}
+		})
+		if !changed && err == nil {
+			fmt.Printf("Déjà prêt : %d Pokémon peuvent vous suivre.\n", n)
+			return nil
+		}
+		if changed {
+			fmt.Printf("%d Pokémon convertis en %s. Fermez le jeu dans Azahar et relancez-le.\n", n, time.Since(t0).Round(time.Second))
+		}
+		return err
+	}
+	return errors.New("usage : coop suiveurs [preparer|retirer|essai <espèce> [forme] [réduction]]")
+}
+
+func followerTrial(rom string, args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage : coop suiveurs essai <espèce> [forme] [réduction]")
+	}
+	num := func(i, def int) (int, error) {
+		if len(args) <= i {
+			return def, nil
+		}
+		return strconv.Atoi(args[i])
+	}
+	sp, err := num(0, 0)
+	if err != nil {
+		return err
+	}
+	fo, err := num(1, 0)
+	if err != nil {
+		return err
+	}
+	shrink, err := num(2, battlemodel.DefaultShrink)
+	if err != nil {
+		return err
+	}
+	r, err := romread.Open(rom)
+	if err != nil {
+		return err
+	}
+	defer r.Close()
+	g, err := r.OpenGarc(battlemodel.BattlePath)
+	if err != nil {
+		return err
+	}
+	t0 := time.Now()
+	idx, err := battlemodel.Index(g, nil)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("index : %d formes en %s\n", len(idx), time.Since(t0).Round(time.Millisecond))
+	e, ok := idx[battlemodel.Form{Species: sp, Form: fo}]
+	if !ok {
+		return fmt.Errorf("forme %d_%d absente de %s", sp, fo, battlemodel.BattlePath)
+	}
+	t0 = time.Now()
+	res, err := battlemodel.Convert(g, e, shrink)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("forme %d_%d : entrée %d, échelle %.6f, haut %.3f, %s\n", sp, fo, e, res.K, res.Top, time.Since(t0).Round(time.Millisecond))
+	for _, s := range []struct {
+		n string
+		b []byte
+	}{{"modele", res.Model}, {"textures", res.Tex}, {"fusion", res.Fusion}, {"paquet", res.Pack}, {"mm", res.MM}} {
+		fmt.Printf("%-9s %8d %x\n", s.n, len(s.b), sha256.Sum256(s.b))
+	}
+	return nil
+}

@@ -25,6 +25,7 @@ import (
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/app"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azsetup"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/battlemodel"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gameimg"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
 )
@@ -49,6 +50,10 @@ type App struct {
 	iconRom string
 	refus   bool // l'hôte a refusé la connexion
 	copying bool
+	// Modèles des Pokémon qui suivent (coop suiveurs preparer) : en cours, avancement, dernière erreur.
+	suivEnCours bool
+	suivPct     int
+	suivErreur  string
 }
 
 func NewApp() *App {
@@ -87,6 +92,11 @@ type Etat struct {
 	// Alerte : problème qui empêche de jouer ensemble (version différente, jeu mis à jour...).
 	Alerte string `json:"alerte,omitempty"`
 	Refus  bool   `json:"refus,omitempty"`
+	// Suiveurs : modèles des Pokémon qui suivent ("absent", "encours", "pret", "erreur" ; "" sans jeu).
+	Suiveurs    string `json:"suiveurs"`
+	SuiveursPct int    `json:"suiveursPct,omitempty"`
+	SuiveursNb  int    `json:"suiveursNb,omitempty"`
+	SuiveursMsg string `json:"suiveursMsg,omitempty"`
 }
 
 type prefs struct {
@@ -187,8 +197,92 @@ func (a *App) Etat() Etat {
 	e.Journal = append([]string{}, a.journal...)
 	e.Soul = a.soul
 	e.Alerte, e.Refus = a.alerte, a.refus
+	suivEnCours, suivPct, suivErreur := a.suivEnCours, a.suivPct, a.suivErreur
 	a.mu.Unlock()
+	switch {
+	case suivEnCours:
+		e.Suiveurs, e.SuiveursPct = "encours", suivPct
+	case g.Rom == "" || !e.AzaharTrouve:
+	default:
+		az, _ := azsetup.Find()
+		in, err := battlemodel.Load(az.UserDir, g.Rom)
+		switch {
+		case in != nil:
+			e.Suiveurs, e.SuiveursNb = "pret", len(in.Forms)
+		case suivErreur != "":
+			e.Suiveurs, e.SuiveursMsg = "erreur", suivErreur
+		case err != nil:
+			e.Suiveurs, e.SuiveursMsg = "erreur", err.Error()
+		default:
+			e.Suiveurs = "absent"
+		}
+	}
 	return e
+}
+
+var progressRE = regexp.MustCompile(`^@progression suiveurs (\d+)$`)
+
+// PreparerSuiveurs fabrique en arrière-plan, depuis le jeu du joueur, les modèles de tous les Pokémon
+// qui peuvent le suivre (coop suiveurs preparer). Avancement envoyé à la page : « suiveurs » (pourcentage),
+// puis « suiveurs-fin » (erreur ou "", et le message de coop).
+func (a *App) PreparerSuiveurs() error {
+	bin, err := coopBinary()
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	if a.suivEnCours {
+		a.mu.Unlock()
+		return nil
+	}
+	a.suivEnCours, a.suivPct, a.suivErreur = true, 0, ""
+	a.mu.Unlock()
+	cmd := exec.Command(bin, "suiveurs", "preparer")
+	hideWindow(cmd)
+	out, err := cmd.StdoutPipe()
+	if err == nil {
+		cmd.Stderr = cmd.Stdout
+		err = cmd.Start()
+	}
+	if err != nil {
+		a.mu.Lock()
+		a.suivEnCours, a.suivErreur = false, err.Error()
+		a.mu.Unlock()
+		return err
+	}
+	go func() {
+		var last string
+		sc := bufio.NewScanner(out)
+		for sc.Scan() {
+			l := strings.TrimSpace(sc.Text())
+			if m := progressRE.FindStringSubmatch(l); m != nil {
+				var pc int
+				fmt.Sscan(m[1], &pc)
+				a.mu.Lock()
+				a.suivPct = pc
+				a.mu.Unlock()
+				a.emit("suiveurs", pc)
+			} else if l != "" {
+				last = l
+			}
+		}
+		werr := cmd.Wait()
+		msg := ""
+		if werr != nil {
+			msg = last
+			if i := strings.Index(msg, "erreur : "); i >= 0 {
+				msg = msg[i+len("erreur : "):]
+			}
+			if msg == "" {
+				msg = werr.Error()
+			}
+		}
+		a.mu.Lock()
+		a.suivEnCours, a.suivErreur = false, msg
+		a.mu.Unlock()
+		a.emit("suiveurs-fin", msg, last)
+	}()
+	return nil
 }
 
 func pluginChanged(src string, az azsetup.Azahar) bool {

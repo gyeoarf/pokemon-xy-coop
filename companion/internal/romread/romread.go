@@ -84,11 +84,20 @@ func name16(b []byte) string {
 
 // ReadFile lit un fichier du RomFS, par exemple « a/0/7/5 ».
 func (r *Rom) ReadFile(path string) ([]byte, error) {
+	off, size, err := r.locate(path)
+	if err != nil {
+		return nil, err
+	}
+	return r.at(off, int(size))
+}
+
+// locate : position et taille d'un fichier du jeu dans le dump.
+func (r *Rom) locate(path string) (int64, int64, error) {
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	dir := uint32(0)
 	for i, p := range parts {
 		if int(dir)+24 > len(r.dirMeta) {
-			return nil, errors.New("table des dossiers corrompue")
+			return 0, 0, errors.New("table des dossiers corrompue")
 		}
 		child, file := le.Uint32(r.dirMeta[dir+8:]), le.Uint32(r.dirMeta[dir+12:])
 		if i == len(parts)-1 {
@@ -96,10 +105,10 @@ func (r *Rom) ReadFile(path string) ([]byte, error) {
 				nl := le.Uint32(r.fileMeta[fo+28:])
 				if name16(r.fileMeta[fo+32:fo+32+nl]) == p {
 					off, size := le.Uint64(r.fileMeta[fo+8:]), le.Uint64(r.fileMeta[fo+16:])
-					return r.at(r.fileData+int64(off), int(size))
+					return r.fileData + int64(off), int64(size), nil
 				}
 			}
-			return nil, fmt.Errorf("fichier %s introuvable dans le jeu", path)
+			return 0, 0, fmt.Errorf("fichier %s introuvable dans le jeu", path)
 		}
 		found := false
 		for c := child; c != 0xFFFFFFFF && int(c)+24 <= len(r.dirMeta); c = le.Uint32(r.dirMeta[c+4:]) {
@@ -110,10 +119,10 @@ func (r *Rom) ReadFile(path string) ([]byte, error) {
 			}
 		}
 		if !found {
-			return nil, fmt.Errorf("dossier %s introuvable dans le jeu", p)
+			return 0, 0, fmt.Errorf("dossier %s introuvable dans le jeu", p)
 		}
 	}
-	return nil, errors.New("chemin vide")
+	return 0, 0, errors.New("chemin vide")
 }
 
 // Garc découpe une archive GARC et renvoie le premier sous-fichier de chaque entrée.
@@ -317,4 +326,83 @@ func (r *Rom) Walk(fn func(path string, size int64)) {
 		}
 	}
 	walk(0, "", 0)
+}
+
+// GarcFile : archive GARC lue à la demande dans le dump (pour les grosses archives comme a/0/0/7, sans
+// tout charger en mémoire).
+type GarcFile struct {
+	r       *Rom
+	base    int64
+	dataOff int64
+	entries [][2]int64 // début et taille du premier sous-fichier de chaque entrée (taille -1 : vide)
+}
+
+// OpenGarc lit les tables d'une archive GARC du jeu.
+func (r *Rom) OpenGarc(path string) (*GarcFile, error) {
+	base, size, err := r.locate(path)
+	if err != nil {
+		return nil, err
+	}
+	h, err := r.at(base, 0x1C)
+	if err != nil || string(h[:4]) != "CRAG" {
+		return nil, errors.New("archive GARC attendue")
+	}
+	hl, dataOff := int64(le.Uint32(h[4:])), int64(le.Uint32(h[0x10:]))
+	if dataOff > size {
+		return nil, errors.New("GARC : en-tête invalide")
+	}
+	head, err := r.at(base, int(dataOff))
+	if err != nil {
+		return nil, err
+	}
+	o := hl
+	if o+12 > int64(len(head)) || string(head[o:o+4]) != "OTAF" {
+		return nil, errors.New("GARC : table OTAF absente")
+	}
+	n := int64(le.Uint16(head[o+8:]))
+	b := o + int64(le.Uint32(head[o+4:]))
+	if o+12+4*n > int64(len(head)) || b+12 > int64(len(head)) {
+		return nil, errors.New("GARC : tables hors de l'en-tête")
+	}
+	g := &GarcFile{r: r, base: base, dataOff: dataOff, entries: make([][2]int64, n)}
+	for i := int64(0); i < n; i++ {
+		p := b + 12 + int64(le.Uint32(head[o+12+4*i:]))
+		if p+16 > int64(len(head)) {
+			return nil, errors.New("GARC : table BTAF corrompue")
+		}
+		if le.Uint32(head[p:]) == 0 {
+			g.entries[i] = [2]int64{0, -1}
+			continue
+		}
+		st, ln := int64(le.Uint32(head[p+4:])), int64(le.Uint32(head[p+12:]))
+		if dataOff+st+ln > size {
+			return nil, errors.New("GARC : sous-fichier hors de l'archive")
+		}
+		g.entries[i] = [2]int64{st, ln}
+	}
+	return g, nil
+}
+
+// Len : nombre d'entrées.
+func (g *GarcFile) Len() int { return len(g.entries) }
+
+// Entry lit le premier sous-fichier de l'entrée i (tel quel, éventuellement compressé) ; n > 0 ne lit que
+// ses n premiers octets.
+func (g *GarcFile) Entry(i int, n int) ([]byte, error) {
+	if i < 0 || i >= len(g.entries) || g.entries[i][1] < 0 {
+		return nil, fmt.Errorf("GARC : entrée %d absente", i)
+	}
+	ln := g.entries[i][1]
+	if n > 0 && int64(n) < ln {
+		ln = int64(n)
+	}
+	return g.r.at(g.base+g.dataOff+g.entries[i][0], int(ln))
+}
+
+// EntrySize : taille du premier sous-fichier de l'entrée i (-1 si vide).
+func (g *GarcFile) EntrySize(i int) int64 {
+	if i < 0 || i >= len(g.entries) {
+		return -1
+	}
+	return g.entries[i][1]
 }

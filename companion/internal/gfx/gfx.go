@@ -16,7 +16,13 @@ import (
 var le = binary.LittleEndian
 
 // Decompress défait la compression LZ10 (0x10) ou LZ11 (0x11) des fichiers Nintendo.
-func Decompress(d []byte) ([]byte, error) {
+func Decompress(d []byte) ([]byte, error) { return decompress(d, -1) }
+
+// DecompressPrefix ne décompresse que les n premiers octets (moins si le fichier est plus court) ; d peut
+// n'être que le début du fichier compressé (n×9/8 + 8 octets suffisent).
+func DecompressPrefix(d []byte, n int) ([]byte, error) { return decompress(d, n) }
+
+func decompress(d []byte, limit int) ([]byte, error) {
 	if len(d) < 4 || (d[0] != 0x10 && d[0] != 0x11) {
 		return nil, errors.New("pas un fichier LZ10/LZ11")
 	}
@@ -31,6 +37,9 @@ func Decompress(d []byte) ([]byte, error) {
 	}
 	if size > 64<<20 {
 		return nil, errors.New("LZ : taille invraisemblable")
+	}
+	if limit >= 0 && limit < size {
+		size = limit
 	}
 	out := make([]byte, 0, size)
 	for len(out) < size {

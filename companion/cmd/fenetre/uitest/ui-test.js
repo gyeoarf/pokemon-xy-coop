@@ -10,7 +10,7 @@ async function page(b, st) {
   await p.addInitScript(([st, png]) => {
     window.appels = [];
     window.runtime = { EventsOn(n, f) { (window.ev = window.ev || {})[n] = f; } };
-    const A = { Etat: async () => st, NouveauRun: async (o) => { appels.push(o); }, ArreterRun: async () => { appels.push("arreter"); }, ReprendreRun: async () => { appels.push("reprendre"); }, Icones: async (l) => Object.fromEntries(l.map(x => [x, png])) };
+    const A = { Etat: async () => st, NouveauRun: async (o) => { appels.push(o); }, ArreterRun: async () => { appels.push("arreter"); }, ReprendreRun: async () => { appels.push("reprendre"); }, PreparerSuiveurs: async () => { appels.push("suiveurs"); }, Icones: async (l) => Object.fromEntries(l.map(x => [x, png])) };
     window.go = { main: { App: A } };
   }, [st, PNG]);
   p.on('pageerror', e => { console.log('ERREUR JS', e.message); process.exitCode = 1; });
@@ -51,6 +51,21 @@ async function page(b, st) {
   // 4) refus de l'hôte
   p = await page(b, {...base, refus:true, alerte:"Pas la même version de Coop X/Y : l'hôte a 0.9.20, vous 0.9.19.", soul:{actif:false}});
   assert(await p.isVisible('#alerte') && (await p.textContent('#etat-partie')) === "Connexion refusée." && !(await p.isVisible('#soul')), "refus : bandeau, « Connexion refusée », pas de Soul Link");
+  await p.close();
+  // 5) Pokémon qui suit : préparation lancée seule une fois, barre pendant, prêt ensuite
+  p = await page(b, {...base, enCours:false, suiveurs:"absent"});
+  await p.evaluate(() => rafraichir()); await p.waitForTimeout(100);
+  assert(JSON.stringify(await p.evaluate(() => appels)) === '["suiveurs"]', "préparation des Pokémon qui suivent lancée une seule fois");
+  await p.evaluate(() => window.ev.suiveurs(42)); await p.waitForTimeout(50);
+  assert(await p.isVisible('#suiv-barre') && (await p.textContent('#puces')).includes("42 %"), "barre de progression et pourcentage");
+  await p.close();
+  p = await page(b, {...base, enCours:false, suiveurs:"pret", suiveursNb:780});
+  assert(!(await p.isVisible('#suiv-barre')) && (await p.evaluate(() => appels.length)) === 0, "prêt : pas de barre, rien relancé");
+  if (process.env.CAPTURE_SUIV) await p.screenshot({ path: process.env.CAPTURE_SUIV });
+  await p.close();
+  p = await page(b, {...base, enCours:false, suiveurs:"erreur", suiveursMsg:"un autre mod remplace déjà a/0/2/1"});
+  await p.click('.puce.ko'); await p.waitForTimeout(50);
+  assert((await p.evaluate(() => appels)).includes("suiveurs"), "erreur : un clic relance");
   await p.close();
   await b.close();
 })();

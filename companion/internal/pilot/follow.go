@@ -37,14 +37,24 @@ var fieldModel = map[uint16]uint16{
 	150: 0x1017, // Mewtwo
 }
 
+// FormKey : clé des modèles convertis (espèce<<8 | forme).
+func FormKey(species uint16, form uint8) uint32 { return uint32(species)<<8 | uint32(form) }
+
 // followerModel : modèle du Pokémon qui suit (premier Pokémon de l'équipe ni œuf ni K.O.), 0 si aucun
-// ou s'il n'a pas de modèle de carte.
-func followerModel(team []azrpc.Mon) uint16 {
+// ou s'il n'a pas de modèle. Le modèle de carte du jeu passe d'abord ; sinon son modèle de combat
+// converti (conv, voir battlemodel), de sa forme ou à défaut de la forme normale.
+func followerModel(team []azrpc.Mon, conv map[uint32]uint16) uint16 {
 	for _, m := range team {
 		if m.Egg || m.HP == 0 || m.Species == 0 {
 			continue
 		}
-		return fieldModel[m.Species]
+		if f := fieldModel[m.Species]; f != 0 {
+			return f
+		}
+		if c := conv[FormKey(m.Species, m.Form)]; c != 0 {
+			return c
+		}
+		return conv[FormKey(m.Species, 0)]
 	}
 	return 0
 }
@@ -64,7 +74,7 @@ func followerWhy(team []azrpc.Mon, want uint16, models map[uint16][]byte) string
 	case lead < 0:
 		return "aucun (pas de Pokémon en état de se battre)"
 	case want == 0:
-		return fmt.Sprintf("aucun (premier Pokémon valide, espèce %d, sans modèle de carte)", team[lead].Species)
+		return fmt.Sprintf("aucun (premier Pokémon valide, espèce %d, sans modèle de carte ; préparez les modèles dans la fenêtre Coop)", team[lead].Species)
 	case models[want] == nil:
 		return fmt.Sprintf("aucun (modèle %04X absent de votre jeu)", want)
 	}

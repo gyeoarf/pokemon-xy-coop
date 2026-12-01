@@ -62,12 +62,14 @@ func main() {
 		err = cmdCheckGame(os.Args[2:])
 	case "randomiser":
 		err = cmdRandom(os.Args[2:])
+	case "suiveurs":
+		err = cmdFollowers(os.Args[2:])
 	case "faux-azahar":
 		err = cmdFakeAzahar(ctx, os.Args[2:])
 	case "version", "--version", "-v":
 		fmt.Printf("coop %s (protocole %d, %s/%s)\n", app.AppVersion, proto.Version, runtime.GOOS, runtime.GOARCH)
 	default:
-		fmt.Println("Commandes : host, join <lien>, bench, lieux <jeu.3ds>, installer, verifier-jeu <jeu.3ds>, randomiser [<graine>|retirer], version. Sans argument : menu.")
+		fmt.Println("Commandes : host, join <lien>, bench, lieux <jeu.3ds>, installer, verifier-jeu <jeu.3ds>, randomiser [<graine>|retirer], suiveurs [preparer|retirer], version. Sans argument : menu.")
 		os.Exit(2)
 	}
 	if err != nil {
@@ -258,13 +260,20 @@ func (o pilotOpts) start(ctx context.Context, bridge bool, link string) {
 		}
 		// Pokémon qui suit : actif par défaut (COOP_SUIVEUR=0 le coupe) ; modèles lus dans le jeu du joueur.
 		var models map[uint16][]byte
+		var forms map[uint32]uint16
 		if os.Getenv("COOP_SUIVEUR") != "0" {
 			var err error
 			if models, err = fieldModels(); err != nil {
 				lg.Printf("Pokémon qui suit indisponible : %v", err)
+			} else if forms, err = convertedFollowers(models); err != nil {
+				lg.Printf("Pokémon qui suit : %v", err)
+			} else if forms == nil {
+				lg.Printf("Pokémon qui suit : seulement les ~20 espèces qui ont un modèle de carte (préparez les autres dans la fenêtre Coop)")
+			} else {
+				lg.Printf("Pokémon qui suit : %d formes converties prêtes", len(forms))
 			}
 		}
-		if err := pilot.Run(ctx, pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, FieldModels: models, Log: lg}); err != nil && ctx.Err() == nil {
+		if err := pilot.Run(ctx, pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, FieldModels: models, FollowerForms: forms, Log: lg}); err != nil && ctx.Err() == nil {
 			lg.Printf("pilote arrêté : %v", err)
 		}
 	}()

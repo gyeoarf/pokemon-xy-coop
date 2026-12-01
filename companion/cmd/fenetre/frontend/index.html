@@ -62,6 +62,8 @@ input:focus, select:focus { outline: 3px solid #ffd9cf; }
 .puce .rond { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
   color: #fff; font-size: 12px; background: var(--vert); }
 .puce.ko .rond { background: var(--rouge); } .puce.ko { cursor: pointer; }
+.puce.attente .rond { background: var(--jaune); }
+#suiv-barre { margin: -8px 0 16px; max-width: none; }
 .choix { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 600px) { .choix { grid-template-columns: 1fr; } }
 .choix > div { border: 2.5px dashed var(--gris); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
@@ -184,6 +186,7 @@ svg { width: 20px; height: 20px; }
   <div id="bord" class="cache">
     <div class="bandeau cache" id="alerte"><span class="rond">!</span><span id="alerte-t"></span></div>
     <div class="puces" id="puces"></div>
+    <div class="barre cache" id="suiv-barre"><div></div></div>
 
     <section class="carte" id="jouer">
       <div id="avant">
@@ -348,6 +351,7 @@ function afficherBord(e) {
   p.appendChild(puce(e.pluginAJour, e.pluginAJour ? "Plugin" : "Plugin à mettre à jour", async () => { try { await appel("InstallerPlugin"); toast("Plugin installé."); } catch (x) {} rafraichir(); }));
   p.appendChild(puce(jeuOk(e), jeuOk(e) ? nomJeu(e) : "Jeu à choisir", () => ouvrirAssistant(3)));
   if (e.pseudo) p.appendChild(puce(true, e.pseudo, null));
+  afficherSuiveurs(e);
   $("avant").classList.toggle("cache", e.enCours);
   $("pendant").classList.toggle("cache", !e.enCours);
   $("soul").classList.toggle("cache", !e.enCours);
@@ -358,6 +362,25 @@ function afficherBord(e) {
     afficherSoul(e.soul);
   }
   afficherAlerte(e.enCours ? e.alerte : "");
+}
+
+// Pokémon qui suit : modèles fabriqués une fois, en arrière-plan, depuis le jeu du joueur.
+let suivLance = false;
+function afficherSuiveurs(e) {
+  const st = e.suiveurs;
+  if (!st) { $("suiv-barre").classList.add("cache"); return; }
+  if (st === "absent" && !suivLance && jeuOk(e)) { suivLance = true; appel("PreparerSuiveurs").catch(() => {}); }
+  const s = puce(st === "pret", st === "pret" ? "Pokémon qui suit" : st === "erreur" ? "Pokémon qui suit : à refaire" : "Pokémon qui suit : préparation " + (e.suiveursPct || 0) + " %",
+    st === "erreur" ? async () => { try { await appel("PreparerSuiveurs"); } catch (x) {} rafraichir(); } : null);
+  if (st === "encours" || st === "absent") { s.classList.remove("ko"); s.classList.add("attente"); s.querySelector(".rond").textContent = "…"; }
+  const info = document.createElement("i"); info.className = "info";
+  info.dataset.info = st === "erreur" ? (e.suiveursMsg || "La préparation a échoué.") + " Cliquez pour réessayer."
+    : st === "pret" ? e.suiveursNb + " Pokémon peuvent vous suivre. Relancez le jeu une fois s'il était ouvert pendant la préparation."
+    : "Votre premier Pokémon vous suit sur la carte. Ses modèles sont fabriqués une fois depuis votre jeu : quelques minutes, environ 300 Mo.";
+  s.appendChild(info);
+  $("puces").appendChild(s);
+  $("suiv-barre").classList.toggle("cache", st !== "encours");
+  $("suiv-barre").firstElementChild.style.width = (e.suiveursPct || 0) + "%";
 }
 
 function afficher(e) {
@@ -535,6 +558,11 @@ function brancher() {
   window.runtime.EventsOn("lien", () => rafraichir());
   window.runtime.EventsOn("alerte", (t) => { afficherAlerte(t); rafraichir(); });
   window.runtime.EventsOn("fin", (err) => { toast(err ? "Partie arrêtée : " + err : "Partie arrêtée"); rafraichir(); });
+  window.runtime.EventsOn("suiveurs", (pc) => { if (etat) { etat.suiveurs = "encours"; etat.suiveursPct = pc; if (!assistant) afficherBord(etat); } });
+  window.runtime.EventsOn("suiveurs-fin", (err) => {
+    toast(err ? "Pokémon qui suit : " + err : "Pokémon qui suit prêts. Si le jeu était ouvert, relancez-le dans Azahar.");
+    rafraichir();
+  });
   window.runtime.EventsOn("copie", (pc) => { $("a-barre").classList.remove("cache"); $("a-barre").firstElementChild.style.width = pc + "%"; });
   window.runtime.EventsOn("copie-fin", (err, nom) => {
     $("a-barre").classList.add("cache");
