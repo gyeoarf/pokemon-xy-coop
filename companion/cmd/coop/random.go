@@ -28,11 +28,12 @@ func rememberedRom() (string, error) {
 	return c.Rom, nil
 }
 
-func installRandom(seed uint64, opts string) (bool, error) {
+func installRandom(seed uint64, opts string, algo int) (bool, error) {
 	o, err := randomizer.ParseOptions(opts)
 	if err != nil {
 		return false, err
 	}
+	o.Algo = algo // version du tirage du run, gardée après une mise à jour
 	rom, err := rememberedRom()
 	if err != nil {
 		return false, err

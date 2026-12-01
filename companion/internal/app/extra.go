@@ -246,6 +246,9 @@ func (p *Player) newSoulLinkRun(opts []string) string {
 			return "Option inconnue : " + o + " (sans-doublons, dons-au-lieu, paires-avertissement, paires-strictes, aleatoire, aleatoire-chacun, base, stade, legendaires, dresseurs, starters, ct, objets, apprenants, apprenants-famille, talents, talents-famille, attaques, fixes-inchanges, fixes-legendaires, megas-gardees, megas-echange, sans-sauvages)"
 		}
 	}
+	if d.Seed != 0 {
+		d.Algo = randomizer.Algo // tirage figé pour tout le run, même après une mise à jour du kit
+	}
 	p.client.Emit(soullink.KindRun, d)
 	if d.Seed == 0 && d.RandOpts != "" {
 		return "Les options base, stade, legendaires, dresseurs, starters, ct, objets, apprenants, talents et attaques vont avec aleatoire ou aleatoire-chacun."

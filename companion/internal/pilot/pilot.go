@@ -396,9 +396,10 @@ func run(ctx context.Context, o Options) error {
 				}
 				js, _ := json.Marshal(mons)
 				line := "TEAMJ " + string(js)
-				if line != lastTeamLine || time.Since(lastTeamSent) > 15*time.Second {
+				// Notée comme envoyée seulement si le lien est là : sinon (compagnon pas encore relié, ou
+				// relié de nouveau) l'équipe attendait jusqu'à 15 s.
+				if (line != lastTeamLine || time.Since(lastTeamSent) > 15*time.Second) && sendOK(line) {
 					lastTeamLine, lastTeamSent = line, time.Now()
-					send(line)
 				}
 			}
 		}

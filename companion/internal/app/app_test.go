@@ -18,6 +18,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/hub"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/randomizer"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/soullink"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
@@ -485,4 +486,55 @@ func waitTeams(t *testing.T, ps ...*Player) {
 		}
 	}
 	time.Sleep(100 * time.Millisecond)
+}
+
+// Tirage figé (01/12) : un run aléatoire note la version du tirage à sa création et les deux joueurs
+// la reçoivent telle quelle (un kit plus récent refait donc le même tirage).
+func TestRandomRunKeepsAlgo(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	quiet := log.New(io.Discard, "", 0)
+	hj, err := journal.Open(filepath.Join(t.TempDir(), "hub.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hj.Close()
+	haddr, err := hub.New("hub", hj, quiet).Listen(ctx, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type call struct {
+		seed uint64
+		opts string
+		algo int
+	}
+	got := make(chan call, 8)
+	hook := func(seed uint64, opts string, algo int) (bool, error) {
+		got <- call{seed, opts, algo}
+		return false, nil
+	}
+	a := &Player{Name: "Lea", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir(), Randomize: hook}
+	b := &Player{Name: "Tom", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir(), Randomize: hook}
+	go a.Run(ctx)
+	go b.Run(ctx)
+	dialPlugin(t, a.BridgeAddr)
+	dialPlugin(t, b.BridgeAddr)
+	for !a.connected() || !b.connected() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	a.command("soullink nouveau aleatoire stade dresseurs")
+	var seen []call
+	for len(seen) < 2 {
+		select {
+		case c := <-got:
+			seen = append(seen, c)
+		case <-ctx.Done():
+			t.Fatalf("tirage demandé %d fois seulement : %v", len(seen), seen)
+		}
+	}
+	for _, c := range seen {
+		if c != seen[0] || c.seed == 0 || c.opts != "stade,dresseurs" || c.algo != randomizer.Algo {
+			t.Fatalf("tirages : %+v", seen)
+		}
+	}
 }

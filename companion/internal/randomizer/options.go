@@ -25,6 +25,8 @@ type Options struct {
 	Moves       bool   // attaques apprises par niveau tirées
 	Fixed       string // légendaires fixes (avec Gifts) : "" tirés comme les autres, "inchanges", "legendaires" parmi les légendaires
 	Mega        string // Pokémon de dresseur qui méga-évolue : "" tiré comme les autres, "gardees", "echange" contre un autre
+	// Algo : version du tirage à reproduire (celle du run ; 0 = version actuelle). Hors de String().
+	Algo int
 }
 
 // ParseOptions lit « base », « stade », « legendaires » (séparés par des virgules ou des espaces).

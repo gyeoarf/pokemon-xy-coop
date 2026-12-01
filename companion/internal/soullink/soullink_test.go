@@ -341,3 +341,15 @@ func TestPairs(t *testing.T) {
 		t.Fatal("toujours à l'écart")
 	}
 }
+
+// Version du tirage figée dans le run (01/12) ; absente pour les runs d'avant.
+func TestRunAlgo(t *testing.T) {
+	g := &gen{}
+	reg := Build([]proto.Event{
+		g.ev("A", KindRun, RunData{Run: "r", Players: []string{"A", "B"}, Seed: 5, RandOpts: "stade", Algo: 6}),
+		g.ev("A", KindRun, RunData{Run: "v", Players: []string{"A", "B"}, Seed: 7}),
+	})
+	if reg.Runs["r"].Algo != 6 || reg.Runs["v"].Algo != 0 {
+		t.Fatalf("versions : %d %d", reg.Runs["r"].Algo, reg.Runs["v"].Algo)
+	}
+}

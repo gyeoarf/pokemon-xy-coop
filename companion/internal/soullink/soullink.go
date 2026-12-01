@@ -58,6 +58,9 @@ type RunData struct {
 	Seed     uint64 `json:"seed,omitempty"`
 	SeedEach bool   `json:"seed_each,omitempty"`
 	RandOpts string `json:"rand,omitempty"` // options du tirage (randomizer.Options : base, stade, legendaires)
+	// Algo : version du tirage à la création (randomizer.Algo), gardée pour tout le run, même après une
+	// mise à jour du kit. 0 = run d'avant le 01/12 (randomizer.LegacyAlgo).
+	Algo int `json:"algo,omitempty"`
 	// Paires (choix de l'organisateur, 01/12) : "" libre (et runs d'avant), "avertissement" (paires
 	// séparées signalées), "strict" (un Pokémon dont le partenaire n'est pas dans l'équipe de l'ami est
 	// mis à 0 PV, hors combat).
@@ -135,6 +138,7 @@ type Run struct {
 	Seed     uint64
 	SeedEach bool
 	RandOpts string
+	Algo     int               // version du tirage (0 = run d'avant le 01/12)
 	Pairs    string            // "", "avertissement" ou "strict"
 	Apart    map[uint32]bool   // mis à 0 PV par la règle stricte des paires (pas un K.O.)
 	ApartHP  map[uint32]uint16 // PV qu'il avait avant (à rendre quand le partenaire revient)
@@ -190,7 +194,7 @@ func (r *Registry) apply(ev proto.Event) {
 		}
 		r.Runs[d.Run] = &Run{ID: d.Run, Name: d.Name, Players: d.Players, Links: map[uint16]*Link{},
 			Seen: map[uint32]bool{}, Rejected: map[uint32]string{}, Why: map[uint32]string{}, Bonus: map[uint32]string{}, WipeKey: map[string]string{},
-			Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach, RandOpts: d.RandOpts, Created: ev.At,
+			Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach, RandOpts: d.RandOpts, Algo: d.Algo, Created: ev.At,
 			Pairs: d.Pairs, Apart: map[uint32]bool{}, ApartHP: map[uint32]uint16{}}
 		r.Last = d.Run
 		return

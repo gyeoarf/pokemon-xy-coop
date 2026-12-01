@@ -17,16 +17,60 @@ const marker = "coop-randomiseur.json"
 
 type mark struct {
 	Seed  uint64   `json:"seed"`
-	Algo  int      `json:"algo,omitempty"`  // version du tirage : un tirage plus ancien est refait
+	Algo  int      `json:"algo,omitempty"`  // version du tirage qui a fabriqué ces fichiers
 	Opts  string   `json:"opts,omitempty"`  // options (Options.String)
 	Files []string `json:"files,omitempty"` // fichiers posés (relatifs au dossier du mod) ; absent = romfs/a/0/1/2 seul
 }
 
-// algo : version du tirage (2 : une espèce de remplacement par espèce d'origine, 30/11 ; 3 : dresseurs
-// et starters ; 4 : starters à deux évolutions, dons sans doublon ; 5 : sauvages et dresseurs tirés par
-// place et non par espèce, pour que X et Y donnent les mêmes Pokémon ; 6 : CT tirées parmi les attaques de
-// X/Y seulement, 617 au lieu de 621).
-const algo = 6
+// Algo : version actuelle du tirage (2 : une espèce de remplacement par espèce d'origine, 30/11 ; 3 :
+// dresseurs et starters ; 4 : starters à deux évolutions, dons sans doublon ; 5 : sauvages et dresseurs
+// tirés par place et non par espèce, pour que X et Y donnent les mêmes Pokémon ; 6 : CT tirées parmi les
+// attaques de X/Y seulement, 617 au lieu de 621).
+//
+// Un run Soul Link garde la version de sa création (soullink.RunData.Algo), quelle que soit la version du
+// kit installée ensuite chez chacun : le même run donne donc les mêmes fichiers avant et après une mise à
+// jour (choix de l'organisateur, 01/12). Règle pour toute modification future du tirage : monter Algo et
+// garder l'ancien comportement derrière « if o.algo() < N », sans jamais le retirer tant que MinAlgo le
+// couvre. Le test TestDrawFrozen (empreintes de chaque version) échoue sinon.
+const Algo = 6
+
+// MinAlgo : plus ancienne version encore reproductible. LegacyAlgo : version des runs créés avant que la
+// version soit notée dans le run (01/12) ; leurs fichiers avaient tous été refaits en version 6.
+const (
+	MinAlgo    = 6
+	LegacyAlgo = 6
+)
+
+// algo : version demandée (0 = actuelle).
+func (o Options) algo() int {
+	if o.Algo == 0 {
+		return Algo
+	}
+	return o.Algo
+}
+
+// CheckAlgo : refuse une version que ce kit ne sait pas reproduire.
+func (o Options) CheckAlgo() error {
+	switch a := o.algo(); {
+	case a > Algo:
+		return fmt.Errorf("ce run a été tiré par une version plus récente de Coop XY (tirage %d, ce kit sait jusqu'au %d) : mettez Coop XY à jour", a, Algo)
+	case a < MinAlgo:
+		return fmt.Errorf("ce run a été tiré par une version trop ancienne (tirage %d, plus reproductible)", a)
+	}
+	return nil
+}
+
+// sameOpts : options identiques une fois relues (la forme écrite peut changer d'une version à l'autre).
+func sameOpts(a string, o Options) bool {
+	x, err := ParseOptions(a)
+	return err == nil && x.String() == o.String()
+}
+
+// keeps : les fichiers posés sont déjà ceux de ce tirage (même graine, mêmes options, même version) : on
+// n'y touche pas, même si le kit a changé depuis.
+func (m mark) keeps(seed uint64, o Options) bool {
+	return m.Seed == seed && m.Algo == o.algo() && sameOpts(m.Opts, o)
+}
 
 func modDir(userDir, title string) string { return filepath.Join(userDir, "load", "mods", title) }
 
@@ -57,6 +101,9 @@ func readMark(dir string) (mark, bool) {
 // Build fabrique, depuis la ROM du joueur, les fichiers tirés avec cette graine (chemin relatif au dossier
 // du mod : romfs/… ou exefs/code.ips -> contenu).
 func Build(r *romread.Rom, seed uint64, o Options) (map[string][]byte, Report, error) {
+	if err := o.CheckAlgo(); err != nil {
+		return nil, Report{}, err
+	}
 	var stages map[uint16]int
 	var starters []uint16
 	var evo []byte
@@ -185,7 +232,10 @@ func Install(userDir, rom string, seed uint64, o Options) (bool, Report, error) 
 	}
 	dir := modDir(userDir, title)
 	m, ours := readMark(dir)
-	if ours && m.Seed == seed && m.Algo == algo && m.Opts == o.String() {
+	if err := o.CheckAlgo(); err != nil {
+		return false, Report{}, err
+	}
+	if ours && m.keeps(seed, o) {
 		return false, Report{}, nil
 	}
 	r, err := romread.Open(rom)
@@ -217,7 +267,7 @@ func Install(userDir, rom string, seed uint64, o Options) (bool, Report, error) 
 		}
 		names = append(names, p)
 	}
-	mb, _ := json.Marshal(mark{Seed: seed, Algo: algo, Opts: o.String(), Files: names})
+	mb, _ := json.Marshal(mark{Seed: seed, Algo: o.algo(), Opts: o.String(), Files: names})
 	return true, rep, os.WriteFile(filepath.Join(dir, marker), mb, 0o644)
 }
 

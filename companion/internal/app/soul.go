@@ -193,9 +193,13 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 		return
 	}
 	if seed := run.SeedFor(me); seed != 0 && p.Randomize != nil {
-		if key := fmt.Sprint(seed, run.RandOpts); key != p.sl.randSeed {
+		algo := run.Algo
+		if algo == 0 {
+			algo = randomizer.LegacyAlgo
+		}
+		if key := fmt.Sprint(seed, run.RandOpts, algo); key != p.sl.randSeed {
 			p.sl.randSeed = key
-			go p.applyRandom(seed, run.RandOpts)
+			go p.applyRandom(seed, run.RandOpts, algo)
 		}
 	}
 	now := run.Broken()
@@ -751,8 +755,8 @@ func (p *Player) soulCaptureCheck(end time.Time, runID string, loc uint16) {
 
 // applyRandom : rencontres sauvages du run tirées et posées dans le dossier des mods d'Azahar (fabriquées
 // depuis le jeu du joueur). Le jeu les charge au prochain lancement.
-func (p *Player) applyRandom(seed uint64, opts string) {
-	changed, err := p.Randomize(seed, opts)
+func (p *Player) applyRandom(seed uint64, opts string, algo int) {
+	changed, err := p.Randomize(seed, opts, algo)
 	switch {
 	case err != nil:
 		p.Log.Printf("Randomiseur : %v", err)

@@ -69,9 +69,9 @@ type Player struct {
 	SoulBlock  bool   // Soul Link : le pilote met à 0 PV les Pokémon d'un lien rompu (expérimental)
 	// Randomize : pose les rencontres tirées avec cette graine pour Azahar (vrai si le fichier a changé).
 	// Donné par le programme coop, qui connaît le jeu du joueur ; nil = pas de randomiseur.
-	Randomize func(seed uint64, opts string) (bool, error)
-	QuitOnEOF bool // s'arrêter quand l'entrée standard se ferme (coop lancé par la fenêtre)
-	Window    bool // lancé par la fenêtre Coop XY : état du Soul Link écrit en « @soullink <json> »
+	Randomize func(seed uint64, opts string, algo int) (bool, error) // algo : version du tirage du run
+	QuitOnEOF bool                                                   // s'arrêter quand l'entrée standard se ferme (coop lancé par la fenêtre)
+	Window    bool                                                   // lancé par la fenêtre Coop XY : état du Soul Link écrit en « @soullink <json> »
 	// Icon : clé et icône d'un Pokémon lue dans le jeu du joueur (nil = pas d'icônes, le plugin dessine
 	// une pastille). UI : images d'interface du jeu (cartes, barres, pastilles), par nom.
 	Icon func(m proto.TeamMon) (string, *image.NRGBA)
