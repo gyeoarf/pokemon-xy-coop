@@ -32,7 +32,11 @@ const (
 	modelTable  = npcMgr + 0x14C0
 	modelResMgr = npcMgr + 0x14B0
 	fnLoadModel = 0x0019AD8C     // (gestionnaire de ressources, entrée de la table des modèles)
-	scratchLook = scratch + 0x40 // 0x10 + 0x40 octets, après l'entrée de zone de spawn (0x30)
+	// Apparence passée au jeu : hors des données de la zone (elles étaient abîmées ici avant le 01/12),
+	// dans la fin de .text après la boîte aux lettres de la porte (0x53BFAC), libre jusqu'à 0x53C000
+	// (relevé du Mac). Le chargement d'une tenue est asynchrone : ce bloc doit rester en place, il
+	// n'est donc jamais remis, et il n'appartient qu'à nous.
+	scratchLook = 0x0053BFB0 // 0x10 + 0x40 = 0x50 octets, jusqu'à 0x53C000 exactement
 )
 
 // Entrées de la table des modèles pour le héros (2) et l'héroïne (1), relevées dans le jeu.

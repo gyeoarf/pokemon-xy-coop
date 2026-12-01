@@ -119,6 +119,7 @@ func StartFake(addr string, f *Fake) (string, error) {
 	f.pages = map[uint32][]byte{}
 	f.start = time.Now()
 	f.mu.Lock()
+	f.write(scratch, zoneScript) // script de la zone simulé, relu au retour d'un menu (voir SetBusy)
 	f.w16(saveSit, f.Zone)
 	if f.NPCModel == 0 {
 		f.NPCModel = 2
@@ -198,8 +199,14 @@ func (f *Fake) SetBusy(v bool) {
 	if v {
 		b = 1
 	}
+	if !v && f.read(busyFlag, 1)[0] != 0 && !bytes.Equal(f.read(scratch, uint32(len(zoneScript))), zoneScript) {
+		f.frozen = true // retour de menu : le jeu relit le script de la zone, abîmé (gel vu sur le Mac le 01/12)
+	}
 	f.write(busyFlag, []byte{b})
 }
+
+// zoneScript : octets simulés des données de zone que spawn emprunte (tout sauf des zéros).
+var zoneScript = bytes.Repeat([]byte{0x5A, 0xA5, 0x13, 0x37}, 0x90/4)
 
 // SetStill : le joueur simulé s'arrête (combat, menu) ou repart.
 func (f *Fake) SetStill(v bool) {

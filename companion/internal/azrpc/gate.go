@@ -25,7 +25,11 @@ const (
 	fnAddNPC  = 0x003D41D8 // (gestionnaire, entrée de zone 0x30 octets, zone, 0) -> emplacement
 	fnSetAnim = 0x00397524 // (acteur, animation) : 2 arrêt, 4 marche, 5 course
 	npcMgr    = 0x08D01F5C
-	scratch   = 0x08D00650 + 0x30*24 // entrée libre de la table de zone, le temps de l'appel
+	// Entrée empruntée dans les données de la zone, le temps de l'appel de création seulement : elle
+	// n'est PAS libre (en zone 214 elle tombe au milieu du script Pawn de la zone, que le jeu relit au
+	// retour d'un menu plein écran ; l'avoir remise à zéro figeait le jeu, relevé du Mac le 01/12).
+	// spawn sauvegarde donc ces 0x30 octets avant l'appel et les remet à l'identique juste après.
+	scratch = 0x08D00650 + 0x30*24
 	GhostID   = 0xF0
 )
 
@@ -175,12 +179,38 @@ func (c *Client) spawn(player Slot, zone, model, id uint16, look uint32) (uint32
 	le.PutUint16(e[0x28:], uint16(int16(f32(t))))
 	le.PutUint16(e[0x2A:], uint16(int16(f32(t[8:]))))
 	copy(e[0x2C:], p[4:8])
+	saved, err := c.Read(scratch, 0x30)
+	if err != nil {
+		return 0, err
+	}
 	if err := c.Write(scratch, e); err != nil {
+		c.restoreZone(saved)
 		return 0, err
 	}
 	addr, err := c.Call(fnAddNPC, npcMgr, scratch, uint32(zone), look)
-	c.Write(scratch, make([]byte, 0x30))
+	if rerr := c.restoreZone(saved); rerr != nil && err == nil {
+		err = rerr
+	}
 	return addr, err
+}
+
+// restoreZone remet les octets de la zone empruntés par spawn, et vérifie en relisant (plusieurs essais :
+// une écriture perdue laisserait le script de la zone abîmé).
+func (c *Client) restoreZone(saved []byte) error {
+	var err error
+	for i := 0; i < 5; i++ {
+		if err = c.Write(scratch, saved); err == nil {
+			var back []byte
+			if back, err = c.Read(scratch, uint32(len(saved))); err == nil && string(back) == string(saved) {
+				return nil
+			}
+			if err == nil {
+				err = errors.New("données de la zone mal remises")
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return fmt.Errorf("données de la zone non remises : %w", err)
 }
 
 // SetAnim change l'animation d'un personnage (2 arrêt, 4 marche, 5 course).

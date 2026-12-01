@@ -54,6 +54,9 @@ func friendOutfit(model uint16, look []byte) ([]byte, error) {
 
 // writeLook écrit {en-tête, pointeur vers la liste, liste} en scratchLook et renvoie son adresse.
 func (c *Client) writeLook(look []byte) (uint32, error) {
+	if len(look) < lookHead || 0x10+len(look)-lookHead > 0x50 {
+		return 0, errors.New("apparence de taille inattendue")
+	}
 	blk := make([]byte, 0x10+len(look)-lookHead)
 	copy(blk, look[:lookHead])
 	binary.LittleEndian.PutUint32(blk[lookHead:], scratchLook+0x10)
