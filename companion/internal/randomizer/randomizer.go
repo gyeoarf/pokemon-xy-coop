@@ -11,11 +11,15 @@
 // violettes 12, rouges 12, hautes herbes 12, surf 5, éclate-roc 5, cannes 3 + 3 + 3, hordes 3 × 5.
 //
 // Tirage : dans une zone, chaque espèce d'origine est remplacée par une espèce tirée de (graine, zone,
-// espèce d'origine). Une espèce présente sur plusieurs cases garde donc ses chances d'apparition (essai du
-// 30/11 : tirer chaque case à part donnait 12 espèces différentes par herbe), une horde reste d'une seule
-// espèce, et deux joueurs avec la même graine ont les mêmes Pokémon, même l'un sur X et l'autre sur Y
-// (leurs tables ne diffèrent que par quelques formes et niveaux, relevé du 30/11). Les niveaux ne
-// changent pas ; une case vide reste vide. Légendaires et fabuleux exclus ; forme 0 (toujours valide).
+// première case de l'espèce dans la zone). Une espèce présente sur plusieurs cases garde donc ses chances
+// d'apparition (essai du 30/11 : tirer chaque case à part donnait 12 espèces différentes par herbe), une
+// horde d'une seule espèce le reste, et deux joueurs avec la même graine ont les mêmes Pokémon, même l'un
+// sur X et l'autre sur Y. Comparaison du Mac le 01/12 (graine 4242) : 49 zones sur 53 identiques ; X et Y
+// ne rangent pas les mêmes espèces aux mêmes cases dans 4 zones, d'où trois cases tirées différemment
+// (zone 157 case 69, une case d'une horde de la zone 269, zone 315 case 10) et une horde dont l'intrus
+// change de case (270). Accepté : ces écarts viennent du jeu lui-même, et tirer chaque case à part
+// casserait les chances d'apparition. Les niveaux ne changent pas ; une case vide reste vide.
+// Légendaires et fabuleux exclus ; forme 0 (toujours valide).
 package randomizer
 
 import (
