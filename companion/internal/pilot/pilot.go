@@ -622,7 +622,7 @@ func run(ctx context.Context, o Options) error {
 			if st.Rail && !railSaid {
 				// Rues d'Illumis (rail) : suiveur et ami placés par fiches de rail (essai S1 du Mac, 01/12).
 				railSaid = true
-				lg.Printf("rues d'Illumis : personnages placés sur les rails du jeu")
+				lg.Printf("rues d'Illumis : personnages placés sur les rails du jeu (suiveur : %s)", railModeName())
 			}
 			if haveFol && folRail != st.Rail && wr.Calm(player) == nil {
 				// Passage entre rue à rails et sol ordinaire sans changement de carte : recréé dans le
@@ -639,7 +639,7 @@ func run(ctx context.Context, o Options) error {
 				// Sur un rail : le suiveur reçoit les fiches du héros d'un point passé, une case derrière.
 				if st.RailData != nil {
 					folRails.push(st.Pos, st.RailData)
-					if r := folRails.behind(st.RailData); r != nil {
+					if r := folRails.place(st.RailData, railMode); r != nil {
 						wr.PlaceOnRail(fol, r)
 					}
 				}

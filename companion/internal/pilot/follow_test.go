@@ -1,6 +1,7 @@
 package pilot
 
 import (
+	"encoding/binary"
 	"math"
 	"strings"
 	"testing"
@@ -193,6 +194,52 @@ func TestParseAnims(t *testing.T) {
 }
 
 // Sur les rails, le suiveur reçoit les fiches d'un point passé du héros, une case (18) derrière.
+func TestRailModes(t *testing.T) {
+	f := func(b []byte, off int) float32 {
+		return math.Float32frombits(binary.LittleEndian.Uint32(b[off-azrpc.RailStart:]))
+	}
+	set := func(b []byte, off int, v float32) {
+		binary.LittleEndian.PutUint32(b[off-azrpc.RailStart:], math.Float32bits(v))
+	}
+	now := make([]byte, azrpc.RailEnd-azrpc.RailStart)
+	binary.LittleEndian.PutUint32(now[0xEC-azrpc.RailStart:], 0x1E048)
+	set(now, 0x70, 12)
+	set(now, 0xF4, 216)
+	set(now, 0x74, 3)
+	set(now, 0xF8, 54)
+	var tr railTrail
+	tr.push([3]float32{0, 0, 0}, now)
+	back := tr.place(now, "")
+	if f(back, 0x70) != 11 || f(back, 0xF4) != 198 || f(back, 0x74) != 3 {
+		t.Fatalf("derrière : %v %v", f(back, 0x70), f(back, 0xF4))
+	}
+	side := tr.place(now, "cote")
+	if f(side, 0x70) != 12 || f(side, 0x74) != 4 || f(side, 0xA0) != 1 || f(side, 0xF8) != 72 {
+		t.Fatalf("à côté : %v %v %v", f(side, 0x70), f(side, 0x74), f(side, 0xF8))
+	}
+	if o := tr.place(now, "cote-autre"); f(o, 0x74) != 2 || f(o, 0xF8) != 36 {
+		t.Fatal("de l'autre côté")
+	}
+	ahead := tr.place(now, "devant")
+	if f(ahead, 0x70) != 13 || f(ahead, 0xF4) != 234 || f(ahead, 0x74) != 3 {
+		t.Fatalf("devant : %v %v", f(ahead, 0x70), f(ahead, 0xF4))
+	}
+	// Point d'un autre rail derrière : pas de symétrique, il reste derrière.
+	other := append([]byte{}, now...)
+	binary.LittleEndian.PutUint32(other[0xEC-azrpc.RailStart:], 0x1E049)
+	tr = railTrail{}
+	for i := 0; i <= 6; i++ {
+		d := now
+		if i < 5 {
+			d = other
+		}
+		tr.push([3]float32{float32(10 * i), 0, 0}, d)
+	}
+	if got := tr.place(now, "devant"); binary.LittleEndian.Uint32(got[0xEC-azrpc.RailStart:]) != 0x1E049 {
+		t.Fatal("autre rail : le point derrière attendu")
+	}
+}
+
 func TestRailTrail(t *testing.T) {
 	var tr railTrail
 	now := make([]byte, azrpc.RailEnd-azrpc.RailStart)

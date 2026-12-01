@@ -335,6 +335,27 @@ func (t *railTrail) push(pos [3]float32, data []byte) {
 	}
 }
 
+// railMode : place du suiveur dans les rues à rails d'Illumis, où la caméra est derrière le héros et le
+// suiveur une case derrière se trouve entre elle et le héros (relevé du Mac, 01/12). À comparer en jeu
+// avant de choisir (COOP_SUIVEUR_RAIL) : "" ou "derriere" une case derrière (par défaut), "cote" une
+// case à côté, "cote-autre" à côté de l'autre côté du rail, "devant" une case devant.
+var railMode = os.Getenv("COOP_SUIVEUR_RAIL")
+
+// place : fiches où poser le suiveur selon le mode (nil si rien de lisible).
+func (t *railTrail) place(now []byte, mode string) []byte {
+	switch mode {
+	case "cote":
+		return azrpc.RailSide(now, 1)
+	case "cote-autre":
+		return azrpc.RailSide(now, -1)
+	case "devant":
+		if r := azrpc.RailAhead(now, t.behind(now)); r != nil {
+			return r
+		}
+	}
+	return t.behind(now)
+}
+
 // behind : fiches du premier point au moins une case derrière le héros ; sinon (le héros n'a pas
 // encore assez marché) ses fiches actuelles reculées d'une case ; nil si on n'a rien de lisible.
 func (t *railTrail) behind(now []byte) []byte {
@@ -346,4 +367,11 @@ func (t *railTrail) behind(now []byte) []byte {
 		}
 	}
 	return azrpc.RailShift(now, -1)
+}
+
+func railModeName() string {
+	if railMode == "" {
+		return "derriere"
+	}
+	return railMode
 }

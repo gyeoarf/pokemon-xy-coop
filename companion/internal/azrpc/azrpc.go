@@ -309,6 +309,43 @@ func RailShift(r []byte, d float32) []byte {
 	return out
 }
 
+// Fiches de position sur un rail : le long du rail en cases (+0x70, +0x9C, +0xC8) et en unités (+0xF4,
+// 18 par case) ; en travers du rail, mêmes fiches 4 octets plus loin (+0x74, +0xA0, +0xCC, +0xF8 :
+// repérées par le Mac le 01/12, pas encore essayées seules).
+var railAlong = []int{0x70, 0x9C, 0xC8, 0xF4}
+var railAcross = []int{0x74, 0xA0, 0xCC, 0xF8}
+
+// RailSide décale des fiches de rail de d cases en travers du rail (nil si la taille ne va pas).
+func RailSide(r []byte, d float32) []byte {
+	if len(r) != RailEnd-RailStart {
+		return nil
+	}
+	out := append([]byte{}, r...)
+	for i, off := range railAcross {
+		k := d
+		if i == 3 {
+			k = 18 * d
+		}
+		putF(out[off-RailStart:], f32(out[off-RailStart:])+k)
+	}
+	return out
+}
+
+// RailAhead : fiches du point symétrique de back par rapport à now (autant devant now que back est
+// derrière), le long et en travers ; nil si les deux points ne sont pas sur le même rail.
+func RailAhead(now, back []byte) []byte {
+	if len(now) != RailEnd-RailStart || len(back) != len(now) ||
+		binary.LittleEndian.Uint32(now[0xEC-RailStart:]) != binary.LittleEndian.Uint32(back[0xEC-RailStart:]) {
+		return nil
+	}
+	out := append([]byte{}, now...)
+	for _, off := range append(append([]int{}, railAlong...), railAcross...) {
+		o := off - RailStart
+		putF(out[o:], 2*f32(now[o:])-f32(back[o:]))
+	}
+	return out
+}
+
 // PlaceOnRail pose un personnage sur un rail en écrivant ses fiches (copiées d'un autre personnage) ;
 // le jeu calcule lui-même sa position dans le monde.
 func (c *Client) PlaceOnRail(s Slot, rail []byte) error {
