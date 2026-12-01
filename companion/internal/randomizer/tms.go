@@ -17,7 +17,7 @@ var tmSig = []byte{0xD4, 0x00, 0xAE, 0x02, 0xAF, 0x02, 0xB0, 0x02}
 
 const (
 	tmCount  = 105
-	maxMove  = 621
+	maxMove  = 617 // dernière attaque de X/Y (Lumière du Néant) ; 618 à 621 n'existent que dans ROSA
 	hmFirst  = 92
 	hmLast   = 96
 	exefsIPS = "exefs/code.ips"

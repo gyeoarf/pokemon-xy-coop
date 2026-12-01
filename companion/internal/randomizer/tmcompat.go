@@ -31,37 +31,11 @@ func RandomizeTMCompat(garc, evo []byte, seed uint64, family bool) ([]byte, int,
 	if err != nil {
 		return nil, 0, err
 	}
-	var entries [][]byte
-	for i := 0; ; i++ {
-		subs, err := garcEntryOrEnd(garc, i)
-		if err != nil {
-			return nil, 0, err
-		}
-		if subs == nil {
-			break
-		}
-		if len(subs) != 1 {
-			return nil, 0, fmt.Errorf("a/2/1/8 : entrée %d inattendue", i)
-		}
-		entries = append(entries, append([]byte{}, subs[0]...))
-	}
-	n := len(entries) - 1 // la dernière recopie les autres
-	if n <= maxSpecies {
-		return nil, 0, fmt.Errorf("a/2/1/8 : %d entrées seulement", len(entries))
+	entries, n, err := personalEntries(garc)
+	if err != nil {
+		return nil, 0, err
 	}
 	all := entries[n]
-	if len(all) != n*personalSize {
-		return nil, 0, errors.New("a/2/1/8 : entrée de recopie inattendue")
-	}
-	for i := 0; i < n; i++ {
-		if len(entries[i]) != personalSize || string(all[i*personalSize:(i+1)*personalSize]) != string(entries[i]) {
-			return nil, 0, fmt.Errorf("a/2/1/8 : entrée %d inattendue", i)
-		}
-	}
-	if b := entries[1]; b[0] != 45 || b[1] != 49 || b[4] != 65 || b[6] != 11 || b[7] != 3 {
-		return nil, 0, errors.New("a/2/1/8 : Bulbizarre non reconnu")
-	}
-
 	count := func(e []byte) int {
 		c := 0
 		for b := 0; b < tmNoHM; b++ {
@@ -159,6 +133,42 @@ func RandomizeTMCompat(garc, evo []byte, seed uint64, family bool) ([]byte, int,
 	repl[n] = all
 	out, err := ReplaceGarc(garc, repl)
 	return out, changed, err
+}
+
+// personalEntries lit a/2/1/8 : entrées de 0x40 octets (espèces puis formes), et à l'index n la dernière
+// entrée qui recopie toutes les autres. Vérifie Bulbizarre.
+func personalEntries(garc []byte) ([][]byte, int, error) {
+	var entries [][]byte
+	for i := 0; ; i++ {
+		subs, err := garcEntryOrEnd(garc, i)
+		if err != nil {
+			return nil, 0, err
+		}
+		if subs == nil {
+			break
+		}
+		if len(subs) != 1 {
+			return nil, 0, fmt.Errorf("a/2/1/8 : entrée %d inattendue", i)
+		}
+		entries = append(entries, append([]byte{}, subs[0]...))
+	}
+	n := len(entries) - 1 // la dernière recopie les autres
+	if n <= maxSpecies {
+		return nil, 0, fmt.Errorf("a/2/1/8 : %d entrées seulement", len(entries))
+	}
+	all := entries[n]
+	if len(all) != n*personalSize {
+		return nil, 0, errors.New("a/2/1/8 : entrée de recopie inattendue")
+	}
+	for i := 0; i < n; i++ {
+		if len(entries[i]) != personalSize || string(all[i*personalSize:(i+1)*personalSize]) != string(entries[i]) {
+			return nil, 0, fmt.Errorf("a/2/1/8 : entrée %d inattendue", i)
+		}
+	}
+	if b := entries[1]; b[0] != 45 || b[1] != 49 || b[4] != 65 || b[6] != 11 || b[7] != 3 {
+		return nil, 0, errors.New("a/2/1/8 : Bulbizarre non reconnu")
+	}
+	return entries, n, nil
 }
 
 // garcEntryOrEnd : sous-fichiers de l'entrée i, ou nil après la dernière entrée.

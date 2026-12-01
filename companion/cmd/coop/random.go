@@ -48,7 +48,7 @@ func installRandom(seed uint64, opts string) (bool, error) {
 // attachRandomizer : le Soul Link pose lui-même les rencontres d'un run « aleatoire ».
 func attachRandomizer(p *app.Player) { p.Randomize = installRandom }
 
-// cmdRandom : coop randomiser [<graine> [base|stade] [legendaires] [dresseurs] [starters] [ct] [objets] [apprenants|apprenants-famille] | retirer].
+// cmdRandom : coop randomiser [<graine> [base|stade] [legendaires] [dresseurs] [starters] [ct] [objets] [apprenants|apprenants-famille] [talents|talents-famille] [attaques] | retirer].
 func cmdRandom(args []string) error {
 	rom, err := rememberedRom()
 	if err != nil {
@@ -88,7 +88,7 @@ func cmdRandom(args []string) error {
 		return err
 	}
 	if changed {
-		fmt.Printf("%d zones, %d cases, %d Pokémon de dresseurs, %d starters et dons, %d CT, %d objets, %d listes de CT apprenables tirés (graine %d). Fermez le jeu dans Azahar et relancez-le.\n", rep.Zones, rep.Slots, rep.Trainer, rep.Gifts, rep.TMs, rep.Items, rep.Learners, seed)
+		fmt.Printf("%d zones, %d cases, %d Pokémon de dresseurs, %d starters et dons, %d CT, %d objets, %d listes de CT apprenables, %d fiches de talents, %d listes d'attaques tirés (graine %d). Fermez le jeu dans Azahar et relancez-le.\n", rep.Zones, rep.Slots, rep.Trainer, rep.Gifts, rep.TMs, rep.Items, rep.Learners, rep.Abilities, rep.Moves, seed)
 	} else {
 		fmt.Println("Ce tirage est déjà en place.")
 	}

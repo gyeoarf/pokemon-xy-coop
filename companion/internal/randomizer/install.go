@@ -24,8 +24,9 @@ type mark struct {
 
 // algo : version du tirage (2 : une espèce de remplacement par espèce d'origine, 30/11 ; 3 : dresseurs
 // et starters ; 4 : starters à deux évolutions, dons sans doublon ; 5 : sauvages et dresseurs tirés par
-// place et non par espèce, pour que X et Y donnent les mêmes Pokémon).
-const algo = 5
+// place et non par espèce, pour que X et Y donnent les mêmes Pokémon ; 6 : CT tirées parmi les attaques de
+// X/Y seulement, 617 au lieu de 621).
+const algo = 6
 
 func modDir(userDir, title string) string { return filepath.Join(userDir, "load", "mods", title) }
 
@@ -59,7 +60,7 @@ func Build(r *romread.Rom, seed uint64, o Options) (map[string][]byte, Report, e
 	var stages map[uint16]int
 	var starters []uint16
 	var evo []byte
-	if o.Stage != "" || o.Gifts || o.Learners != "" {
+	if o.Stage != "" || o.Gifts || o.Learners != "" || o.Abilities != "" {
 		var err error
 		if evo, err = r.ReadFile(EvoPath); err != nil {
 			return nil, Report{}, err
@@ -146,6 +147,31 @@ func Build(r *romread.Rom, seed uint64, o Options) (map[string][]byte, Report, e
 			return nil, rep, err
 		}
 		files["romfs/"+PersonalPath], rep.Learners = out, n
+	}
+	if o.Abilities != "" {
+		g := files["romfs/"+PersonalPath] // après les CT apprenables, sur le même fichier
+		if g == nil {
+			var err error
+			if g, err = r.ReadFile(PersonalPath); err != nil {
+				return nil, rep, err
+			}
+		}
+		out, n, err := RandomizeAbilities(g, evo, seed, o.Abilities == "talents-famille")
+		if err != nil {
+			return nil, rep, err
+		}
+		files["romfs/"+PersonalPath], rep.Abilities = out, n
+	}
+	if o.Moves {
+		g, err := r.ReadFile(LevelUpPath)
+		if err != nil {
+			return nil, rep, err
+		}
+		out, n, err := RandomizeLevelUp(g, seed)
+		if err != nil {
+			return nil, rep, err
+		}
+		files["romfs/"+LevelUpPath], rep.Moves = out, n
 	}
 	return files, rep, nil
 }

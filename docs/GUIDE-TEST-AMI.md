@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.9.22, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
+Version de test 0.9.23, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
 Vu dans le vrai jeu : les combats par le salon, le Soul Link automatique (captures, K.O. en combat,
 rencontre ratée, capture envoyée au PC, lien rompu annoncé, blocage à 0 PV gardé après sauvegarde),
 le randomiseur (Pokémon sauvages, dresseurs, starters, CT, objets), l'écran d'équipe de l'ami, et une
@@ -53,6 +53,9 @@ Options à ajouter après aleatoire (dans n'importe quel ordre) :
   ct                 l'attaque de chaque CT (les CS ne changent pas)
   apprenants         qui peut apprendre chaque CT (chaque Pokémon garde autant de CT)
   apprenants-famille pareil, mais une évolution garde les CT de la forme d'avant
+  talents            talents tirés (talent caché compris ; un Pokémon à un seul talent en garde un seul)
+  talents-famille    pareil, mais une évolution garde les talents de sa forme de base
+  attaques           attaques apprises par niveau tirées, aux mêmes niveaux (la première fait des dégâts)
   objets             objets au sol et cachés mélangés (CT et objets rares à leur place)
   sans-sauvages      Pokémon sauvages du jeu (seuls les autres choix sont tirés)
   sans-doublons      retire la clause doublons ; dons-au-lieu : les dons comptent pour le lieu

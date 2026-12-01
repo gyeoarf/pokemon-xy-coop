@@ -96,6 +96,8 @@ type Report struct {
 	TMs          int // CT changées
 	Items        int // objets au sol et cachés mélangés
 	Learners     int // espèces et formes dont les CT apprenables ont changé
+	Abilities    int // espèces et formes dont les talents ont changé
+	Moves        int // listes d'attaques apprises par niveau tirées
 }
 
 // Randomize renvoie l'archive a/0/1/2 avec les espèces tirées pour cette graine (options par défaut).

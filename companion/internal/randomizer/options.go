@@ -21,6 +21,8 @@ type Options struct {
 	Learners    string // "" CT apprenables inchangées, "apprenants" tirées, "apprenants-famille" tirées en suivant les évolutions
 	NoWild      bool   // Pokémon sauvages du jeu (seulement les autres options tirées)
 	Story       bool   // Xerneas et Yveltal tirés aussi (avec Gifts ; pas encore essayé en jeu)
+	Abilities   string // "" talents inchangés, "talents" tirés, "talents-famille" tirés, gardés par les évolutions
+	Moves       bool   // attaques apprises par niveau tirées
 }
 
 // ParseOptions lit « base », « stade », « legendaires » (séparés par des virgules ou des espaces).
@@ -48,8 +50,12 @@ func ParseOptions(s string) (Options, error) {
 			o.NoWild = true
 		case "histoire":
 			o.Story = true
+		case "talents", "talents-famille":
+			o.Abilities = w
+		case "attaques":
+			o.Moves = true
 		default:
-			return o, fmt.Errorf("option du randomiseur inconnue : %s (base, stade, legendaires, dresseurs, starters, histoire, ct, objets, apprenants, apprenants-famille, sans-sauvages)", w)
+			return o, fmt.Errorf("option du randomiseur inconnue : %s (base, stade, legendaires, dresseurs, starters, histoire, ct, objets, apprenants, apprenants-famille, talents, talents-famille, attaques, sans-sauvages)", w)
 		}
 	}
 	return o, nil
@@ -81,6 +87,12 @@ func (o Options) String() string {
 	}
 	if o.Learners != "" {
 		w = append(w, o.Learners)
+	}
+	if o.Abilities != "" {
+		w = append(w, o.Abilities)
+	}
+	if o.Moves {
+		w = append(w, "attaques")
 	}
 	if o.NoWild {
 		w = append(w, "sans-sauvages")
@@ -123,6 +135,15 @@ func (o Options) Describe() string {
 		w = append(w, "CT apprenables tirées")
 	case "apprenants-famille":
 		w = append(w, "CT apprenables tirées, gardées par les évolutions")
+	}
+	switch o.Abilities {
+	case "talents":
+		w = append(w, "talents tirés")
+	case "talents-famille":
+		w = append(w, "talents tirés, gardés par les évolutions")
+	}
+	if o.Moves {
+		w = append(w, "attaques apprises tirées")
 	}
 	return strings.Join(w, ", ")
 }

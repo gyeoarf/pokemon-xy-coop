@@ -564,6 +564,8 @@ type RunOptions struct {
 	CT         bool   `json:"ct"`         // attaques des CT
 	Apprenants string `json:"apprenants"` // "", "apprenants" ou "apprenants-famille"
 	Objets     bool   `json:"objets"`     // objets au sol et cachés
+	Talents    string `json:"talents"`    // "", "talents" ou "talents-famille"
+	Attaques   bool   `json:"attaques"`   // attaques apprises par niveau
 }
 
 // commandeRun : la commande « /soullink nouveau … » équivalente (options du randomiseur seulement avec
@@ -576,7 +578,7 @@ func commandeRun(o RunOptions) string {
 	if !o.DonsAPart {
 		w = append(w, "dons-au-lieu")
 	}
-	if !o.Sauvages && !o.Dresseurs && !o.Starters && !o.CT && !o.Objets && o.Apprenants == "" {
+	if !o.Sauvages && !o.Dresseurs && !o.Starters && !o.CT && !o.Objets && o.Apprenants == "" && o.Talents == "" && !o.Attaques {
 		return strings.Join(w, " ") // rien à tirer
 	}
 	switch o.Aleatoire {
@@ -603,6 +605,12 @@ func commandeRun(o RunOptions) string {
 	}
 	if o.Apprenants == "apprenants" || o.Apprenants == "apprenants-famille" {
 		w = append(w, o.Apprenants)
+	}
+	if o.Talents == "talents" || o.Talents == "talents-famille" {
+		w = append(w, o.Talents)
+	}
+	if o.Attaques {
+		w = append(w, "attaques")
 	}
 	return strings.Join(w, " ")
 }

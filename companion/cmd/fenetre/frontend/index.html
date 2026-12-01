@@ -238,7 +238,7 @@ svg { width: 20px; height: 20px; }
       <div class="hors cache" id="soul-hors"></div>
       <div class="plus cache" id="plus">
         <button class="lien-btn" id="b-rate">Noter une rencontre ratée ici</button><i class="info" data-info="Normalement noté tout seul (fuite, K.O.). Seulement si le jeu ne l'a pas vu."></i>
-        <button class="lien-btn" id="b-retirer">Revenir au jeu normal</button><i class="info" data-info="Retire les Pokémon, objets et CT tirés au hasard. Relancez le jeu ensuite."></i>
+        <button class="lien-btn" id="b-retirer">Revenir au jeu normal</button><i class="info" data-info="Retire tout ce qui a été tiré au hasard. Relancez le jeu ensuite."></i>
       </div>
       <div class="rangee" style="margin-top:12px" id="soul-actions">
         <button class="rouge" id="b-run">Commencer un Soul Link</button>
@@ -255,7 +255,9 @@ svg { width: 20px; height: 20px; }
             <button data-k="objets">Objets<i class="info" data-info="Objets au sol et cachés, mélangés."></i></button>
             <button data-k="ct">Attaques des CT<i class="info" data-info="Chaque CT enseigne une autre attaque."></i></button>
             <button data-k="apprenants">CT apprenables<i class="info" data-info="Quels Pokémon peuvent apprendre chaque CT."></i></button>
-            <button data-k="famille">… suivant l'évolution<i class="info" data-info="Une évolution peut apprendre les CT de sa forme d'avant."></i></button>
+            <button data-k="talents">Talents<i class="info" data-info="Talents de chaque Pokémon, y compris le talent caché."></i></button>
+            <button data-k="attaques">Attaques apprises<i class="info" data-info="Attaques apprises en montant de niveau, aux mêmes niveaux. La première fait toujours des dégâts."></i></button>
+            <button data-k="famille">… suivant l'évolution<i class="info" data-info="Une évolution garde les CT et les talents de sa forme d'avant."></i></button>
           </div>
         </div>
         <div class="ligne-form" id="l-especes"><span>Espèces<i class="info" data-info="Bases : premières formes seulement. Même stade : remplacé par un Pokémon du même stade d'évolution."></i></span>
@@ -291,7 +293,7 @@ let arretConfirme = false; // « Arrêter » demande un second clic
 const icones = {}, demandees = new Set(); // icônes des Pokémon, lues dans le jeu du joueur
 let etat = null, soul = null, assistant = false, etape = 0, choisirEnCours = false;
 const ETAPES = ["pseudo", "azahar", "plugin", "jeu", "fin"];
-const run = { alea: "", sauvages: true, especes: "", dresseurs: false, starters: false, objets: false, ct: false, apprenants: false, famille: false, legendes: false, doublons: true, dons: true };
+const run = { alea: "", sauvages: true, especes: "", dresseurs: false, starters: false, objets: false, ct: false, apprenants: false, talents: false, attaques: false, famille: false, legendes: false, doublons: true, dons: true };
 
 function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("vu"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("vu"), 3500); }
 async function appel(fn, ...args) { try { return await go()[fn](...args); } catch (e) { toast(String(e)); throw e; } }
@@ -400,13 +402,14 @@ function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<":
 function optionsRun() {
   return { doublons: run.doublons, donsAPart: run.dons, aleatoire: run.alea, sauvages: run.sauvages, especes: run.especes, legendes: run.legendes,
     dresseurs: run.dresseurs, starters: run.starters, ct: run.ct, objets: run.objets,
-    apprenants: run.apprenants ? (run.famille ? "apprenants-famille" : "apprenants") : "" };
+    apprenants: run.apprenants ? (run.famille ? "apprenants-famille" : "apprenants") : "",
+    talents: run.talents ? (run.famille ? "talents-famille" : "talents") : "", attaques: run.attaques };
 }
 function majForm() {
   document.querySelectorAll("#seg-alea button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.alea));
   document.querySelectorAll("#seg-especes button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.especes));
   document.querySelectorAll("#chips-alea button, #chips-regles button, #chips-legendes button").forEach(b => b.classList.toggle("actif", !!run[b.dataset.k]));
-  document.querySelector('#chips-alea [data-k="famille"]').disabled = !run.apprenants;
+  document.querySelector('#chips-alea [data-k="famille"]').disabled = !run.apprenants && !run.talents;
   const pokes = run.sauvages || run.dresseurs || run.starters;
   $("l-hasard").classList.toggle("cache", !run.alea);
   $("l-especes").classList.toggle("cache", !run.alea || !pokes);
@@ -415,6 +418,8 @@ function majForm() {
     if (run.sauvages) tire.push("sauvages"); if (run.dresseurs) tire.push("dresseurs"); if (run.starters) tire.push("starters et gifts");
     if (run.objets) tire.push("objets"); if (run.ct) tire.push("attaques des CT");
     if (run.apprenants) tire.push(run.famille ? "CT apprenables (suivant l'évolution)" : "CT apprenables");
+    if (run.talents) tire.push(run.famille ? "talents (suivant l'évolution)" : "talents");
+    if (run.attaques) tire.push("attaques apprises");
   }
   const r = [];
   if (!tire.length) r.push("Jeu normal");
@@ -513,7 +518,7 @@ $("b-journal").onclick = () => { $("journal").classList.toggle("cache"); $("jour
 document.querySelectorAll("#seg-alea button").forEach(b => b.onclick = () => { run.alea = b.dataset.v; majForm(); });
 document.querySelectorAll("#seg-especes button").forEach(b => b.onclick = () => { run.especes = b.dataset.v; majForm(); });
 document.querySelectorAll("#chips-alea button, #chips-regles button, #chips-legendes button").forEach(b => b.onclick = () => {
-  run[b.dataset.k] = !run[b.dataset.k]; if (b.dataset.k === "apprenants" && !run.apprenants) run.famille = false; majForm();
+  run[b.dataset.k] = !run[b.dataset.k]; if (!run.apprenants && !run.talents) run.famille = false; majForm();
 });
 $("b-run").onclick = () => { $("form-run").classList.toggle("cache"); majForm(); };
 $("b-annuler").onclick = () => $("form-run").classList.add("cache");

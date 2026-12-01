@@ -6,7 +6,10 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
 )
 
-func personalGarc() ([]byte, int) {
+func personalGarc() ([]byte, int) { return personalGarcWith(nil) }
+
+// personalGarcWith : fiches synthétiques ; mod retouche chaque entrée avant la recopie finale.
+func personalGarcWith(mod func(i int, e []byte)) ([]byte, int) {
 	n := 722 + 3 // espèces 0..721, trois formes
 	entries := make([][]byte, n+1)
 	var all []byte
@@ -24,6 +27,9 @@ func personalGarc() ([]byte, int) {
 	le.PutUint16(entries[10][formFirstOff:], 722)
 	entries[10][formCountOff] = 3
 	for i := 0; i < n; i++ {
+		if mod != nil {
+			mod(i, entries[i])
+		}
 		all = append(all, entries[i]...)
 	}
 	entries[n] = all
