@@ -278,3 +278,19 @@ func TestTrailPlaceModes(t *testing.T) {
 		t.Fatalf("devant : %v", p)
 	}
 }
+
+func TestDefaultAnims(t *testing.T) {
+	for _, v := range []uint16{6, 8, 9, 11} {
+		if !hideAnims[v] || runAnims[v] {
+			t.Fatalf("vélo %d : caché attendu", v)
+		}
+	}
+	for _, v := range []uint16{12, 17, 24} {
+		if !runAnims[v] || hideAnims[v] {
+			t.Fatalf("rollers %d : course attendue", v)
+		}
+	}
+	if m := withAnims(map[uint16]bool{8: true}, "40, 41"); !m[8] || !m[40] || !m[41] {
+		t.Fatalf("ajout : %v", m)
+	}
+}

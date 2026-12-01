@@ -200,19 +200,29 @@ func prepareConverted(g modelRAM, cost map[uint16]int, want uint16, budget int, 
 	return at, true, used, nil
 }
 
-// Modes où le héros ne marche pas (octet d'animation du héros, acteur+0x4E, PlayerState.Anim) :
-// hideAnims, le suiveur disparaît (Surf, vélo, montures : Rhinocorne, Mammochon, Chevroum, Cabriolaine,
-// Lokhlass) et revient derrière le joueur dès qu'il marche de nouveau ; runAnims, il suit en courant
-// (rollers). Valeurs à relever en jeu (demandées au Mac le 01/12) ; en attendant, réglables sans
-// recompiler : COOP_SUIVEUR_CACHE et COOP_SUIVEUR_COURSE, listes de nombres séparés par des virgules.
+// Modes où le héros ne marche pas (octet d'animation du héros, acteur+0x4E, PlayerState.Anim), relevés
+// par le Mac le 01/12 (X 1.0, Flusselles et Route 7) :
+//   - hideAnims : le suiveur disparaît et revient derrière le joueur dès qu'il marche de nouveau. Vélo :
+//     8 arrêt sur le vélo, 9 en roulant, 11 freinage, 6 descente. Surf et montures (Rhinocorne,
+//     Mammochon, Chevroum, Cabriolaine, Lokhlass) pas encore relevés ;
+//   - runAnims : il suit en courant. Rollers : 17 patinage, 12 glisse, 24 patinage lent.
+// COOP_SUIVEUR_CACHE et COOP_SUIVEUR_COURSE (nombres séparés par des virgules) en ajoutent sans
+// recompiler.
 var (
-	hideAnims = parseAnims(os.Getenv("COOP_SUIVEUR_CACHE"))
-	runAnims  = parseAnims(os.Getenv("COOP_SUIVEUR_COURSE"))
+	hideAnims = withAnims(map[uint16]bool{6: true, 8: true, 9: true, 11: true}, os.Getenv("COOP_SUIVEUR_CACHE"))
+	runAnims  = withAnims(map[uint16]bool{12: true, 17: true, 24: true}, os.Getenv("COOP_SUIVEUR_COURSE"))
 )
 
-// walkAnims : animations du héros à pied (2 arrêt, 4 marche, 5 course), connues. 103 : vu à pied à
-// Illumis et à l'intérieur du Centre de Flusselles, sans rollers (Mac, 01/12) : pas un mode à cacher.
-var walkAnims = map[uint16]bool{2: true, 4: true, 5: true, 103: true}
+// walkAnims : animations du héros à pied, connues : 2 arrêt, 4 marche, 5 course ; 7 (butée, passage de
+// porte), 102 et 103 (brefs, à l'arrêt, dehors comme dedans) ne sont pas des modes de déplacement.
+var walkAnims = map[uint16]bool{2: true, 4: true, 5: true, 7: true, 102: true, 103: true}
+
+func withAnims(m map[uint16]bool, extra string) map[uint16]bool {
+	for v := range parseAnims(extra) {
+		m[v] = true
+	}
+	return m
+}
 
 func parseAnims(s string) map[uint16]bool {
 	m := map[uint16]bool{}
