@@ -199,6 +199,10 @@ Soul Link automatique (0.9.10, règles choisies par l'organisateur le 30/11) :
   mélange se fait dans chaque liste, entre objets de même taille compressée (scripts de taille identique),
   et la recompression doit redonner exactement le script d'origine. `COOP_OBJETS_ESSAI=identite` réécrit
   les scripts sans rien changer (contrôle).
+- Versions (0.9.20) : l'hôte refuse (reject « app ») un hello dont `app` diffère du sien ; la fenêtre
+  reçoit `@refus <texte>` (bandeau, partie « refusée »). Plugin connecté avec un jeu autre que la 1.0
+  (version de titre ≠ 0) : `@alerte <texte>` et notification en jeu. État Soul Link pour la fenêtre :
+  `paires` (lieu, moi, ami, etat ok/attente/perdu), `hors` (Pokémon qui ne combattent plus), `fin`.
 - Fenêtre Coop XY (0.9.19) : coop lancé par la fenêtre (`COOP_FENETRE=1`) écrit l'état du run dans son
   journal, en `@soullink {"actif","nom","regles","aleatoire","termine","lignes"}` à chaque changement ;
   la fenêtre l'affiche et crée un run par `/soullink nouveau …` (cases à cocher).

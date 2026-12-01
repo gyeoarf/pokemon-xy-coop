@@ -125,6 +125,7 @@ func cmdHost(ctx context.Context, args []string) error {
 	}
 	defer hj.Close()
 	h := hub.New(app.PeerID(), hj, logger)
+	h.App = "coop/" + app.AppVersion
 	if *salon != "" {
 		h.Extra = map[string]http.Handler{"/room": roomrelay.HostHandler(*salon, logger)}
 	}

@@ -40,6 +40,8 @@ type App struct {
 	link    string
 	journal []string
 	soul    json.RawMessage
+	alerte  string
+	refus   bool // l'hôte a refusé la connexion
 	copying bool
 }
 
@@ -76,6 +78,9 @@ type Etat struct {
 	Journal []string `json:"journal"`
 	// Soul : état du run Soul Link envoyé par coop (voir app.WindowSoul), nil avant le premier.
 	Soul json.RawMessage `json:"soul"`
+	// Alerte : problème qui empêche de jouer ensemble (version différente, jeu mis à jour...).
+	Alerte string `json:"alerte,omitempty"`
+	Refus  bool   `json:"refus,omitempty"`
 }
 
 type prefs struct {
@@ -175,6 +180,7 @@ func (a *App) Etat() Etat {
 	e.Mode, e.Lien = a.mode, a.link
 	e.Journal = append([]string{}, a.journal...)
 	e.Soul = a.soul
+	e.Alerte, e.Refus = a.alerte, a.refus
 	a.mu.Unlock()
 	return e
 }
@@ -322,7 +328,7 @@ func (a *App) start(mode string, args []string, pseudo string) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	a.child, a.stdin, a.mode, a.link, a.journal, a.soul = cmd, in, mode, "", nil, nil
+	a.child, a.stdin, a.mode, a.link, a.journal, a.soul, a.alerte, a.refus = cmd, in, mode, "", nil, nil, "", false
 	a.done = make(chan struct{})
 	go func() {
 		sc := bufio.NewScanner(r)
@@ -360,6 +366,16 @@ func (a *App) line(l string) {
 			a.emit("soullink", string(raw))
 		}
 		return
+	}
+	for _, tag := range []string{"@alerte ", "@refus "} {
+		if i := strings.Index(l, tag); i >= 0 {
+			t := strings.TrimSpace(l[i+len(tag):])
+			a.mu.Lock()
+			a.alerte, a.refus = t, a.refus || tag == "@refus "
+			a.mu.Unlock()
+			a.emit("alerte", t)
+			return
+		}
 	}
 	a.mu.Lock()
 	a.journal = append(a.journal, l)

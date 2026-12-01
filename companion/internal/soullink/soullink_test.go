@@ -192,7 +192,7 @@ func TestRunOptions(t *testing.T) {
 	if run.Bonus[6] != "A" || len(Warnings(run, "A", []proto.TeamMon{{EC: 6, Name: "Chroma"}})) != 0 {
 		t.Fatal("chromatique : doit rester hors lien et utilisable")
 	}
-	if !run.Over || run.OverWhy != "B" || Place(8|GiftFlag) != "Don : lieu 8" {
+	if !run.Over || run.OverWhy != "B" || Place(8|GiftFlag) != "Gift : lieu 8" {
 		t.Fatalf("fin du run : %v %q", run.Over, run.OverWhy)
 	}
 	g2 := g

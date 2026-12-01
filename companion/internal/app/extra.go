@@ -152,6 +152,16 @@ func (h *chatHistory) add(line string) {
 // recent : un message reçu en rattrapage (journal) n'est notifié en jeu que s'il a moins de 10 minutes.
 func recent(at int64) bool { return time.Since(time.UnixMilli(at)) < 10*time.Minute }
 
+// alert : problème qui empêche de jouer ensemble (version, refus de l'hôte), en bandeau dans la fenêtre
+// Coop X/Y (ligne « @alerte <texte> »), sinon dans le journal.
+func (p *Player) alert(msg string) {
+	if p.Window {
+		p.Log.Printf("@alerte %s", msg)
+	} else {
+		p.Log.Printf("ATTENTION : %s", msg)
+	}
+}
+
 // helpText : commandes de la fenêtre coop.
 func init() {
 	soullink.DescribeRand = func(s string) string {

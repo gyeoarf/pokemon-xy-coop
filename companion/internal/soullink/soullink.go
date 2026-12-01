@@ -385,10 +385,10 @@ func monName(m proto.TeamMon) string {
 	return SpeciesName(m.Species)
 }
 
-// Place : nom d'un lieu de lien (« Don : <lieu> » pour un lien de dons).
+// Place : nom d'un lieu de lien (« Gift : <lieu> » pour un lien de dons).
 func Place(loc uint16) string {
 	if loc&GiftFlag != 0 {
-		return "Don : " + PlaceName(loc&^GiftFlag)
+		return "Gift : " + PlaceName(loc&^GiftFlag)
 	}
 	return PlaceName(loc)
 }

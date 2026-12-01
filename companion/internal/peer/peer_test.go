@@ -2,8 +2,10 @@ package peer
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -100,5 +102,36 @@ func TestVersionMismatchIsRejected(t *testing.T) {
 	env, _ := proto.Decode(data)
 	if env.Type != proto.TReject {
 		t.Fatalf("attendu reject, reçu %q", env.Type)
+	}
+}
+
+func TestAppVersionMismatchIsRejected(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	quiet := log.New(io.Discard, "", 0)
+	hj, _ := journal.Open("")
+	h := hub.New("host", hj, quiet)
+	h.App = "coop/0.9.20"
+	addr, _ := h.Listen(ctx, "127.0.0.1:0")
+	for _, c := range []struct {
+		app    string
+		reject bool
+	}{{"coop/0.9.19", true}, {"coop/0.9.20", false}} {
+		ws, _, err := websocket.Dial(ctx, "ws://"+addr+"/ws", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ws.Write(ctx, websocket.MessageText, proto.MustEncode(proto.THello, "Z", proto.Hello{Proto: proto.Version, App: c.app, PeerID: "Z"}))
+		_, data, err := ws.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		env, _ := proto.Decode(data)
+		var r proto.Reject
+		json.Unmarshal(env.Body, &r)
+		if got := env.Type == proto.TReject; got != c.reject || (got && !strings.Contains(r.Message, "0.9.19")) {
+			t.Fatalf("%s : reçu %s %q", c.app, env.Type, r.Message)
+		}
+		ws.CloseNow()
 	}
 }

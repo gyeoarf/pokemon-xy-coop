@@ -72,12 +72,34 @@ input:focus, select:focus { outline: 3px solid #ffd9cf; }
   padding: 10px 12px; font: 500 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; margin-top: 10px; }
 .titre { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .titre h2 { margin: 0; flex: 1; }
-.liens { display: flex; flex-direction: column; gap: 6px; }
-.liens div { display: flex; gap: 8px; align-items: center; border: 2px solid var(--gris); border-radius: 10px; padding: 6px 10px; font-size: 14px; }
-.liens .pt { width: 10px; height: 10px; border-radius: 50%; background: var(--vert); flex: none; }
-.liens .rompu .pt { background: var(--rouge); } .liens .attente .pt { background: var(--jaune); }
-.liens .alerte { border-color: var(--rouge); color: var(--rouge-fonce); }
-.liens .alerte .pt { background: var(--rouge); }
+.paires { width: 100%; border-collapse: separate; border-spacing: 0 5px; font-size: 14px; }
+.paires th { text-align: left; font-size: 12.5px; color: var(--doux); font-weight: 600; padding: 0 10px; }
+.paires td { padding: 7px 10px; border-top: 2px solid var(--gris); border-bottom: 2px solid var(--gris); }
+.paires td:first-child { border-left: 2px solid var(--gris); border-radius: 10px 0 0 10px; }
+.paires td:last-child { border-right: 2px solid var(--gris); border-radius: 0 10px 10px 0; text-align: right; width: 1%; white-space: nowrap; }
+.paires .lieu { color: var(--doux); font-weight: 500; }
+.paires .rien { color: #aab0b8; }
+.pt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--vert); vertical-align: middle; }
+.paires .e-attente .pt { background: var(--jaune); }
+.paires .e-perdu td { background: #faf6f5; } .paires .e-perdu .pt { background: var(--rouge); }
+.paires .e-perdu .poke { text-decoration: line-through; color: var(--doux); }
+.etiq { font-size: 12.5px; color: var(--doux); font-weight: 500; margin-right: 6px; }
+.bandeau { display: flex; gap: 12px; align-items: center; border: 3px solid var(--rouge); background: #fff4f1; color: var(--rouge-fonce);
+  border-radius: 14px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
+.bandeau .rond { width: 24px; height: 24px; border-radius: 50%; background: var(--rouge); color: #fff; display: inline-flex;
+  align-items: center; justify-content: center; flex: none; font-weight: 800; }
+.bandeau span:nth-child(2) { flex: 1; }
+.hors { margin-top: 8px; font-size: 13.5px; color: var(--rouge-fonce); }
+.confirme { margin-top: 14px; border: 3px solid var(--rouge); border-radius: 14px; padding: 12px 14px; background: #fff4f1; }
+.confirme p { margin: 0 0 10px; }
+.info { display: inline-flex; width: 16px; height: 16px; border-radius: 50%; border: 1.6px solid currentColor; align-items: center;
+  justify-content: center; font: italic 700 11px/1 Georgia, serif; margin-left: 6px; opacity: .55; cursor: help; vertical-align: 1px; flex: none; }
+.info::before { content: "i"; }
+.info:hover { opacity: 1; }
+#bulle { position: fixed; z-index: 20; max-width: 240px; background: var(--trait); color: #fff; font: 500 12.5px/1.4 "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  padding: 7px 10px; border-radius: 10px; pointer-events: none; opacity: 0; transition: opacity .12s; }
+#bulle.vu { opacity: 1; }
+.plus { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 8px; }
 .vide { color: var(--doux); font-weight: 500; }
 .seg { display: inline-flex; border: 2.5px solid var(--trait); border-radius: 999px; overflow: hidden; }
 .seg button { border: 0; box-shadow: none; border-radius: 0; padding: 7px 14px; }
@@ -89,7 +111,7 @@ input:focus, select:focus { outline: 3px solid #ffd9cf; }
 .ligne-form { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
 .ligne-form > .seg, .ligne-form > .chips { flex: 1; min-width: 0; }
 .ligne-form .seg { flex: none; }
-.ligne-form > span { width: 120px; flex: none; color: var(--doux); font-size: 13.5px; }
+.ligne-form > span { width: 150px; flex: none; color: var(--doux); font-size: 13.5px; }
 .resume { background: #f4f7fa; border-radius: 10px; padding: 9px 12px; font-size: 13.5px; font-weight: 500; margin-top: 4px; }
 #toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--trait); color: #fff;
   padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
@@ -156,6 +178,7 @@ svg { width: 20px; height: 20px; }
 
   <!-- Tableau de bord -->
   <div id="bord" class="cache">
+    <div class="bandeau cache" id="alerte"><span class="rond">!</span><span id="alerte-t"></span></div>
     <div class="puces" id="puces"></div>
 
     <section class="carte" id="jouer">
@@ -193,47 +216,66 @@ svg { width: 20px; height: 20px; }
     </section>
 
     <section class="carte cache" id="soul">
-      <div class="titre"><h2>Soul Link</h2><span class="doux" id="soul-regles"></span></div>
-      <div class="liens" id="soul-etat"></div>
-      <div class="rangee" style="margin-top:12px">
-        <button class="rouge" id="b-run">Nouveau run</button>
-        <button id="b-rate" title="Pokémon enfui ou K.O. sans capture, si ce n'est pas déjà noté">Rencontre ratée</button>
-        <button id="b-continuer" class="cache">Continuer le run</button>
-        <button class="lien-btn" id="b-retirer" title="Retire les fichiers tirés au hasard">Jeu normal</button>
+      <div class="titre"><h2>Soul Link<i class="info" data-info="Vos Pokémon attrapés au même endroit sont liés : si l'un tombe K.O., l'autre ne combat plus. Tout est noté seul."></i></h2>
+        <span class="doux" id="soul-resume"></span>
+        <button class="icone" id="b-plus" title="Plus" style="width:36px;height:36px">
+          <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+        </button>
+      </div>
+      <div class="bandeau cache" id="soul-fin"><span class="rond">!</span><span id="soul-fin-t"></span><button id="b-continuer">Continuer quand même</button></div>
+      <div id="soul-etat"></div>
+      <div class="hors cache" id="soul-hors"></div>
+      <div class="plus cache" id="plus">
+        <button class="lien-btn" id="b-rate">Noter une rencontre ratée ici</button><i class="info" data-info="Normalement noté tout seul (fuite, K.O.). Seulement si le jeu ne l'a pas vu."></i>
+        <button class="lien-btn" id="b-retirer">Revenir au jeu normal</button><i class="info" data-info="Retire les Pokémon, objets et CT tirés au hasard. Relancez le jeu ensuite."></i>
+      </div>
+      <div class="rangee" style="margin-top:12px" id="soul-actions">
+        <button class="rouge" id="b-run">Commencer un Soul Link</button>
       </div>
       <div id="form-run" class="cache" style="margin-top:16px;border-top:2.5px dashed var(--gris);padding-top:6px">
-        <div class="ligne-form"><span>Pokémon sauvages</span>
+        <div class="ligne-form"><span>Pokémon sauvages<i class="info" data-info="Les mêmes : vous croisez les mêmes Pokémon aux mêmes endroits. Chacun : différents pour chacun."></i></span>
           <div class="seg" id="seg-alea"><button data-v="">Du jeu</button><button data-v="identique">Au hasard, les mêmes</button><button data-v="chacun">Au hasard, chacun</button></div>
         </div>
-        <div class="ligne-form" id="l-especes"><span>Espèces</span>
+        <div class="ligne-form" id="l-especes"><span>Espèces<i class="info" data-info="Bases : premières formes seulement. Même stade : un Pokémon est remplacé par un autre du même stade d'évolution."></i></span>
           <div class="seg" id="seg-especes"><button data-v="">Toutes</button><button data-v="base">Bases</button><button data-v="stade">Même stade</button></div>
         </div>
         <div class="ligne-form" id="l-hasard"><span>Au hasard aussi</span>
           <div class="chips" id="chips-alea">
-            <button data-k="dresseurs">Dresseurs</button><button data-k="starters">Starters et dons</button>
-            <button data-k="objets">Objets</button><button data-k="ct">Attaques des CT</button>
-            <button data-k="apprenants">CT apprenables</button><button data-k="famille">… suivant l'évolution</button>
-            <button data-k="legendes">Légendaires</button>
+            <button data-k="dresseurs">Dresseurs<i class="info" data-info="Leurs Pokémon, niveaux gardés."></i></button>
+            <button data-k="starters">Starters et gifts<i class="info" data-info="Starters, Pokémon offerts et Pokémon fixes."></i></button>
+            <button data-k="objets">Objets<i class="info" data-info="Objets au sol et cachés, mélangés."></i></button>
+            <button data-k="ct">Attaques des CT<i class="info" data-info="Chaque CT enseigne une autre attaque."></i></button>
+            <button data-k="apprenants">CT apprenables<i class="info" data-info="Quels Pokémon peuvent apprendre chaque CT."></i></button>
+            <button data-k="famille">… suivant l'évolution<i class="info" data-info="Une évolution peut apprendre les CT de sa forme d'avant."></i></button>
+            <button data-k="legendes">Légendaires<i class="info" data-info="Peuvent aussi apparaître à l'état sauvage."></i></button>
           </div>
         </div>
         <div class="ligne-form"><span>Règles</span>
-          <div class="chips" id="chips-regles"><button data-k="doublons">Clause doublons</button><button data-k="dons">Dons à part</button></div>
+          <div class="chips" id="chips-regles">
+            <button data-k="doublons">Clause doublons<i class="info" data-info="Une espèce déjà attrapée ne compte pas comme rencontre."></i></button>
+            <button data-k="dons">Gifts à part<i class="info" data-info="Un Pokémon offert, un œuf ou un fossile forme son propre lien."></i></button>
+          </div>
         </div>
         <div class="resume" id="resume"></div>
-        <div class="rangee" style="margin-top:14px">
-          <button class="rouge" id="b-creer">Créer avec mon ami</button>
+        <div class="rangee" style="margin-top:14px" id="form-boutons">
+          <button class="rouge" id="b-creer">Commencer avec mon ami</button>
           <button class="lien-btn" id="b-annuler">Annuler</button>
+        </div>
+        <div class="confirme cache" id="confirme">
+          <p><b>Recommencer ?</b> Le Soul Link en cours sera abandonné.</p>
+          <div class="rangee"><button class="rouge" id="b-oui">Oui, recommencer</button><button id="b-non">Non</button></div>
         </div>
       </div>
     </section>
   </div>
 </main>
 <div id="toast"></div>
+<div id="bulle"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
 const go = () => window.go.main.App;
-let etat = null, soul = null, assistant = false, etape = 0, confirmer = false, choisirEnCours = false;
+let etat = null, soul = null, assistant = false, etape = 0, choisirEnCours = false;
 const ETAPES = ["pseudo", "azahar", "plugin", "jeu", "fin"];
 const run = { alea: "", especes: "", dresseurs: false, starters: false, objets: false, ct: false, apprenants: false, famille: false, legendes: false, doublons: true, dons: true };
 
@@ -300,9 +342,11 @@ function afficherBord(e) {
   $("soul").classList.toggle("cache", !e.enCours);
   if (e.enCours) {
     $("lien-boite").classList.toggle("cache", !e.lien); $("lien").textContent = e.lien || "";
-    $("etat-partie").textContent = e.mode === "hote" ? (e.lien ? "Envoyez ce lien à votre ami." : "Création du lien…") : "Connecté.";
+    $("etat-partie").textContent = e.refus ? "Connexion refusée." : e.mode === "hote" ? (e.lien ? "Envoyez ce lien à votre ami." : "Création du lien…") : "Connecté.";
+    $("soul").classList.toggle("cache", !!e.refus);
     afficherSoul(e.soul);
   }
+  afficherAlerte(e.enCours ? e.alerte : "");
 }
 
 function afficher(e) {
@@ -335,34 +379,46 @@ function majForm() {
   r.push(!run.alea ? "Pokémon du jeu" : run.alea === "identique" ? "Pokémon au hasard, les mêmes pour vous deux" : "Pokémon au hasard, différents pour chacun");
   if (run.alea) {
     if (run.especes) r.push(run.especes === "base" ? "formes de base" : "même stade");
-    if (run.dresseurs) r.push("dresseurs"); if (run.starters) r.push("starters et dons"); if (run.objets) r.push("objets");
+    if (run.dresseurs) r.push("dresseurs"); if (run.starters) r.push("starters et gifts"); if (run.objets) r.push("objets");
     if (run.ct) r.push("attaques des CT"); if (run.apprenants) r.push(run.famille ? "CT apprenables (suivant l'évolution)" : "CT apprenables");
     if (run.legendes) r.push("légendaires");
   }
-  if (run.doublons) r.push("clause doublons"); if (run.dons) r.push("dons à part");
+  if (run.doublons) r.push("clause doublons"); if (run.dons) r.push("gifts à part");
   $("resume").textContent = r.join(" · ");
-  confirmer = false; $("b-creer").textContent = "Créer avec mon ami";
+  libelleCreer();
+  $("confirme").classList.add("cache"); $("form-boutons").classList.remove("cache");
+}
+function libelleCreer() {
+  const ami = soul && soul.ami ? soul.ami : "mon ami";
+  $("b-creer").textContent = (soul && soul.actif ? "Recommencer avec " : "Commencer avec ") + ami;
 }
 function afficherSoul(s) {
   soul = s;
-  const actif = !!(s && s.actif);
-  $("soul-regles").textContent = actif && s.aleatoire ? "aléatoire" : "";
-  const box = $("soul-etat"); box.innerHTML = "";
-  if (!actif) { box.innerHTML = '<span class="vide">Pas encore de run.</span>'; }
-  else (s.lignes || []).slice(1).forEach(l => {
-    const d = document.createElement("div");
-    let cls = "";
-    if (/^(BLOQUE|AU PC)/.test(l)) cls = "alerte";
-    else if (/RUN TERMINE/.test(l)) cls = "alerte";
-    else if (/: rompu/.test(l)) cls = "rompu";
-    else if (/: en attente/.test(l)) cls = "attente";
-    d.className = cls;
-    d.innerHTML = '<span class="pt"></span>' + esc(l.replace(/^BLOQUE :/, "Bloqué :").replace(/^AU PC :/, "Au PC :").replace(/^RUN TERMINE/, "Run terminé")
-      .replace(/ : (vivant|rompu|en attente) \| /, " · ").replace(/ \| /g, " · ").replace(/ rate\b/g, " raté"));
-    box.appendChild(d);
-  });
+  const actif = !!(s && s.actif), paires = actif ? (s.paires || []) : [];
+  const n = (e) => paires.filter(p => p.etat === e).length;
+  const res = [];
+  if (actif && s.aleatoire) res.push("au hasard");
+  if (n("ok")) res.push(n("ok") + " en vie");
+  if (n("perdu")) res.push(n("perdu") + (n("perdu") > 1 ? " perdues" : " perdue"));
+  $("soul-resume").textContent = res.join(" · ");
+  const box = $("soul-etat");
+  if (!actif) box.innerHTML = '<span class="vide">Pas de Soul Link en cours.</span>';
+  else if (!paires.length) box.innerHTML = '<span class="vide">C\'est parti : vos captures s\'afficheront ici.</span>';
+  else {
+    const nom = (t) => !t ? '<span class="rien">pas encore</span>' : t === "raté" ? '<span class="rien">raté</span>' : `<span class="poke">${esc(t)}</span>`;
+    const mot = { ok: "", attente: '<span class="etiq">en attente</span>', perdu: '<span class="etiq">perdu</span>' };
+    box.innerHTML = `<table class="paires"><tr><th>Lieu</th><th>Vous</th><th>${esc(s.ami || "Ami")}</th><th></th></tr>` +
+      paires.map(p => `<tr class="e-${p.etat}"><td class="lieu">${esc(p.lieu)}</td><td>${nom(p.moi)}</td><td>${nom(p.ami)}</td><td>${mot[p.etat] || ""}<span class="pt"></span></td></tr>`).join("") + "</table>";
+  }
+  const hors = actif ? (s.hors || []) : [];
+  $("soul-hors").classList.toggle("cache", !hors.length);
+  $("soul-hors").innerHTML = hors.length ? "Ne combattent plus : " + esc(hors.join(", ")) +
+    '<i class="info" data-info="Leur partenaire est tombé : ils sont mis à 0 PV dès que vous marchez."></i>' : "";
+  $("soul-fin").classList.toggle("cache", !(actif && s.termine));
+  $("soul-fin-t").textContent = actif && s.termine ? "Soul Link terminé : " + (s.fin || "une équipe est K.O.") : "";
+  $("b-run").textContent = actif ? "Recommencer" : "Commencer un Soul Link";
   $("b-rate").disabled = !actif;
-  $("b-continuer").classList.toggle("cache", !(actif && s.termine));
+  libelleCreer();
 }
 
 function ajouterJournal(l) {
@@ -410,12 +466,31 @@ document.querySelectorAll("#chips-alea button, #chips-regles button").forEach(b 
 });
 $("b-run").onclick = () => { $("form-run").classList.toggle("cache"); majForm(); };
 $("b-annuler").onclick = () => $("form-run").classList.add("cache");
-$("b-creer").onclick = async () => {
-  if (soul && soul.actif && !confirmer) { confirmer = true; $("b-creer").textContent = "Remplacer le run en cours ?"; return; }
-  try { await appel("NouveauRun", optionsRun()); $("form-run").classList.add("cache"); toast("Run créé"); } catch (e) {}
+async function creerRun() {
+  try { await appel("NouveauRun", optionsRun()); $("form-run").classList.add("cache"); toast("Soul Link commencé"); } catch (e) {}
   majForm();
+}
+// Un Soul Link en cours n'est remplacé qu'après une seconde confirmation.
+$("b-creer").onclick = () => {
+  if (soul && soul.actif) { $("form-boutons").classList.add("cache"); $("confirme").classList.remove("cache"); return; }
+  creerRun();
 };
-$("b-rate").onclick = async () => { try { await appel("RencontreRatee"); toast("Rencontre ratée notée"); } catch (e) {} };
+$("b-oui").onclick = creerRun;
+$("b-non").onclick = () => { $("form-run").classList.add("cache"); majForm(); };
+$("b-plus").onclick = () => $("plus").classList.toggle("cache");
+$("b-rate").onclick = async () => { try { const t = await appel("RencontreRatee"); toast(t || "Rencontre ratée notée"); } catch (e) {} };
+
+// Bulles d'info (« i ») : un clic sur le « i » d'un bouton ne le coche pas.
+document.addEventListener("mouseover", (ev) => {
+  const i = ev.target.closest && ev.target.closest(".info"), b = $("bulle");
+  if (!i) { b.classList.remove("vu"); return; }
+  b.textContent = i.dataset.info; b.classList.add("vu");
+  const r = i.getBoundingClientRect(), w = b.offsetWidth, h = b.offsetHeight;
+  b.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+  b.style.top = (r.top - h - 8 < 8 ? r.bottom + 8 : r.top - h - 8) + "px";
+});
+document.addEventListener("click", (ev) => { if (ev.target.closest && ev.target.closest(".info")) ev.stopPropagation(); }, true);
+function afficherAlerte(t) { $("alerte").classList.toggle("cache", !t); $("alerte-t").textContent = t || ""; }
 $("b-continuer").onclick = async () => { try { await appel("ContinuerRun"); } catch (e) {} };
 $("b-retirer").onclick = async () => { try { const t = await appel("RetirerAleatoire"); toast(t || "Jeu normal : relancez le jeu."); } catch (e) {} };
 
@@ -424,6 +499,7 @@ function brancher() {
   window.runtime.EventsOn("journal", ajouterJournal);
   window.runtime.EventsOn("soullink", (j) => { try { afficherSoul(JSON.parse(j)); } catch (e) {} });
   window.runtime.EventsOn("lien", () => rafraichir());
+  window.runtime.EventsOn("alerte", (t) => { afficherAlerte(t); rafraichir(); });
   window.runtime.EventsOn("fin", (err) => { toast(err ? "Partie arrêtée : " + err : "Partie arrêtée"); rafraichir(); });
   window.runtime.EventsOn("copie", (pc) => { $("a-barre").classList.remove("cache"); $("a-barre").firstElementChild.style.width = pc + "%"; });
   window.runtime.EventsOn("copie-fin", (err, nom) => {

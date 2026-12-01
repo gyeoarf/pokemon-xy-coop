@@ -90,7 +90,7 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 	}
 	if run == nil {
 		p.sendSoulLines([]string{"Aucun run Soul Link. Dans la fenetre coop : /soullink nouveau"})
-		p.toWindow(nil, nil)
+		p.toWindow(nil, "", nil)
 		return
 	}
 	if seed := run.SeedFor(me); seed != 0 && p.Randomize != nil {
@@ -142,7 +142,7 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 	}
 	lines := p.soulLines(run, me, team)
 	p.sendSoulLines(lines)
-	p.toWindow(run, lines)
+	p.toWindow(run, me, team)
 	if p.SoulBlock && p.br != nil {
 		line := "SLBLOCK"
 		for _, w := range soullink.Warnings(run, me, team) {
@@ -223,25 +223,69 @@ func (p *Player) soulLines(run *soullink.Run, me string, team []proto.TeamMon) [
 	return lines
 }
 
-// WindowSoul : état du run pour la fenêtre Coop XY (ligne « @soullink <json> » du journal).
+// WindowSoul : état du run pour la fenêtre Coop X/Y (ligne « @soullink <json> » du journal).
 type WindowSoul struct {
-	Actif     bool     `json:"actif"`
-	Nom       string   `json:"nom,omitempty"`
-	Regles    string   `json:"regles,omitempty"`
-	Aleatoire bool     `json:"aleatoire,omitempty"`
-	Termine   bool     `json:"termine,omitempty"`
-	Lignes    []string `json:"lignes,omitempty"`
+	Actif     bool         `json:"actif"`
+	Nom       string       `json:"nom,omitempty"`
+	Regles    string       `json:"regles,omitempty"`
+	Aleatoire bool         `json:"aleatoire,omitempty"`
+	Termine   bool         `json:"termine,omitempty"`
+	Fin       string       `json:"fin,omitempty"` // « l'équipe de Léa est K.O. »
+	Ami       string       `json:"ami,omitempty"`
+	Paires    []WindowPair `json:"paires,omitempty"`
+	Hors      []string     `json:"hors,omitempty"` // mes Pokémon qui ne comptent plus (mis à 0 PV)
+}
+
+// WindowPair : un lieu du run. Moi/Ami : nom du Pokémon, « raté » ou vide (pas encore de rencontre).
+type WindowPair struct {
+	Lieu string `json:"lieu"`
+	Moi  string `json:"moi,omitempty"`
+	Ami  string `json:"ami,omitempty"`
+	Etat string `json:"etat"` // « ok », « attente » ou « perdu »
 }
 
 // toWindow : envoie l'état du run à la fenêtre, seulement s'il a changé.
-func (p *Player) toWindow(run *soullink.Run, lines []string) {
+func (p *Player) toWindow(run *soullink.Run, me string, team []proto.TeamMon) {
 	if !p.Window {
 		return
 	}
 	w := WindowSoul{}
 	if run != nil {
 		w = WindowSoul{Actif: true, Nom: run.Name, Regles: strings.Trim(run.Options(), " []"), Aleatoire: run.Seed != 0,
-			Termine: run.Over, Lignes: lines}
+			Termine: run.Over}
+		if run.Over {
+			w.Fin = "l'équipe de " + p.who(run.OverWhy, me) + " est K.O."
+			if run.OverWhy == me {
+				w.Fin = "votre équipe est K.O."
+			}
+		}
+		for _, pl := range run.Players {
+			if pl != me {
+				w.Ami = p.nameOf(pl)
+			}
+		}
+		for _, loc := range run.Locs() {
+			l := run.Links[loc]
+			wp := WindowPair{Lieu: soullink.Place(loc), Etat: [...]string{"attente", "ok", "perdu"}[l.State]}
+			for _, pl := range run.Players {
+				n := ""
+				switch {
+				case l.Mons[pl] != nil:
+					n = l.Mons[pl].Name
+				case l.Missed[pl]:
+					n = "raté"
+				}
+				if pl == me {
+					wp.Moi = n
+				} else {
+					wp.Ami = n
+				}
+			}
+			w.Paires = append(w.Paires, wp)
+		}
+		for _, x := range soullink.Warnings(run, me, team) {
+			w.Hors = append(w.Hors, x.Name)
+		}
 	}
 	b, _ := json.Marshal(w)
 	if string(b) == p.sl.window {

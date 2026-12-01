@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.9.19, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
+Version de test 0.9.20, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
 Vu dans le vrai jeu : les combats par le salon, le Soul Link automatique (captures, K.O. en combat,
 rencontre ratée, capture envoyée au PC, lien rompu annoncé, blocage à 0 PV gardé après sauvegarde),
 le randomiseur (Pokémon sauvages, dresseurs, starters, CT, objets), l'écran d'équipe de l'ami, et une
@@ -14,11 +14,21 @@ l'autre joueur apparaît et reproduit ses déplacements.
 NOUVEAU DEPUIS LE KIT 0.9.8 : SOUL LINK AUTOMATIQUE ET RANDOMISEUR
 ------------------------------------------------------------------
 Faites une copie de votre sauvegarde avant (voir plus bas). Le plus simple : dans la fenêtre Coop XY,
-une fois la partie lancée, carte « Soul Link » : « Nouveau run » ouvre les choix (Pokémon sauvages du
-jeu ou au hasard, options du randomiseur, règles, résumé), puis « Créer avec mon ami ». L'état du run
-(liens, Pokémon bloqués) s'y affiche, avec « Rencontre ratée », « Continuer le run » (après une fin de
-run) et « Jeu normal » (retire les fichiers tirés au hasard). Les annonces s'affichent aussi en jeu, dans les
-fenêtres du jeu (jusqu'à trois lignes).
+une fois la partie lancée, carte « Soul Link » : « Commencer un Soul Link » ouvre les choix (Pokémon
+sauvages du jeu ou au hasard, options du randomiseur, règles, résumé ; un petit « i » au survol explique
+chaque choix), puis « Commencer avec <ami> ». « Recommencer » remplace un Soul Link en cours, après une
+seconde confirmation. La carte montre chaque lieu avec votre Pokémon et celui de l'ami (en vie, en
+attente, perdu) et ceux qui ne combattent plus. Les rencontres ratées (fuite, K.O.) sont notées seules ;
+le bouton « ⋯ » garde deux secours : noter une rencontre ratée à la main, revenir au jeu normal.
+Les annonces s'affichent aussi en jeu, dans les fenêtres du jeu (jusqu'à trois lignes).
+
+Même version pour les deux : l'hôte refuse un ami dont le kit n'a pas la même version (bandeau rouge
+dans la fenêtre, à partir du kit 0.9.20). X avec Y est permis. Le jeu doit être en version 1.0 : une
+mise à jour installée dans Azahar est signalée par un bandeau rouge.
+
+Pokémon qui suit : le premier Pokémon de l'équipe marche derrière vous (pour les espèces qui ont un
+modèle de carte dans le jeu). Il faut avoir donné le jeu à coop (étape « Votre jeu » de la fenêtre).
+Pour le couper : variable COOP_SUIVEUR=0.
 
 Les mêmes réglages en commandes, dans la zone de discussion (secours) :
   /soullink nouveau                              Soul Link normal

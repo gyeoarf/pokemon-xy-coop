@@ -10,6 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -31,8 +32,11 @@ type Hub struct {
 	// Extra : autres points d'entrée HTTP servis par le même serveur (ex. "/room" pour le salon Azahar).
 	Extra      map[string]http.Handler
 	HostPeerID string
-	Journal    *journal.Journal
-	Log        *log.Logger
+	// App : version du compagnon de l'hôte (« coop/0.9.20 ») ; un joueur avec une autre version est
+	// refusé (protocole commun mais randomiseur, plugin ou règles qui peuvent différer). Vide = pas de contrôle.
+	App     string
+	Journal *journal.Journal
+	Log     *log.Logger
 
 	mu    sync.Mutex
 	conns map[string]*conn
@@ -128,6 +132,14 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 			Message: fmt.Sprintf("Versions différentes : hôte en protocole %d, vous en %d. Mettez les deux compagnons à jour.", proto.Version, hello.Proto)})
 		ws.Write(ctx, websocket.MessageText, msg)
 		ws.Close(websocket.StatusNormalClosure, "version")
+		return
+	}
+	if h.App != "" && hello.App != h.App {
+		msg := proto.MustEncode(proto.TReject, "", proto.Reject{Code: "app",
+			Message: fmt.Sprintf("Pas la même version de Coop X/Y : l'hôte a %s, vous %s. Prenez tous les deux le même kit.", appVer(h.App), appVer(hello.App))})
+		ws.Write(ctx, websocket.MessageText, msg)
+		ws.Close(websocket.StatusNormalClosure, "version")
+		h.Log.Printf("refusé : %s a la version %s (hôte %s)", hello.Name, appVer(hello.App), appVer(h.App))
 		return
 	}
 
@@ -242,4 +254,12 @@ func orUnknown(s string) string {
 		return "?"
 	}
 	return s
+}
+
+// appVer : « coop/0.9.20 » -> « 0.9.20 » (« inconnue » si absent).
+func appVer(a string) string {
+	if a = strings.TrimPrefix(a, "coop/"); a == "" {
+		return "inconnue"
+	}
+	return a
 }

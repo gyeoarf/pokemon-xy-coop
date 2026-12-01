@@ -313,14 +313,14 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	pb.send(`TEAMJ [{"sp":653,"lv":5,"hp":20,"hpmax":20,"name":"Feunnec","ec":21,"met":8},{"sp":1,"name":"Echange","ec":29,"met":12,"ht":true}]`)
 	time.Sleep(300 * time.Millisecond)
 	a.command("soullink nouveau")
-	pb.wait(t, 0, "SLL 1 Don : Bourg Croquis : vivant | Lea Marisson, Moi Feunnec", 5*time.Second)
-	pa.wait(t, 0, "SLL 1 Don : Bourg Croquis : vivant | Moi Marisson, Tom Feunnec", 5*time.Second)
+	pb.wait(t, 0, "SLL 1 Gift : Bourg Croquis : vivant | Lea Marisson, Moi Feunnec", 5*time.Second)
+	pa.wait(t, 0, "SLL 1 Gift : Bourg Croquis : vivant | Moi Marisson, Tom Feunnec", 5*time.Second)
 
 	// K.O. de Marisson chez Léa : le lien rompt, Tom est prévenu en jeu et doit mettre Feunnec au PC.
 	k := pb.n()
 	// Léa garde un Pokémon valide (reçu en échange, hors run) : pas de fin du run.
 	pa.send(`TEAMJ [{"sp":650,"lv":6,"hp":0,"hpmax":22,"name":"Marisson","ec":11,"met":8},{"sp":1,"lv":5,"hp":10,"hpmax":10,"name":"Bulbi","ec":14,"met":12,"ht":true}]`)
-	pb.wait(t, k, "NOTIFY Soul Link : lien rompu a Don : Bourg Croquis (K.O. de Marisson), mets Feunnec au PC", 5*time.Second)
+	pb.wait(t, k, "NOTIFY Soul Link : lien rompu a Gift : Bourg Croquis (K.O. de Marisson), mets Feunnec au PC", 5*time.Second)
 	pb.wait(t, k, "SLL 1 AU PC : Feunnec (lien rompu (K.O. de Marisson))", 5*time.Second)
 
 	// Blocage expérimental (Tom l'a activé) : le pilote reçoit la liste, met Feunnec à 0 PV et le dit.

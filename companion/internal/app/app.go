@@ -26,7 +26,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.9.19"
+var AppVersion = "0.9.20"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -204,6 +204,10 @@ func (p *Player) Run(ctx context.Context) error {
 			p.game = h.Game()
 			p.mu.Unlock()
 			p.client.SetGame(h.Game(), h.GameVer) // pris en compte à la prochaine (re)connexion
+			if h.GameVer != 0 {                   // adresses du jeu relevées sur la 1.0 seulement (X et Y)
+				p.alert(fmt.Sprintf("Mise à jour du jeu détectée (version %d) : Coop X/Y ne marche qu'avec la 1.0. Retirez la mise à jour dans Azahar.", h.GameVer))
+				defer p.notify("Coop : seule la version 1.0 du jeu est prise en charge")
+			}
 			p.status()
 			p.replayToLocal()
 			p.notify("Compagnon connecté") // après les images du jeu : la fenêtre de la notification est là
@@ -379,7 +383,12 @@ func (p *Player) Run(ctx context.Context) error {
 		p.setNear(false)
 		p.status()
 	}
-	cb.OnReject = func(r proto.Reject) { p.Log.Printf("REFUSÉ par l'hôte : %s", r.Message) }
+	cb.OnReject = func(r proto.Reject) {
+		p.Log.Printf("REFUSÉ par l'hôte : %s", r.Message)
+		if p.Window {
+			p.Log.Printf("@refus %s", r.Message) // bandeau de la fenêtre, partie marquée « refusée »
+		}
+	}
 	cb.OnPeerJoin = func(pi proto.PeerInfo) {
 		p.mu.Lock()
 		p.names[pi.PeerID] = pi.Name
