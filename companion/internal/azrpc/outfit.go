@@ -52,16 +52,45 @@ func friendOutfit(model uint16, look []byte) ([]byte, error) {
 	return append([]byte{}, look...), nil
 }
 
-// writeLook écrit {en-tête, pointeur vers la liste, liste} en scratchLook et renvoie son adresse.
+// writeLook écrit {en-tête, pointeur vers la liste, liste} en scratchLook et renvoie son adresse. Les
+// octets d'origine (données de la zone) sont gardés une fois, jusqu'à restoreLook.
 func (c *Client) writeLook(look []byte) (uint32, error) {
-	if len(look) < lookHead || 0x10+len(look)-lookHead > 0x50 {
+	if len(look) < lookHead || 0x10+len(look)-lookHead > lookBlock {
 		return 0, errors.New("apparence de taille inattendue")
+	}
+	c.lookMu.Lock()
+	defer c.lookMu.Unlock()
+	if c.lookOld == nil {
+		old, err := c.Read(scratchLook, lookBlock)
+		if err != nil {
+			return 0, err
+		}
+		c.lookOld = old
 	}
 	blk := make([]byte, 0x10+len(look)-lookHead)
 	copy(blk, look[:lookHead])
 	binary.LittleEndian.PutUint32(blk[lookHead:], scratchLook+0x10)
 	copy(blk[0x10:], look[lookHead:])
-	return scratchLook, c.Write(scratchLook, blk)
+	if err := c.Write(scratchLook, blk); err != nil {
+		c.putBack(scratchLook, c.lookOld)
+		c.lookOld = nil
+		return 0, err
+	}
+	return scratchLook, nil
+}
+
+// restoreLook remet les données de la zone empruntées par writeLook (rien si elles le sont déjà).
+func (c *Client) restoreLook() error {
+	c.lookMu.Lock()
+	defer c.lookMu.Unlock()
+	if c.lookOld == nil {
+		return nil
+	}
+	err := c.putBack(scratchLook, c.lookOld)
+	if err == nil {
+		c.lookOld = nil
+	}
+	return err
 }
 
 func (c *Client) resMgr() (uint32, error) {
@@ -120,7 +149,11 @@ func (c *Client) SpawnGhostOutfit(player Slot, zone uint16, model uint16, look [
 		if err != nil {
 			return g, err
 		}
-		if _, err := c.Call(fnOutfitRequest, rm, p); err != nil {
+		_, err = c.Call(fnOutfitRequest, rm, p)
+		if rerr := c.restoreLook(); err == nil {
+			err = rerr
+		}
+		if err != nil {
 			return g, err
 		}
 		deadline := time.Now().Add(OutfitTimeout)
@@ -155,6 +188,7 @@ func (c *Client) SpawnGhostOutfit(player Slot, zone uint16, model uint16, look [
 			}
 		}
 	}
+	c.dropFailed(addr, GhostIDLook)
 	c.DropForeignGhostSlots(player)
 	c.ReleaseOutfit(model, look)
 	return g, errors.New("le jeu n'a pas construit le personnage de l'ami malgré sa tenue chargée")
@@ -178,5 +212,8 @@ func (c *Client) ReleaseOutfit(model uint16, look []byte) error {
 		return err
 	}
 	_, err = c.Call(fnOutfitRelease, rm, p)
+	if rerr := c.restoreLook(); err == nil {
+		err = rerr
+	}
 	return err
 }

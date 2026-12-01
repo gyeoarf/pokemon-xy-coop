@@ -32,11 +32,12 @@ const (
 	modelTable  = npcMgr + 0x14C0
 	modelResMgr = npcMgr + 0x14B0
 	fnLoadModel = 0x0019AD8C // (gestionnaire de ressources, entrée de la table des modèles)
-	// Apparence passée au jeu : hors des données de la zone (elles étaient abîmées ici avant le 01/12),
-	// dans la fin de .text après la boîte aux lettres de la porte (0x53BFAC), libre jusqu'à 0x53C000
-	// (relevé du Mac). Le chargement d'une tenue est asynchrone : ce bloc doit rester en place, il
-	// n'est donc jamais remis, et il n'appartient qu'à nous.
-	scratchLook = 0x0053BFB0 // 0x10 + 0x40 = 0x50 octets, jusqu'à 0x53C000 exactement
+	// Apparence passée au jeu : 0x50 octets empruntés dans les données de la zone, après l'entrée de
+	// spawn, comme scratch. writeLook garde les octets d'origine, restoreLook les remet juste après
+	// chaque appel (le jeu a recopié l'apparence pendant l'appel, chargement de tenue compris). Essai
+	// du 01/12 en fin de .text (0x53BFB0) : vraie apparence jamais construite et plantage d'Azahar.
+	scratchLook = scratch + 0x40
+	lookBlock   = 0x50
 )
 
 // Entrées de la table des modèles pour le héros (2) et l'héroïne (1), relevées dans le jeu.
@@ -190,6 +191,7 @@ func (c *Client) SpawnGhostLook(player Slot, zone uint16, model uint16, look []b
 			}
 		}
 	}
+	c.dropFailed(addr, GhostIDLook)
 	c.DropForeignGhostSlots(player)
 	return g, errors.New("le jeu n'a pas construit le personnage de l'ami (apparence refusée)")
 }
@@ -233,6 +235,20 @@ func (c *Client) DestroyGhost(g Slot) error {
 		return err
 	}
 	return c.Write(g.Addr+4, []byte{h[0] &^ 1})
+}
+
+// dropFailed retire un personnage dont la création n'a pas abouti (rendu sous un autre identifiant,
+// pas encore construit ou déguisement impossible) : jamais de personnage à moitié construit laissé sur
+// la carte, le jeu le dessinerait et Azahar planterait (relevé du Mac le 01/12, PC 0x0046E814).
+func (c *Client) dropFailed(addr uint32, id uint16) {
+	if addr == 0 {
+		return
+	}
+	h, err := c.Read(addr, 0x10)
+	if err != nil || u32(h) != moveVT || h[4]&1 == 0 || u16(h[0x0C:]) != id {
+		return
+	}
+	c.DestroyGhost(Slot{Addr: addr, EventID: id})
 }
 
 // DropForeignGhostSlots libère les emplacements de fantôme restés sans personnage affiché et dont le

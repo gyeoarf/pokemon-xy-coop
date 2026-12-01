@@ -148,11 +148,13 @@ func (c *Client) SpawnGhost(player Slot, zone uint16, model uint16) (Slot, error
 			return s, nil
 		}
 	}
+	c.dropFailed(addr, GhostID)
 	return g, errors.New("le jeu n'a pas créé le personnage (plus d'emplacement libre ?)")
 }
 
 // spawn appelle la fonction de création du jeu ; look = 0 ou pointeur vers l'apparence (4e argument).
 func (c *Client) spawn(player Slot, zone, model, id uint16, look uint32) (uint32, error) {
+	defer c.restoreLook() // apparence posée par writeLook : remise quoi qu'il arrive (sans effet si déjà fait)
 	if err := c.Calm(player); err != nil {
 		return 0, err
 	}
@@ -184,24 +186,28 @@ func (c *Client) spawn(player Slot, zone, model, id uint16, look uint32) (uint32
 		return 0, err
 	}
 	if err := c.Write(scratch, e); err != nil {
-		c.restoreZone(saved)
+		c.putBack(scratch, saved)
+		c.restoreLook()
 		return 0, err
 	}
 	addr, err := c.Call(fnAddNPC, npcMgr, scratch, uint32(zone), look)
-	if rerr := c.restoreZone(saved); rerr != nil && err == nil {
+	if rerr := c.putBack(scratch, saved); rerr != nil && err == nil {
+		err = rerr
+	}
+	if rerr := c.restoreLook(); rerr != nil && err == nil { // apparence (si writeLook l'a posée)
 		err = rerr
 	}
 	return addr, err
 }
 
-// restoreZone remet les octets de la zone empruntés par spawn, et vérifie en relisant (plusieurs essais :
-// une écriture perdue laisserait le script de la zone abîmé).
-func (c *Client) restoreZone(saved []byte) error {
+// putBack remet des octets empruntés dans les données de la zone et vérifie en relisant (plusieurs
+// essais : une écriture perdue laisserait le script de la zone abîmé).
+func (c *Client) putBack(addr uint32, saved []byte) error {
 	var err error
 	for i := 0; i < 5; i++ {
-		if err = c.Write(scratch, saved); err == nil {
+		if err = c.Write(addr, saved); err == nil {
 			var back []byte
-			if back, err = c.Read(scratch, uint32(len(saved))); err == nil && string(back) == string(saved) {
+			if back, err = c.Read(addr, uint32(len(saved))); err == nil && string(back) == string(saved) {
 				return nil
 			}
 			if err == nil {
@@ -210,7 +216,7 @@ func (c *Client) restoreZone(saved []byte) error {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	return fmt.Errorf("données de la zone non remises : %w", err)
+	return fmt.Errorf("données de la zone non remises en %08X : %w", addr, err)
 }
 
 // SetAnim change l'animation d'un personnage (2 arrêt, 4 marche, 5 course).

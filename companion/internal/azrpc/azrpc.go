@@ -12,6 +12,7 @@ import (
 	"math"
 	"math/rand"
 	"net"
+	"sync"
 	"time"
 )
 
@@ -27,6 +28,9 @@ const (
 type Client struct {
 	conn net.Conn
 	buf  []byte
+	// Octets d'origine des données de la zone sous le bloc d'apparence (writeLook), à remettre.
+	lookMu  sync.Mutex
+	lookOld []byte
 }
 
 func Dial(addr string) (*Client, error) {

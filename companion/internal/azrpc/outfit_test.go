@@ -69,6 +69,10 @@ func TestSpawnGhostOutfit(t *testing.T) {
 	if g.Model != 1 {
 		t.Fatalf("modèle du fantôme annoncé : %d", g.Model)
 	}
+	// Données de la zone empruntées (entrée de création et apparence) : remises à l'identique.
+	if z, _ := c.Read(scratch, uint32(len(zoneScript))); string(z) != string(zoneScript) {
+		t.Fatal("données de la zone non remises après la tenue et la création")
+	}
 	for _, fl := range savedFields {
 		a, _ := c.Read(player.Addr+fl[0], fl[1])
 		b, _ := c.Read(g.Addr+fl[0], fl[1])
@@ -91,5 +95,8 @@ func TestSpawnGhostOutfit(t *testing.T) {
 	}
 	if _, freed := f.Outfits(); len(freed) != 1 || freed[0][3] != 1 {
 		t.Fatalf("tenue libérée : %x", freed)
+	}
+	if z, _ := c.Read(scratch, uint32(len(zoneScript))); string(z) != string(zoneScript) {
+		t.Fatal("données de la zone non remises à la fin")
 	}
 }

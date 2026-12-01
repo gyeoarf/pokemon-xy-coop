@@ -77,6 +77,7 @@ func (c *Client) SpawnFollower(player Slot, zone, model uint16, entry []byte) (S
 			}
 		}
 	}
+	c.dropFailed(addr, FollowerID)
 	return g, errors.New("le jeu n'a pas créé le Pokémon qui suit")
 }
 
