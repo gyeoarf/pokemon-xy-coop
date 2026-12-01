@@ -203,14 +203,15 @@ func prepareConverted(g modelRAM, cost map[uint16]int, want uint16, budget int, 
 // Modes où le héros ne marche pas (octet d'animation du héros, acteur+0x4E, PlayerState.Anim), relevés
 // par le Mac le 01/12 (X 1.0, Flusselles et Route 7) :
 //   - hideAnims : le suiveur disparaît et revient derrière le joueur dès qu'il marche de nouveau. Vélo :
-//     8 arrêt sur le vélo, 9 en roulant, 11 freinage, 6 descente. Surf et montures (Rhinocorne,
-//     Mammochon, Chevroum, Cabriolaine, Lokhlass) pas encore relevés ;
+//     8 arrêt sur le vélo, 9 en roulant, 11 freinage, 6 descente (aussi en quittant l'eau). Surf : 140
+//     tout du long (plage de Yantreizh). Montures (Rhinocorne, Mammochon, Chevroum, Cabriolaine,
+//     Lokhlass de Fluviatile) pas encore relevées ;
 //   - runAnims : il suit en courant. Rollers : 17 patinage, 12 glisse, 24 patinage lent.
 //
 // COOP_SUIVEUR_CACHE et COOP_SUIVEUR_COURSE (nombres séparés par des virgules) en ajoutent sans
 // recompiler.
 var (
-	hideAnims = withAnims(map[uint16]bool{6: true, 8: true, 9: true, 11: true}, os.Getenv("COOP_SUIVEUR_CACHE"))
+	hideAnims = withAnims(map[uint16]bool{6: true, 8: true, 9: true, 11: true, 140: true}, os.Getenv("COOP_SUIVEUR_CACHE"))
 	runAnims  = withAnims(map[uint16]bool{12: true, 17: true, 24: true}, os.Getenv("COOP_SUIVEUR_COURSE"))
 )
 

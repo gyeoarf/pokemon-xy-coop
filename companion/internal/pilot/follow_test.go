@@ -280,7 +280,7 @@ func TestTrailPlaceModes(t *testing.T) {
 }
 
 func TestDefaultAnims(t *testing.T) {
-	for _, v := range []uint16{6, 8, 9, 11} {
+	for _, v := range []uint16{6, 8, 9, 11, 140} {
 		if !hideAnims[v] || runAnims[v] {
 			t.Fatalf("vélo %d : caché attendu", v)
 		}
