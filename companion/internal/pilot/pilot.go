@@ -997,7 +997,8 @@ func run(ctx context.Context, o Options) error {
 							fits = false
 							lg.Printf("Pokémon qui suit l'ami : table des modèles illisible : %v", err)
 						} else if !fits {
-							ffolFails = 3 // pas de nouvel essai sur cette carte
+							ffolFails = 3                               // pas de nouvel essai sur cette carte
+							send(fmt.Sprintf("FFOLMEM %d", fm.Species)) // le joueur est prévenu en jeu
 							lg.Printf("Pokémon qui suit l'ami : modèle %04X pas chargé : plus assez de mémoire sur cette carte (%d Ko déjà pris par les modèles convertis, limite %d Ko) ; il reviendra après un changement de zone", want, used>>10, budget>>10)
 						}
 					}

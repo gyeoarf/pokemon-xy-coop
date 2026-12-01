@@ -136,3 +136,18 @@ func (p *Player) sendGhostFol(force bool) {
 		p.br.Send(line)
 	}
 }
+
+// friendFolTooBig : le jeu n'a pas assez de mémoire sur cette carte pour le Pokémon qui suit l'ami en
+// plus du nôtre (deux gros modèles convertis : gel au-delà de 2 Mo, mesuré par le Mac le 01/12). Dit
+// en jeu au plus une fois toutes les 10 minutes.
+func (p *Player) friendFolTooBig() {
+	p.mu.Lock()
+	say := time.Since(p.ffolMemSaid) > 10*time.Minute
+	if say {
+		p.ffolMemSaid = time.Now()
+	}
+	p.mu.Unlock()
+	if say {
+		p.notify("Pokemon de l'ami pas affiche ici : trop lourd avec le votre")
+	}
+}

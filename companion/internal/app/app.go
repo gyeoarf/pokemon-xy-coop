@@ -95,6 +95,7 @@ type Player struct {
 	near                 bool
 	friendFolHidden      bool   // l'ami a caché son Pokémon qui suit
 	ghostFol             string // dernière ligne GHOSTFOL envoyée au pilote
+	ffolMemSaid          time.Time
 	chat                 chatHistory
 	helpOnce             sync.Once
 	rtt                  time.Duration
@@ -310,6 +311,8 @@ func (p *Player) Run(ctx context.Context) error {
 				if len(args) >= 1 {
 					p.soulRefused(args[0])
 				}
+			case "FFOLMEM": // le Pokémon qui suit l'ami ne tient pas en mémoire avec le nôtre sur cette carte
+				p.friendFolTooBig()
 			case "FOLLOWTOGGLE": // menu Coop du plugin : cacher ou montrer son Pokémon qui suit
 				p.setFollower(!FollowerHidden(p.Dir))
 			case "SLMISS": // menu Soul Link du plugin : rencontre ratée ici
