@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -289,6 +290,9 @@ func Run(ctx context.Context, o Options) error {
 	var lastLook string
 	lookRefused := false // remis à faux à chaque changement de carte
 	var lastLookSent time.Time
+	var settle azrpc.Slot // joueur candidat après un changement de carte (voir settleDelay)
+	var settleZone uint16
+	var settleSince time.Time
 	var mapSince, lastSpawnTry time.Time // création du fantôme : carte stable depuis 700 ms, un essai toutes les 2 s
 	var friendHereSince time.Time
 	var loaded map[uint16]bool // modèles présents sur la carte (un modèle absent fige le jeu)
@@ -363,6 +367,20 @@ func Run(ctx context.Context, o Options) error {
 				time.Sleep(50 * time.Millisecond)
 				continue
 			}
+			// Carte vraiment chargée : le même personnage du joueur, dans la même zone, avec la main
+			// (ni menu, ni scène, ni chargement) depuis settleDelay. Avant, un emplacement de l'ancienne
+			// carte ou de la nouvelle encore en construction passait pour le joueur (« joueur en 9 » à
+			// Illumis en sortant du Centre en courant, le 01/12) et les appels qui suivaient figeaient le jeu.
+			z, zerr := rd.Zone()
+			if zerr != nil || player.Addr != settle.Addr || player.Actor != settle.Actor || z != settleZone || wr.Calm(player) != nil {
+				settle, settleZone, settleSince = player, z, time.Now()
+			}
+			if time.Since(settleSince) < settleDelay {
+				havePlayer = false
+				time.Sleep(50 * time.Millisecond)
+				continue
+			}
+			settle = azrpc.Slot{}
 			if warned {
 				lg.Printf("joueur retrouvé")
 			}
@@ -476,7 +494,7 @@ func Run(ctx context.Context, o Options) error {
 				folWant, folFails, memWhy = want, 0, ""
 			}
 			if !haveFol && !relPending && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
-				time.Since(mapSince) > 1500*time.Millisecond && time.Since(folTry) > 5*time.Second {
+				time.Since(mapSince) > 1500*time.Millisecond && time.Since(folTry) > 5*time.Second && wr.Calm(player) == nil {
 				folTry = time.Now()
 				fits, at := true, -1
 				if _, c := o.FollowerCost[want]; c {
@@ -506,10 +524,18 @@ func Run(ctx context.Context, o Options) error {
 					} else {
 						f, err = wr.SpawnFollower(player, st.Zone, want, o.FieldModels[want])
 					}
-					if err != nil {
+					switch {
+					case errors.Is(err, azrpc.ErrNotCalm):
+						// Le joueur a repris un menu, une porte ou un combat entre-temps : nouvel essai plus tard.
+					case errors.Is(err, azrpc.ErrNotRun):
+						// Le jeu n'a pas exécuté l'appel (chargement) : plus aucun appel tant que la carte
+						// n'est pas de nouveau stable.
+						havePlayer = false
+						lg.Printf("Pokémon qui suit : le jeu n'était pas prêt, nouvel essai quand la carte sera stable")
+					case err != nil:
 						folFails++
 						lg.Printf("Pokémon qui suit impossible ici : %v", err)
-					} else {
+					default:
 						fol, haveFol, folModel, folTrail = f, true, want, trail{}
 						if at >= 0 {
 							lg.Printf("Pokémon qui suit créé (modèle %04X, à la place %d de la table)", want, at)

@@ -189,6 +189,18 @@ func (f *Fake) SetMon(i int, m FakeMon) {
 	f.writeMon(i, m)
 }
 
+// SetBusy : le jeu retire la main au joueur (chargement de carte, menu, scène). Une création de
+// personnage demandée à ce moment fige le jeu simulé.
+func (f *Fake) SetBusy(v bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b := byte(0)
+	if v {
+		b = 1
+	}
+	f.write(busyFlag, []byte{b})
+}
+
 // SetStill : le joueur simulé s'arrête (combat, menu) ou repart.
 func (f *Fake) SetStill(v bool) {
 	f.mu.Lock()
@@ -274,6 +286,10 @@ func (f *Fake) frame() {
 			}
 		}
 	case fnAddNPC:
+		if f.read(busyFlag, 1)[0] != 0 {
+			f.frozen = true // création pendant un chargement de carte : gel vu à Illumis le 01/12
+			return
+		}
 		if r0 == npcMgr && f.created == 0 {
 			e := f.read(r1, 0x30)
 			m := le.Uint16(e[2:])

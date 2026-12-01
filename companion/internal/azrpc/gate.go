@@ -96,7 +96,30 @@ func (c *Client) Call(fn uint32, args ...uint32) (uint32, error) {
 		time.Sleep(2 * time.Millisecond)
 	}
 	c.Write(gateMbox, []byte{0, 0, 0, 0})
-	return 0, errors.New("appel non exécuté par le jeu (jeu en pause ou en chargement ?)")
+	return 0, ErrNotRun
+}
+
+// ErrNotRun : la porte d'appel n'a pas tourné à temps (jeu en pause, figé ou en train de charger).
+var ErrNotRun = errors.New("appel non exécuté par le jeu (jeu en pause ou en chargement ?)")
+
+// ErrNotCalm : appel refusé parce que le joueur n'a pas la main sur une carte chargée.
+var ErrNotCalm = errors.New("le jeu n'est pas prêt (changement de carte, menu, combat ou scène)")
+
+// Calm dit si l'on peut appeler sans risque une fonction de création ou de chargement du jeu : le
+// personnage du joueur est toujours celui de la carte chargée, le jeu ne lui a pas retiré la main
+// (Busy) et aucun processus (combat, scène, menu) ne tourne. Gel vu le 01/12 à Illumis en sortant du
+// Centre Pokémon en courant : un chargement de modèle lancé pendant que la carte se chargeait encore.
+func (c *Client) Calm(player Slot) error {
+	if !c.Alive(player) {
+		return ErrNotCalm
+	}
+	if busy, err := c.Busy(); err != nil || busy {
+		return ErrNotCalm
+	}
+	if k, _, err := c.Proc(); err != nil || k != ProcFree {
+		return ErrNotCalm
+	}
+	return nil
 }
 
 // SpawnGhost crée un personnage neuf (modèle donné, immobile) sur la carte courante.
@@ -126,6 +149,9 @@ func (c *Client) SpawnGhost(player Slot, zone uint16, model uint16) (Slot, error
 
 // spawn appelle la fonction de création du jeu ; look = 0 ou pointeur vers l'apparence (4e argument).
 func (c *Client) spawn(player Slot, zone, model, id uint16, look uint32) (uint32, error) {
+	if err := c.Calm(player); err != nil {
+		return 0, err
+	}
 	t, err := c.Read(player.Addr+0x94, 12)
 	if err != nil {
 		return 0, err
