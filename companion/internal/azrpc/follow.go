@@ -100,3 +100,124 @@ func (c *Client) LoadedModels() ([]uint16, error) {
 	}
 	return out, nil
 }
+
+// Déchargement d'un modèle ajouté par coop (relevé et validé par le fil du Mac le 01/12, X 1.0) :
+// le gestionnaire de ressources ([MGR+0x14B0]) a 33 emplacements de 0x90 octets à +0x40, chacun pointant
+// (u32 +0) vers une fiche de 0x28 octets : +0 numéro de modèle, +0x10 données, +0x14 état (3 chargé),
+// +0x1C demande, +0x20 entrée de la table de zone. La demande 4 fait libérer les données par le jeu à
+// l'image suivante. L'entrée de la table de zone reste en place (les fiches pointent dessus) : on la
+// réutilise pour le modèle suivant avec LoadModelAt.
+const (
+	resSlots    = 33
+	resSlotBase = 0x40
+	resSlotSize = 0x90
+)
+
+// UnloadModel libère un modèle chargé (seulement ceux ajoutés par coop, jamais ceux de la carte) et
+// renvoie l'index de son entrée dans la table de zone (-1 s'il n'était pas chargé). L'acteur qui
+// l'utilise doit avoir été détruit avant.
+func (c *Client) UnloadModel(model uint16) (int, error) {
+	rb, err := c.Read(modelResMgr, 4)
+	if err != nil {
+		return -1, err
+	}
+	rm := u32(rb)
+	if rm == 0 {
+		return -1, errors.New("gestionnaire des modèles absent")
+	}
+	slots, err := c.Read(rm+resSlotBase, resSlots*resSlotSize)
+	if err != nil {
+		return -1, err
+	}
+	for i := 0; i < resSlots; i++ {
+		p := u32(slots[i*resSlotSize:])
+		if p == 0 {
+			continue
+		}
+		f, err := c.Read(p, 0x28)
+		if err != nil {
+			return -1, err
+		}
+		if u32(f) != uint32(model) || f[0x14] == 0 {
+			continue
+		}
+		idx := -1
+		if e := u32(f[0x20:]); e >= modelTable && (e-modelTable)%0x18 == 0 && (e-modelTable)/0x18 < 32 {
+			idx = int((e - modelTable) / 0x18)
+		}
+		if err := c.Write(p+0x1C, []byte{4}); err != nil {
+			return -1, err
+		}
+		freed := false
+		for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); {
+			time.Sleep(50 * time.Millisecond)
+			d, err := c.Read(p+0x10, 4)
+			if err != nil {
+				return -1, err
+			}
+			if u32(d) == 0 {
+				freed = true
+				break
+			}
+		}
+		if !freed {
+			return -1, errors.New("le jeu n'a pas libéré le modèle")
+		}
+		if err := c.Write(rm+resSlotBase+uint32(i*resSlotSize), make([]byte, resSlotSize)); err != nil {
+			return -1, err
+		}
+		return idx, nil
+	}
+	return -1, nil
+}
+
+// LoadModelAt réécrit l'entrée idx de la table de zone (celle d'un modèle déchargé) et charge ce modèle
+// à sa place, sans toucher aux autres entrées ni au compteur.
+func (c *Client) LoadModelAt(idx int, entry []byte) error {
+	if len(entry) != 0x18 {
+		return errors.New("entrée de modèle inattendue")
+	}
+	nb, err := c.Read(modelCount, 4)
+	if err != nil {
+		return err
+	}
+	if idx < 0 || idx >= int(u32(nb)) || idx >= 32 {
+		return errors.New("place de la table des modèles invalide")
+	}
+	addr := uint32(modelTable + 0x18*idx)
+	if err := c.Write(addr, entry); err != nil {
+		return err
+	}
+	rm, err := c.Read(modelResMgr, 4)
+	if err != nil {
+		return err
+	}
+	_, err = c.Call(fnLoadModel, u32(rm), addr)
+	return err
+}
+
+// ModelAt : numéro de modèle de l'entrée idx de la table de zone (0 si hors de la table).
+func (c *Client) ModelAt(idx int) (uint16, error) {
+	nb, err := c.Read(modelCount, 4)
+	if err != nil {
+		return 0, err
+	}
+	if idx < 0 || idx >= int(u32(nb)) || idx >= 32 {
+		return 0, nil
+	}
+	d, err := c.Read(modelTable+uint32(0x18*idx), 2)
+	if err != nil {
+		return 0, err
+	}
+	return binary.LittleEndian.Uint16(d), nil
+}
+
+// SpawnFollowerAt : comme SpawnFollower, mais charge le modèle à la place idx de la table (entrée d'un
+// modèle déchargé) au lieu d'en ajouter une.
+func (c *Client) SpawnFollowerAt(player Slot, zone, model uint16, entry []byte, idx int) (Slot, error) {
+	if err := c.LoadModelAt(idx, entry); err != nil {
+		return Slot{}, err
+	}
+	time.Sleep(1500 * time.Millisecond)
+	return c.SpawnFollower(player, zone, model, entry)
+}

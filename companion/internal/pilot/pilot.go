@@ -264,7 +264,8 @@ func Run(ctx context.Context, o Options) error {
 	var folTrail trail
 	var folTry, folAnimTry time.Time
 	folFails := 0
-	folWhy := "" // dernière raison donnée dans le journal (pas de Pokémon qui suit, ou lequel)
+	folWhy := ""       // dernière raison donnée dans le journal (pas de Pokémon qui suit, ou lequel)
+	var conv convSlots // places des modèles convertis déchargés
 	var ghostWrites, failures int
 	var noPlayerSince time.Time
 	warned := false
@@ -448,25 +449,29 @@ func Run(ctx context.Context, o Options) error {
 					wr.DestroyGhost(fol)
 				}
 				haveFol, folAnim = false, 0
+				if _, c := o.FollowerCost[folModel]; c && want != folModel {
+					if err := conv.release(wr, folModel); err != nil {
+						lg.Printf("Pokémon qui suit : modèle %04X non libéré : %v", folModel, err)
+					}
+				}
 			}
 			if !haveFol && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
 				time.Since(mapSince) > 1500*time.Millisecond && time.Since(folTry) > 5*time.Second {
 				folTry = time.Now()
-				fits := true
-				if _, conv := o.FollowerCost[want]; conv {
+				fits, at := true, -1
+				if _, c := o.FollowerCost[want]; c {
 					budget := o.FollowerBudget
 					if budget <= 0 {
 						budget = FollowerBudget
 					}
-					loaded, err := rd.LoadedModels()
-					used := 0
-					if err == nil {
-						fits, used = convertedFits(loaded, o.FollowerCost, want, budget)
-					} else {
+					var used int
+					var err error
+					at, fits, used, err = conv.prepare(wr, o.FollowerCost, want, budget, lg.Printf)
+					if err != nil {
 						fits = false
-					}
-					if !fits {
-						why := fmt.Sprintf("aucun ici (modèle %04X : plus assez de mémoire sur cette carte, %d Ko déjà pris ; il reviendra après un changement de zone)", want, used>>10)
+						lg.Printf("Pokémon qui suit : table des modèles illisible : %v", err)
+					} else if !fits {
+						why := fmt.Sprintf("aucun ici (modèle %04X : plus assez de mémoire sur cette carte, %d Ko déjà pris)", want, used>>10)
 						if why != folWhy {
 							folWhy = why
 							lg.Printf("Pokémon qui suit : %s", why)
@@ -474,12 +479,23 @@ func Run(ctx context.Context, o Options) error {
 					}
 				}
 				if fits { // sinon rien : pas de chargement qui risquerait de figer le jeu
-					if f, err := wr.SpawnFollower(player, st.Zone, want, o.FieldModels[want]); err != nil {
+					var f azrpc.Slot
+					var err error
+					if at >= 0 {
+						f, err = wr.SpawnFollowerAt(player, st.Zone, want, o.FieldModels[want], at)
+					} else {
+						f, err = wr.SpawnFollower(player, st.Zone, want, o.FieldModels[want])
+					}
+					if err != nil {
 						folFails++
 						lg.Printf("Pokémon qui suit impossible ici : %v", err)
 					} else {
 						fol, haveFol, folModel, folTrail = f, true, want, trail{}
-						lg.Printf("Pokémon qui suit créé (modèle %04X)", want)
+						if at >= 0 {
+							lg.Printf("Pokémon qui suit créé (modèle %04X, à la place %d de la table)", want, at)
+						} else {
+							lg.Printf("Pokémon qui suit créé (modèle %04X)", want)
+						}
 					}
 				}
 			}

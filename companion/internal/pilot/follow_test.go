@@ -105,3 +105,63 @@ func TestConvertedFits(t *testing.T) {
 		t.Error("taille inconnue comptée trop petite")
 	}
 }
+
+// fakeRAM : table de la carte et modèles chargés, comme dans le jeu.
+type fakeRAM struct {
+	table    []uint16
+	loaded   map[uint16]bool
+	unloaded []uint16
+}
+
+func (f *fakeRAM) LoadedModels() ([]uint16, error) { return append([]uint16{}, f.table...), nil }
+func (f *fakeRAM) ModelAt(i int) (uint16, error) {
+	if i >= len(f.table) {
+		return 0, nil
+	}
+	return f.table[i], nil
+}
+func (f *fakeRAM) UnloadModel(m uint16) (int, error) {
+	if !f.loaded[m] {
+		return -1, nil
+	}
+	delete(f.loaded, m)
+	f.unloaded = append(f.unloaded, m)
+	for i, x := range f.table {
+		if x == m {
+			return i, nil
+		}
+	}
+	return -1, nil
+}
+
+func TestConvSlots(t *testing.T) {
+	cost := map[uint16]int{0x1800: 800 << 10, 0x1801: 900 << 10, 0x1802: 700 << 10}
+	g := &fakeRAM{table: []uint16{1, 0x1009, 0x1800}, loaded: map[uint16]bool{1: true, 0x1009: true, 0x1800: true}}
+	var c convSlots
+	nolog := func(string, ...any) {}
+	// 0x1801 voulu : 0x1800 est libéré, sa place (2) est réutilisée.
+	at, ok, _, err := c.prepare(g, cost, 0x1801, 2<<20, nolog)
+	if err != nil || !ok || at != 2 || len(g.unloaded) != 1 || g.unloaded[0] != 0x1800 {
+		t.Fatalf("at=%d ok=%v unloaded=%v err=%v", at, ok, g.unloaded, err)
+	}
+	g.table[2], g.loaded[0x1801] = 0x1801, true // LoadModelAt
+	// Le même encore : déjà chargé, rien à libérer.
+	if at, ok, _, _ := c.prepare(g, cost, 0x1801, 2<<20, nolog); at != -1 || !ok || len(g.unloaded) != 1 {
+		t.Fatalf("déjà chargé : at=%d ok=%v", at, ok)
+	}
+	// Retour à un modèle du jeu : coop libère 0x1801 (release), sa place reste libre et son numéro écrit.
+	if err := c.release(g, 0x1801); err != nil || len(c.free) != 1 || c.free[0].idx != 2 {
+		t.Fatalf("release : %v %v", c.free, err)
+	}
+	// 0x1801 de nouveau : l'entrée périmée n'est pas comptée comme chargée, sa place est reprise.
+	at, ok, used, _ := c.prepare(g, cost, 0x1801, 2<<20, nolog)
+	if at != 2 || !ok || used != 0 {
+		t.Fatalf("entrée périmée : at=%d ok=%v used=%d", at, ok, used)
+	}
+	// Table remise à zéro par le jeu : les places retenues sont oubliées.
+	c.free = []freeSlot{{2, 0x1802}}
+	g.table = []uint16{1}
+	if at, ok, _, _ := c.prepare(g, cost, 0x1802, 2<<20, nolog); at != -1 || !ok || len(c.free) != 0 {
+		t.Fatalf("table remise à zéro : at=%d free=%v", at, c.free)
+	}
+}

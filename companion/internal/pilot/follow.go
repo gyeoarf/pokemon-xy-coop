@@ -113,6 +113,93 @@ func convertedFits(loaded []uint16, cost map[uint16]int, want uint16, budget int
 	return used+size(want) <= budget, used
 }
 
+// Modèles convertis : coop libère ceux qu'il a chargés dès que le Pokémon de tête change (déchargement
+// relevé par le fil du Mac le 01/12) et réutilise leur place dans la table de la carte.
+
+// freeSlot : entrée de la table de la carte dont le modèle a été déchargé (le numéro y reste écrit).
+type freeSlot struct {
+	idx   int
+	model uint16
+}
+
+// modelRAM : ce dont la gestion des modèles convertis a besoin du jeu (azrpc.Client).
+type modelRAM interface {
+	LoadedModels() ([]uint16, error)
+	ModelAt(idx int) (uint16, error)
+	UnloadModel(model uint16) (int, error)
+}
+
+type convSlots struct{ free []freeSlot }
+
+// release décharge un modèle converti et retient sa place.
+func (c *convSlots) release(g modelRAM, m uint16) error {
+	idx, err := g.UnloadModel(m)
+	if err == nil && idx >= 0 {
+		c.free = append(c.free, freeSlot{idx, m})
+	}
+	return err
+}
+
+// prepare, avant de charger le modèle converti want : oublie les places dont l'entrée a changé (table
+// remise à zéro), décharge les autres modèles convertis encore chargés, vérifie la mémoire. Renvoie la
+// place à réutiliser (-1 : déjà chargé, ou ajouter une entrée), ok, et la mémoire déjà prise.
+func (c *convSlots) prepare(g modelRAM, cost map[uint16]int, want uint16, budget int, logf func(string, ...any)) (int, bool, int, error) {
+	var keep []freeSlot
+	for _, f := range c.free {
+		if m, err := g.ModelAt(f.idx); err == nil && m == f.model {
+			keep = append(keep, f)
+		}
+	}
+	c.free = keep
+	loaded, err := g.LoadedModels()
+	if err != nil {
+		return -1, false, 0, err
+	}
+	stale := map[int]bool{}
+	for _, f := range c.free {
+		stale[f.idx] = true
+	}
+	var live []uint16
+	for i, m := range loaded {
+		if stale[i] {
+			continue
+		}
+		if _, conv := cost[m]; conv && m != want {
+			if err := c.release(g, m); err != nil {
+				return -1, false, 0, err
+			}
+			logf("Pokémon qui suit : modèle %04X libéré", m)
+			continue
+		}
+		live = append(live, m)
+	}
+	ok, used := convertedFits(live, cost, want, budget)
+	if !ok {
+		return -1, false, used, nil
+	}
+	for _, m := range live {
+		if m == want {
+			return -1, true, used, nil
+		}
+	}
+	pick := -1
+	for i, f := range c.free {
+		if f.model == want {
+			pick = i
+			break
+		}
+	}
+	if pick < 0 && len(c.free) > 0 {
+		pick = 0
+	}
+	if pick < 0 {
+		return -1, true, used, nil
+	}
+	idx := c.free[pick].idx
+	c.free = append(c.free[:pick], c.free[pick+1:]...)
+	return idx, true, used, nil
+}
+
 // followDist : une case (les cases font 18 unités : voir NEAR) ; teleport : saut qui n'est pas une
 // marche (porte, carte, vol).
 const (
