@@ -10,7 +10,7 @@ async function page(b, st) {
   await p.addInitScript(([st, png]) => {
     window.appels = [];
     window.runtime = { EventsOn(n, f) { (window.ev = window.ev || {})[n] = f; } };
-    const A = { Etat: async () => st, NouveauRun: async (o) => { appels.push(o); }, ArreterRun: async () => { appels.push("arreter"); }, ReprendreRun: async () => { appels.push("reprendre"); }, PreparerSuiveurs: async () => { appels.push("suiveurs"); }, Icones: async (l) => Object.fromEntries(l.map(x => [x, png])) };
+    const A = { Etat: async () => st, NouveauRun: async (o) => { appels.push(o); }, ArreterRun: async () => { appels.push("arreter"); }, ReprendreRun: async () => { appels.push("reprendre"); }, PreparerSuiveurs: async () => { appels.push("suiveurs"); }, BasculerSuiveur: async () => { appels.push("bascule"); return !st.suiveurCache; }, Icones: async (l) => Object.fromEntries(l.map(x => [x, png])) };
     window.go = { main: { App: A } };
   }, [st, PNG]);
   p.on('pageerror', e => { console.log('ERREUR JS', e.message); process.exitCode = 1; });
@@ -74,6 +74,14 @@ async function page(b, st) {
   p = await page(b, {...base, enCours:false, suiveurs:"erreur", suiveursMsg:"un autre mod remplace déjà a/0/2/1"});
   await p.click('.puce.ko'); await p.waitForTimeout(50);
   assert((await p.evaluate(() => appels)).includes("suiveurs"), "erreur : un clic relance");
+  await p.close();
+  // Pokémon qui suit : la pastille le cache ou le fait revenir ; un changement fait dans le jeu suit.
+  p = await page(b, {...base, suiveurs:"pret", suiveursNb:700});
+  assert((await p.textContent('#puce-suiveur')).includes("Pokémon qui suit") && !(await p.textContent('#puce-suiveur')).includes("caché"), "suiveur montré");
+  await p.click('#puce-suiveur'); await p.waitForTimeout(50);
+  assert((await p.evaluate(() => appels)).includes("bascule") && (await p.textContent('#puce-suiveur')).includes("caché"), "un clic le cache");
+  await p.evaluate(() => ev.suiveur(false)); await p.waitForTimeout(50);
+  assert(!(await p.textContent('#puce-suiveur')).includes("caché"), "montré depuis le menu du jeu : la fenêtre suit");
   await p.close();
   await b.close();
 })();

@@ -186,6 +186,10 @@ namespace CTRPluginFramework
 
         MenuEntry *nearMenu = new MenuEntry("Menu du joueur (A devant l'ami)", NearWatch,
             "Touche A devant le personnage de l'ami : equipe, messages, emotes, Soul Link.");
+        // Pokemon qui suit : cache ou montre (Coop XY garde le reglage et previent en jeu).
+        MenuEntry *follow = new MenuEntry("Pokemon qui suit : cacher / montrer", nullptr,
+            [](MenuEntry *) { LocalLink::SendLine("FOLLOWTOGGLE"); },
+            "Cache votre Pokemon qui vous suit, ou le fait revenir.\nLe reglage est garde pour les prochaines parties.");
         MenuFolder *coop = new MenuFolder("Ami", "Acces direct, sans aller voir l'ami.");
         *coop += new MenuEntry("Voir son equipe", nullptr, [](MenuEntry *) { TeamScreen::Show(); });
         *coop += new MenuEntry("Voir son equipe (texte)", nullptr, [](MenuEntry *) { ShowTeam(); },
@@ -196,6 +200,7 @@ namespace CTRPluginFramework
             "Liens du run, Pokemon a mettre au PC, rencontre ratee.");
 
         *menu += nearMenu;
+        *menu += follow;
         *menu += coop;
         *menu += hud;
         *menu += details;

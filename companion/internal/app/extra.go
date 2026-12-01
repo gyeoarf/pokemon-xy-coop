@@ -184,7 +184,8 @@ func helpText() string {
 		"/soullink nouveau : nouveau run avec l'ami (clause doublons et dons à part ; « /soullink nouveau sans-doublons dons-au-lieu » pour les retirer ;\n" +
 		"  « aleatoire » : Pokémon sauvages tirés au hasard, les mêmes pour les deux ; « aleatoire-chacun » : différents pour chacun ;\n" +
 		"  avec « base » (formes de base seulement), « stade » (même stade d'évolution), « legendaires » (légendaires possibles), « dresseurs », « starters » (starters, dons et Pokémon fixes), « ct » (contenu des CT), « objets » (objets au sol et cachés mélangés), « apprenants » (qui peut apprendre chaque CT) ou « apprenants-famille » (pareil, gardé par les évolutions), « talents » ou « talents-famille », « attaques » (attaques apprises par niveau), « fixes-inchanges » ou « fixes-legendaires » (légendaires fixes, avec starters), « megas-gardees » ou « megas-echange » (Pokémon de dresseur qui méga-évoluent) ; « sans-sauvages » garde les Pokémon sauvages du jeu) ;\n" +
-		"/soullink rate : rencontre ratée sur la carte où vous êtes ; /soullink continuer : poursuivre un run terminé ; /aide : cette aide"
+		"/soullink rate : rencontre ratée sur la carte où vous êtes ; /soullink continuer : poursuivre un run terminé ;\n" +
+		"/suiveur cacher ou /suiveur montrer : votre Pokémon qui suit (aussi dans le menu Coop du jeu, touche Select) ; /aide : cette aide"
 }
 
 // soulLinkStatus : état du dernier run Soul Link, recalculé depuis le journal.

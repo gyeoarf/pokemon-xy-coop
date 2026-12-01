@@ -63,6 +63,7 @@ input:focus, select:focus { outline: 3px solid #ffd9cf; }
   color: #fff; font-size: 12px; background: var(--vert); }
 .puce.ko .rond { background: var(--rouge); } .puce.ko { cursor: pointer; }
 .puce.attente .rond { background: var(--jaune); }
+.puce.bascule { cursor: pointer; }
 #suiv-barre { margin: -8px 0 16px; max-width: none; }
 .choix { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 600px) { .choix { grid-template-columns: 1fr; } }
@@ -382,12 +383,17 @@ function afficherSuiveurs(e) {
   const st = e.suiveurs;
   if (!st) { $("suiv-barre").classList.add("cache"); return; }
   if (st === "absent" && !suivLance && jeuOk(e)) { suivLance = true; appel("PreparerSuiveurs").catch(() => {}); }
-  const s = puce(st === "pret", st === "pret" ? "Pokémon qui suit" : st === "erreur" ? "Pokémon qui suit : à refaire" : "Pokémon qui suit : préparation " + (e.suiveursPct || 0) + " %",
+  const s = puce(st === "pret", st === "pret" ? (e.suiveurCache ? "Pokémon qui suit : caché" : "Pokémon qui suit") : st === "erreur" ? "Pokémon qui suit : à refaire" : "Pokémon qui suit : préparation " + (e.suiveursPct || 0) + " %",
     st === "erreur" ? async () => { try { await appel("PreparerSuiveurs"); } catch (x) {} rafraichir(); } : null);
   if (st === "encours" || st === "absent") { s.classList.remove("ko"); s.classList.add("attente"); s.querySelector(".rond").textContent = "…"; }
+  if (st === "pret") {
+    s.id = "puce-suiveur"; s.classList.add("bascule"); s.title = e.suiveurCache ? "Le faire revenir" : "Le cacher";
+    if (e.suiveurCache) { s.classList.add("attente"); s.querySelector(".rond").textContent = "–"; }
+    s.onclick = async () => { try { etat.suiveurCache = await appel("BasculerSuiveur"); } catch (x) {} afficherBord(etat); };
+  }
   const info = document.createElement("i"); info.className = "info";
   info.dataset.info = st === "erreur" ? (e.suiveursMsg || "La préparation a échoué.") + " Cliquez pour réessayer."
-    : st === "pret" ? e.suiveursNb + " Pokémon peuvent vous suivre. Relancez le jeu une fois s'il était ouvert pendant la préparation."
+    : st === "pret" ? e.suiveursNb + " Pokémon peuvent vous suivre. Cliquez pour le cacher ou le faire revenir, même en jeu (aussi dans le menu Coop du jeu, touche Select)."
     : "Votre premier Pokémon vous suit sur la carte. Ses modèles sont fabriqués une fois depuis votre jeu : quelques minutes, environ 300 Mo.";
   s.appendChild(info);
   $("puces").appendChild(s);
@@ -584,6 +590,7 @@ $("b-retirer").onclick = async () => { try { const t = await appel("RetirerAleat
 function brancher() {
   if (!window.runtime || !window.go) { setTimeout(brancher, 50); return; }
   window.runtime.EventsOn("journal", ajouterJournal);
+  window.runtime.EventsOn("suiveur", (c) => { if (etat) { etat.suiveurCache = c; if (!assistant) afficherBord(etat); } });
   window.runtime.EventsOn("soullink", (j) => { try { afficherSoul(JSON.parse(j)); } catch (e) {} });
   window.runtime.EventsOn("lien", () => rafraichir());
   window.runtime.EventsOn("alerte", (t) => { afficherAlerte(t); rafraichir(); });

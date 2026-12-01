@@ -97,6 +97,8 @@ type Etat struct {
 	SuiveursPct int    `json:"suiveursPct,omitempty"`
 	SuiveursNb  int    `json:"suiveursNb,omitempty"`
 	SuiveursMsg string `json:"suiveursMsg,omitempty"`
+	// SuiveurCache : le joueur a caché son Pokémon qui suit (réglage de coop, app.FollowerHidden).
+	SuiveurCache bool `json:"suiveurCache,omitempty"`
 }
 
 type prefs struct {
@@ -205,6 +207,7 @@ func (a *App) Etat() Etat {
 	e.Alerte, e.Refus = a.alerte, a.refus
 	suivEnCours, suivPct, suivErreur := a.suivEnCours, a.suivPct, a.suivErreur
 	a.mu.Unlock()
+	e.SuiveurCache = app.FollowerHidden("")
 	switch {
 	case suivEnCours:
 		e.Suiveurs, e.SuiveursPct = "encours", suivPct
@@ -224,6 +227,23 @@ func (a *App) Etat() Etat {
 		}
 	}
 	return e
+}
+
+// BasculerSuiveur cache ou montre le Pokémon qui suit, avant ou pendant une partie (même réglage que le
+// menu Coop du jeu). Renvoie le nouvel état (vrai = caché).
+func (a *App) BasculerSuiveur() (bool, error) {
+	hidden := !app.FollowerHidden("")
+	a.mu.Lock()
+	running := a.stdin != nil
+	a.mu.Unlock()
+	if running { // coop enregistre, prévient le jeu et le pilote
+		cmd := "/suiveur montrer"
+		if hidden {
+			cmd = "/suiveur cacher"
+		}
+		return hidden, a.Envoyer(cmd)
+	}
+	return hidden, app.SetFollowerHidden("", hidden)
 }
 
 var progressRE = regexp.MustCompile(`^@progression suiveurs (\d+)$`)
@@ -471,6 +491,10 @@ func (a *App) line(l string) {
 			a.mu.Unlock()
 			a.emit("soullink", string(raw))
 		}
+		return
+	}
+	if i := strings.Index(l, "@suiveur "); i >= 0 { // basculé depuis le menu Coop du jeu
+		a.emit("suiveur", strings.TrimSpace(l[i+len("@suiveur "):]) == "1")
 		return
 	}
 	for _, tag := range []string{"@alerte ", "@refus "} {

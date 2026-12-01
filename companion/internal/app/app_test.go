@@ -538,3 +538,37 @@ func TestRandomRunKeepsAlgo(t *testing.T) {
 		}
 	}
 }
+
+// Pokémon qui suit caché depuis le menu Coop du jeu : réglage gardé, envoyé au pilote, et renvoyé à
+// tout client local qui se (re)connecte.
+func TestFollowerToggle(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	quiet := log.New(io.Discard, "", 0)
+	hj, err := journal.Open(filepath.Join(t.TempDir(), "hub.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hj.Close()
+	haddr, err := hub.New("hub", hj, quiet).Listen(ctx, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	a := &Player{Name: "Lea", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: dir}
+	go a.Run(ctx)
+	pl := dialPlugin(t, a.BridgeAddr)
+	i := pl.wait(t, 0, "FOLLOW 1", 5*time.Second) // par défaut : montré
+	pl.send("FOLLOWTOGGLE")
+	i = pl.wait(t, i+1, "FOLLOW 0", 5*time.Second)
+	if !FollowerHidden(dir) {
+		t.Fatal("réglage non enregistré")
+	}
+	pilot := dialPlugin(t, a.BridgeAddr) // pilote relancé : il reçoit le réglage
+	pilot.wait(t, 0, "FOLLOW 0", 5*time.Second)
+	a.command("suiveur montrer")
+	pl.wait(t, i+1, "FOLLOW 1", 5*time.Second)
+	if FollowerHidden(dir) {
+		t.Fatal("montré de nouveau : réglage resté caché")
+	}
+}

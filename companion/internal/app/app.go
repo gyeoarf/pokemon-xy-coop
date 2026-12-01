@@ -304,6 +304,8 @@ func (p *Player) Run(ctx context.Context) error {
 				if len(args) >= 1 {
 					p.soulBattleEnd(args[0])
 				}
+			case "FOLLOWTOGGLE": // menu Coop du plugin : cacher ou montrer son Pokémon qui suit
+				p.setFollower(!FollowerHidden(p.Dir))
 			case "SLMISS": // menu Soul Link du plugin : rencontre ratée ici
 				p.notify(p.soulLinkMiss())
 			case "NEAR": // NEAR 1|0 du pilote : le joueur est devant l'ami ; relayé au plugin avec le nom de l'ami
@@ -595,6 +597,7 @@ func (p *Player) replayToLocal() {
 	lines := append([]string{}, p.chat.lines...)
 	friend := p.friend
 	p.mu.Unlock()
+	p.br.Send(followLine(FollowerHidden(p.Dir))) // pilote (re)lancé : réglage du joueur
 	if look != nil {
 		p.br.Send(look.GhostLookLine())
 	}
@@ -694,6 +697,14 @@ func (p *Player) command(c string) {
 		fmt.Println(p.soulStop())
 	case "soullink rate", "sl rate", "soullink raté", "sl raté":
 		fmt.Println(p.soulLinkMiss())
+	case "suiveur cacher", "suiveur montrer":
+		fmt.Println(p.setFollower(c == "suiveur cacher"))
+	case "suiveur":
+		if FollowerHidden(p.Dir) {
+			fmt.Println("Pokémon qui suit : caché (« /suiveur montrer » pour le faire revenir).")
+		} else {
+			fmt.Println("Pokémon qui suit : montré (« /suiveur cacher » pour le cacher).")
+		}
 	case "aide", "help", "?":
 		fmt.Println(helpText())
 	default:

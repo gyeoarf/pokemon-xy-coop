@@ -39,6 +39,11 @@ chargés sur une même carte figent le jeu : coop n'en charge plus au-delà d'un
 Pokémon de tête revient au prochain passage de porte. Pour couper les modèles convertis : variable
 COOP_SUIVEURS_CONVERTIS=0 ; pour couper le Pokémon qui suit : COOP_SUIVEUR=0.
 
+Cacher son Pokémon qui suit, à tout moment et sans relancer : dans le jeu, menu Coop (touche Select) >
+« Pokemon qui suit : cacher / montrer » ; ou dans la fenêtre Coop XY, un clic sur la pastille
+« Pokémon qui suit ». Le réglage est gardé pour les parties suivantes. Seul votre jeu le montre :
+l'ami ne voit pas votre Pokémon qui suit.
+
 Les mêmes réglages en commandes, dans la zone de discussion (secours) :
   /soullink nouveau                              Soul Link normal
   /soullink nouveau aleatoire                    + Pokémon sauvages tirés au hasard, les mêmes pour

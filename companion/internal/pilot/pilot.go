@@ -172,6 +172,7 @@ func run(ctx context.Context, o Options) error {
 	var friendLook []byte          // apparence complète de l'ami (en-tête + pièces), si connue
 	var block map[uint32]bool      // Soul Link (SLBLOCK) : Pokémon à garder à 0 PV, expérimental
 	restore := map[uint32]uint16{} // Soul Link (SLRESTORE) : PV à rendre (paires strictes)
+	folOff := false                // FOLLOW 0 : le joueur a caché son Pokémon qui suit (menu Coop ou fenêtre)
 	var conn net.Conn
 	// sendOK envoie une ligne au compagnon ; faux si le lien n'est pas encore établi.
 	sendOK := func(s string) bool {
@@ -234,6 +235,12 @@ func run(ctx context.Context, o Options) error {
 							friendLook = azrpc.JoinLook(b, end)
 						}
 					}
+					mu.Unlock()
+					continue
+				}
+				if len(f) == 2 && f[0] == "FOLLOW" { // FOLLOW 0|1 : Pokémon qui suit caché ou montré par le joueur
+					mu.Lock()
+					folOff = f[1] == "0"
 					mu.Unlock()
 					continue
 				}
@@ -329,8 +336,9 @@ func run(ctx context.Context, o Options) error {
 	var folLand time.Time         // retour à pied (fin du Surf…) : il ressort après landDelay
 	animSeen := map[uint16]bool{} // animations inconnues du héros déjà notées dans le journal
 	railSaid := ""                // zone et mode rail déjà écrits dans le journal (une fois par carte)
-	var folRail bool              // suiveur créé dans une rue à rails (placé par fiches de rail)
-	var folRails railTrail        // chemin du héros sur les rails
+	folOffSaid := false
+	var folRail bool       // suiveur créé dans une rue à rails (placé par fiches de rail)
+	var folRails railTrail // chemin du héros sur les rails
 	folFails := 0
 	folWhy := ""       // dernière raison donnée dans le journal (pas de Pokémon qui suit, ou lequel)
 	memWhy := ""       // dernier refus du garde-fou mémoire donné dans le journal
@@ -543,6 +551,20 @@ func run(ctx context.Context, o Options) error {
 			if why := followerWhy(lastMons, want, o.FieldModels); why != folWhy {
 				folWhy = why
 				lg.Printf("Pokémon qui suit : %s", why)
+			}
+			mu.Lock()
+			off := folOff
+			mu.Unlock()
+			if off != folOffSaid {
+				folOffSaid = off
+				if off {
+					lg.Printf("Pokémon qui suit : caché par le joueur")
+				} else {
+					lg.Printf("Pokémon qui suit : montré de nouveau par le joueur")
+				}
+			}
+			if off {
+				want = 0 // retiré tout de suite, plus recréé tant qu'il est caché
 			}
 			if haveFol && (want != folModel || !rd.Alive(fol)) {
 				if rd.Alive(fol) {
