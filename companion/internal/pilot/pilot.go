@@ -414,7 +414,9 @@ func Run(ctx context.Context, o Options) error {
 			}
 			// Pokémon qui suit : le jeu l'a supprimé avec la carte ; un emplacement resté (revenu avec la
 			// sauvegarde, garé et déguisé) est retiré, il sera recréé proprement.
-			haveFol, folTrail, folFails, folAnim, folHidden = false, trail{}, 0, 0, false
+			// Nouvelle carte : nouvel essai tout de suite (sans attendre 5 s depuis l'essai de l'ancienne
+			// carte : derrière une porte franchie toutes les 3-5 s, il n'était presque jamais recréé).
+			haveFol, folTrail, folFails, folAnim, folHidden, folTry = false, trail{}, 0, 0, false, time.Time{}
 			if o.FieldModels != nil && !gateRefused {
 				if err := wr.InstallGate(); err == nil {
 					for _, s := range sl {
@@ -512,7 +514,7 @@ func Run(ctx context.Context, o Options) error {
 				folWant, folFails, memWhy = want, 0, ""
 			}
 			if !haveFol && !relPending && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
-				time.Since(mapSince) > 1500*time.Millisecond && time.Since(folTry) > 5*time.Second && !hideAnims[st.Anim] && wr.Calm(player) == nil {
+				time.Since(mapSince) > 500*time.Millisecond && time.Since(folTry) > 5*time.Second && !hideAnims[st.Anim] && wr.Calm(player) == nil {
 				folTry = time.Now()
 				fits, at := true, -1
 				if _, c := o.FollowerCost[want]; c {
