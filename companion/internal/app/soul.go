@@ -236,12 +236,15 @@ type WindowSoul struct {
 	Hors      []string     `json:"hors,omitempty"` // mes Pokémon qui ne comptent plus (mis à 0 PV)
 }
 
-// WindowPair : un lieu du run. Moi/Ami : nom du Pokémon, « raté » ou vide (pas encore de rencontre).
+// WindowPair : un lieu du run. Moi/Ami : nom du Pokémon, « raté » ou vide (pas encore de rencontre) ;
+// MoiEsp/AmiEsp : espèce (icône lue dans le jeu du joueur par la fenêtre).
 type WindowPair struct {
-	Lieu string `json:"lieu"`
-	Moi  string `json:"moi,omitempty"`
-	Ami  string `json:"ami,omitempty"`
-	Etat string `json:"etat"` // « ok », « attente » ou « perdu »
+	Lieu   string `json:"lieu"`
+	Moi    string `json:"moi,omitempty"`
+	Ami    string `json:"ami,omitempty"`
+	MoiEsp uint16 `json:"moiEsp,omitempty"`
+	AmiEsp uint16 `json:"amiEsp,omitempty"`
+	Etat   string `json:"etat"` // « ok », « attente » ou « perdu »
 }
 
 // toWindow : envoie l'état du run à la fenêtre, seulement s'il a changé.
@@ -268,17 +271,17 @@ func (p *Player) toWindow(run *soullink.Run, me string, team []proto.TeamMon) {
 			l := run.Links[loc]
 			wp := WindowPair{Lieu: soullink.Place(loc), Etat: [...]string{"attente", "ok", "perdu"}[l.State]}
 			for _, pl := range run.Players {
-				n := ""
+				n, sp := "", uint16(0)
 				switch {
 				case l.Mons[pl] != nil:
-					n = l.Mons[pl].Name
+					n, sp = l.Mons[pl].Name, l.Mons[pl].Species
 				case l.Missed[pl]:
 					n = "raté"
 				}
 				if pl == me {
-					wp.Moi = n
+					wp.Moi, wp.MoiEsp = n, sp
 				} else {
-					wp.Ami = n
+					wp.Ami, wp.AmiEsp = n, sp
 				}
 			}
 			w.Paires = append(w.Paires, wp)

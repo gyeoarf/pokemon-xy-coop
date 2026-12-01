@@ -14,11 +14,13 @@ l'autre joueur apparaît et reproduit ses déplacements.
 NOUVEAU DEPUIS LE KIT 0.9.8 : SOUL LINK AUTOMATIQUE ET RANDOMISEUR
 ------------------------------------------------------------------
 Faites une copie de votre sauvegarde avant (voir plus bas). Le plus simple : dans la fenêtre Coop XY,
-une fois la partie lancée, carte « Soul Link » : « Commencer un Soul Link » ouvre les choix (Pokémon
-sauvages du jeu ou au hasard, options du randomiseur, règles, résumé ; un petit « i » au survol explique
-chaque choix), puis « Commencer avec <ami> ». « Recommencer » remplace un Soul Link en cours, après une
-seconde confirmation. La carte montre chaque lieu avec votre Pokémon et celui de l'ami (en vie, en
-attente, perdu) et ceux qui ne combattent plus. Les rencontres ratées (fuite, K.O.) sont notées seules ;
+une fois la partie lancée, carte « Soul Link » : « Commencer un Soul Link » ouvre les choix (« Au hasard :
+rien / pareil pour les deux / chacun le sien », valable pour tout ce qui est tiré ; puis quoi tirer :
+Pokémon sauvages, dresseurs, starters et gifts, objets, CT ; espèces ; règles ; résumé ; un petit « i » au
+survol explique chaque choix), puis « Commencer avec <ami> ». Les dresseurs peuvent être tirés sans
+toucher aux Pokémon sauvages (option « sans-sauvages » en commande). « Recommencer » remplace un Soul Link en cours, après une
+seconde confirmation. La carte montre les paires liées, lieu par lieu : votre Pokémon et celui de l'ami avec
+leur icône (lue dans votre jeu), en vie, en attente ou perdus et ceux qui ne combattent plus. Les rencontres ratées (fuite, K.O.) sont notées seules ;
 le bouton « ⋯ » garde deux secours : noter une rencontre ratée à la main, revenir au jeu normal.
 Les annonces s'affichent aussi en jeu, dans les fenêtres du jeu (jusqu'à trois lignes).
 
@@ -45,6 +47,7 @@ Options à ajouter après aleatoire (dans n'importe quel ordre) :
   apprenants         qui peut apprendre chaque CT (chaque Pokémon garde autant de CT)
   apprenants-famille pareil, mais une évolution garde les CT de la forme d'avant
   objets             objets au sol et cachés mélangés (CT et objets rares à leur place)
+  sans-sauvages      Pokémon sauvages du jeu (seuls les autres choix sont tirés)
   sans-doublons      retire la clause doublons ; dons-au-lieu : les dons comptent pour le lieu
 Exemple : /soullink nouveau aleatoire stade dresseurs starters ct apprenants-famille objets
 Avec aleatoire, coop fabrique les fichiers à partir de votre propre jeu et les pose dans le dossier

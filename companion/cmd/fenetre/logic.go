@@ -6,10 +6,13 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/png"
 	"io"
 	"os"
 	"os/exec"
@@ -22,6 +25,7 @@ import (
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/app"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azsetup"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gameimg"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
 )
 
@@ -41,6 +45,8 @@ type App struct {
 	journal []string
 	soul    json.RawMessage
 	alerte  string
+	icons   *gameimg.Source // icônes des Pokémon, lues dans le jeu du joueur
+	iconRom string
 	refus   bool // l'hôte a refusé la connexion
 	copying bool
 }
@@ -455,7 +461,8 @@ func (a *App) Arreter() {
 type RunOptions struct {
 	Doublons   bool   `json:"doublons"`   // clause doublons
 	DonsAPart  bool   `json:"donsAPart"`  // dons dans un lien « Don » à part
-	Aleatoire  string `json:"aleatoire"`  // "", "identique" ou "chacun"
+	Aleatoire  string `json:"aleatoire"`  // "", "identique" ou "chacun" (vaut pour tout ce qui est tiré)
+	Sauvages   bool   `json:"sauvages"`   // Pokémon sauvages tirés
 	Especes    string `json:"especes"`    // "", "base" ou "stade"
 	Legendes   bool   `json:"legendes"`   // légendaires possibles
 	Dresseurs  bool   `json:"dresseurs"`  // Pokémon des dresseurs
@@ -475,6 +482,9 @@ func commandeRun(o RunOptions) string {
 	if !o.DonsAPart {
 		w = append(w, "dons-au-lieu")
 	}
+	if !o.Sauvages && !o.Dresseurs && !o.Starters && !o.CT && !o.Objets && o.Apprenants == "" {
+		return strings.Join(w, " ") // rien à tirer
+	}
 	switch o.Aleatoire {
 	case "identique":
 		w = append(w, "aleatoire")
@@ -482,6 +492,9 @@ func commandeRun(o RunOptions) string {
 		w = append(w, "aleatoire-chacun")
 	default:
 		return strings.Join(w, " ")
+	}
+	if !o.Sauvages {
+		w = append(w, "sans-sauvages")
 	}
 	if o.Especes == "base" || o.Especes == "stade" {
 		w = append(w, o.Especes)
@@ -542,4 +555,42 @@ func (a *App) TerminerConfig(pret bool) {
 	pr := loadPrefs()
 	pr.Pret = pret
 	savePrefs(pr)
+}
+
+// Icones renvoie l'icône de chaque espèce demandée (image PNG en data:), lue dans le jeu du joueur.
+// Rien ne sort de son ordinateur : la fenêtre les lit dans sa propre ROM, comme le plugin.
+func (a *App) Icones(especes []int) map[int]string {
+	rom := currentGame().Rom
+	a.mu.Lock()
+	src, have := a.icons, a.iconRom
+	a.mu.Unlock()
+	if rom == "" {
+		return nil
+	}
+	if have != rom {
+		s, err := gameimg.LoadIcons(rom)
+		if err != nil {
+			s = nil
+		}
+		src = s
+		a.mu.Lock()
+		a.icons, a.iconRom = s, rom
+		a.mu.Unlock()
+	}
+	if !src.HasIcons() {
+		return nil
+	}
+	out := map[int]string{}
+	for _, sp := range especes {
+		if sp <= 0 || sp > 721 {
+			continue
+		}
+		if _, img := src.Icon(sp, 0, 0, false); img != nil {
+			var b bytes.Buffer
+			if png.Encode(&b, img) == nil {
+				out[sp] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(b.Bytes())
+			}
+		}
+	}
+	return out
 }

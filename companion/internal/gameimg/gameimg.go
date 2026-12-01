@@ -127,6 +127,31 @@ func Load(romPath, lang string) (*Source, error) {
 	return s, nil
 }
 
+// LoadIcons lit seulement les icônes des Pokémon (fenêtre Coop X/Y : registre du Soul Link).
+func LoadIcons(romPath string) (*Source, error) {
+	r, err := romread.Open(romPath)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	s := &Source{cache: map[int]*image.NRGBA{}, UI: map[string]*image.NRGBA{}}
+	code, err := r.Code()
+	if err != nil {
+		return nil, err
+	}
+	if s.table, err = romread.FindIconTable(code); err != nil {
+		return nil, err
+	}
+	d, err := r.ReadFile("a/0/9/3")
+	if err != nil {
+		return nil, err
+	}
+	if s.icons, err = romread.Garc(d); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
 // loadUI lit les images voulues d'un fichier : une entrée précise (entry >= 0, sous-fichier sub) ou
 // toutes les entrées (entry < 0).
 func (s *Source) loadUI(r *romread.Rom, p string, entry, sub int) error {

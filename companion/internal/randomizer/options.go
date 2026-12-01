@@ -19,6 +19,7 @@ type Options struct {
 	TMs         bool   // contenu des CT
 	Items       bool   // objets au sol et cachés (mélangés)
 	Learners    string // "" CT apprenables inchangées, "apprenants" tirées, "apprenants-famille" tirées en suivant les évolutions
+	NoWild      bool   // Pokémon sauvages du jeu (seulement les autres options tirées)
 }
 
 // ParseOptions lit « base », « stade », « legendaires » (séparés par des virgules ou des espaces).
@@ -42,8 +43,10 @@ func ParseOptions(s string) (Options, error) {
 			o.Items = true
 		case "apprenants", "apprenants-famille":
 			o.Learners = w
+		case "sans-sauvages":
+			o.NoWild = true
 		default:
-			return o, fmt.Errorf("option du randomiseur inconnue : %s (base, stade, legendaires, dresseurs, starters, ct, objets, apprenants, apprenants-famille)", w)
+			return o, fmt.Errorf("option du randomiseur inconnue : %s (base, stade, legendaires, dresseurs, starters, ct, objets, apprenants, apprenants-famille, sans-sauvages)", w)
 		}
 	}
 	return o, nil
@@ -73,12 +76,18 @@ func (o Options) String() string {
 	if o.Learners != "" {
 		w = append(w, o.Learners)
 	}
+	if o.NoWild {
+		w = append(w, "sans-sauvages")
+	}
 	return strings.Join(w, ",")
 }
 
 // Describe : options en clair.
 func (o Options) Describe() string {
 	var w []string
+	if o.NoWild {
+		w = append(w, "Pokémon sauvages du jeu")
+	}
 	switch o.Stage {
 	case "base":
 		w = append(w, "formes de base seulement")

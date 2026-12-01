@@ -77,7 +77,11 @@ input:focus, select:focus { outline: 3px solid #ffd9cf; }
 .paires td { padding: 7px 10px; border-top: 2px solid var(--gris); border-bottom: 2px solid var(--gris); }
 .paires td:first-child { border-left: 2px solid var(--gris); border-radius: 10px 0 0 10px; }
 .paires td:last-child { border-right: 2px solid var(--gris); border-radius: 0 10px 10px 0; text-align: right; width: 1%; white-space: nowrap; }
-.paires .lieu { color: var(--doux); font-weight: 500; }
+.paires .lieu { color: var(--doux); font-weight: 500; font-size: 13.5px; }
+.paires td.mon { white-space: nowrap; }
+.ico { width: 40px; height: 30px; image-rendering: pixelated; vertical-align: middle; margin: -6px 4px -6px -6px; }
+span.ico { display: inline-block; border-radius: 50%; width: 22px; height: 22px; margin: -3px 10px -3px 3px; background: var(--gris); }
+.paires .e-perdu .ico { filter: grayscale(1); opacity: .55; }
 .paires .rien { color: #aab0b8; }
 .pt { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--vert); vertical-align: middle; }
 .paires .e-attente .pt { background: var(--jaune); }
@@ -216,7 +220,7 @@ svg { width: 20px; height: 20px; }
     </section>
 
     <section class="carte cache" id="soul">
-      <div class="titre"><h2>Soul Link<i class="info" data-info="Vos Pokémon attrapés au même endroit sont liés : si l'un tombe K.O., l'autre ne combat plus. Tout est noté seul."></i></h2>
+      <div class="titre"><h2>Soul Link<i class="info" data-info="Le premier Pokémon attrapé par chacun dans un lieu forme une paire liée : si l'un tombe K.O., l'autre ne combat plus. Tout est noté seul."></i></h2>
         <span class="doux" id="soul-resume"></span>
         <button class="icone" id="b-plus" title="Plus" style="width:36px;height:36px">
           <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
@@ -233,22 +237,23 @@ svg { width: 20px; height: 20px; }
         <button class="rouge" id="b-run">Commencer un Soul Link</button>
       </div>
       <div id="form-run" class="cache" style="margin-top:16px;border-top:2.5px dashed var(--gris);padding-top:6px">
-        <div class="ligne-form"><span>Pokémon sauvages<i class="info" data-info="Les mêmes : vous croisez les mêmes Pokémon aux mêmes endroits. Chacun : différents pour chacun."></i></span>
-          <div class="seg" id="seg-alea"><button data-v="">Du jeu</button><button data-v="identique">Au hasard, les mêmes</button><button data-v="chacun">Au hasard, chacun</button></div>
+        <div class="ligne-form"><span>Au hasard<i class="info" data-info="Pareil : vous tombez sur les mêmes Pokémon, dresseurs et objets. Chacun : un tirage différent pour chacun."></i></span>
+          <div class="seg" id="seg-alea"><button data-v="">Rien</button><button data-v="identique">Pareil pour les deux</button><button data-v="chacun">Chacun le sien</button></div>
         </div>
-        <div class="ligne-form" id="l-especes"><span>Espèces<i class="info" data-info="Bases : premières formes seulement. Même stade : un Pokémon est remplacé par un autre du même stade d'évolution."></i></span>
-          <div class="seg" id="seg-especes"><button data-v="">Toutes</button><button data-v="base">Bases</button><button data-v="stade">Même stade</button></div>
-        </div>
-        <div class="ligne-form" id="l-hasard"><span>Au hasard aussi</span>
+        <div class="ligne-form" id="l-hasard"><span>Quoi</span>
           <div class="chips" id="chips-alea">
-            <button data-k="dresseurs">Dresseurs<i class="info" data-info="Leurs Pokémon, niveaux gardés."></i></button>
+            <button data-k="sauvages">Pokémon sauvages</button>
+            <button data-k="dresseurs">Dresseurs<i class="info" data-info="Tous les dresseurs : champions, Conseil 4, rivaux, Team Flare. Niveaux gardés."></i></button>
             <button data-k="starters">Starters et gifts<i class="info" data-info="Starters, Pokémon offerts et Pokémon fixes."></i></button>
             <button data-k="objets">Objets<i class="info" data-info="Objets au sol et cachés, mélangés."></i></button>
             <button data-k="ct">Attaques des CT<i class="info" data-info="Chaque CT enseigne une autre attaque."></i></button>
             <button data-k="apprenants">CT apprenables<i class="info" data-info="Quels Pokémon peuvent apprendre chaque CT."></i></button>
             <button data-k="famille">… suivant l'évolution<i class="info" data-info="Une évolution peut apprendre les CT de sa forme d'avant."></i></button>
-            <button data-k="legendes">Légendaires<i class="info" data-info="Peuvent aussi apparaître à l'état sauvage."></i></button>
           </div>
+        </div>
+        <div class="ligne-form" id="l-especes"><span>Espèces<i class="info" data-info="Bases : premières formes seulement. Même stade : remplacé par un Pokémon du même stade d'évolution."></i></span>
+          <div class="seg" id="seg-especes"><button data-v="">Toutes</button><button data-v="base">Bases</button><button data-v="stade">Même stade</button></div>
+          <div class="chips" id="chips-legendes" style="flex:none"><button data-k="legendes">Légendaires<i class="info" data-info="Peuvent aussi être tirés."></i></button></div>
         </div>
         <div class="ligne-form"><span>Règles</span>
           <div class="chips" id="chips-regles">
@@ -275,9 +280,10 @@ svg { width: 20px; height: 20px; }
 <script>
 const $ = (id) => document.getElementById(id);
 const go = () => window.go.main.App;
+const icones = {}, demandees = new Set(); // icônes des Pokémon, lues dans le jeu du joueur
 let etat = null, soul = null, assistant = false, etape = 0, choisirEnCours = false;
 const ETAPES = ["pseudo", "azahar", "plugin", "jeu", "fin"];
-const run = { alea: "", especes: "", dresseurs: false, starters: false, objets: false, ct: false, apprenants: false, famille: false, legendes: false, doublons: true, dons: true };
+const run = { alea: "", sauvages: true, especes: "", dresseurs: false, starters: false, objets: false, ct: false, apprenants: false, famille: false, legendes: false, doublons: true, dons: true };
 
 function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("vu"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("vu"), 3500); }
 async function appel(fn, ...args) { try { return await go()[fn](...args); } catch (e) { toast(String(e)); throw e; } }
@@ -364,24 +370,30 @@ function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<":
 
 // Soul Link
 function optionsRun() {
-  return { doublons: run.doublons, donsAPart: run.dons, aleatoire: run.alea, especes: run.especes, legendes: run.legendes,
+  return { doublons: run.doublons, donsAPart: run.dons, aleatoire: run.alea, sauvages: run.sauvages, especes: run.especes, legendes: run.legendes,
     dresseurs: run.dresseurs, starters: run.starters, ct: run.ct, objets: run.objets,
     apprenants: run.apprenants ? (run.famille ? "apprenants-famille" : "apprenants") : "" };
 }
 function majForm() {
   document.querySelectorAll("#seg-alea button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.alea));
   document.querySelectorAll("#seg-especes button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.especes));
-  document.querySelectorAll("#chips-alea button, #chips-regles button").forEach(b => b.classList.toggle("actif", !!run[b.dataset.k]));
+  document.querySelectorAll("#chips-alea button, #chips-regles button, #chips-legendes button").forEach(b => b.classList.toggle("actif", !!run[b.dataset.k]));
   document.querySelector('#chips-alea [data-k="famille"]').disabled = !run.apprenants;
-  $("l-especes").classList.toggle("cache", !run.alea);
+  const pokes = run.sauvages || run.dresseurs || run.starters;
   $("l-hasard").classList.toggle("cache", !run.alea);
-  const r = [];
-  r.push(!run.alea ? "Pokémon du jeu" : run.alea === "identique" ? "Pokémon au hasard, les mêmes pour vous deux" : "Pokémon au hasard, différents pour chacun");
+  $("l-especes").classList.toggle("cache", !run.alea || !pokes);
+  const tire = [];
   if (run.alea) {
-    if (run.especes) r.push(run.especes === "base" ? "formes de base" : "même stade");
-    if (run.dresseurs) r.push("dresseurs"); if (run.starters) r.push("starters et gifts"); if (run.objets) r.push("objets");
-    if (run.ct) r.push("attaques des CT"); if (run.apprenants) r.push(run.famille ? "CT apprenables (suivant l'évolution)" : "CT apprenables");
-    if (run.legendes) r.push("légendaires");
+    if (run.sauvages) tire.push("sauvages"); if (run.dresseurs) tire.push("dresseurs"); if (run.starters) tire.push("starters et gifts");
+    if (run.objets) tire.push("objets"); if (run.ct) tire.push("attaques des CT");
+    if (run.apprenants) tire.push(run.famille ? "CT apprenables (suivant l'évolution)" : "CT apprenables");
+  }
+  const r = [];
+  if (!tire.length) r.push("Jeu normal");
+  else {
+    r.push((run.alea === "identique" ? "Au hasard, pareil pour les deux : " : "Au hasard, chacun le sien : ") + tire.join(", "));
+    if (pokes && run.especes) r.push(run.especes === "base" ? "formes de base" : "même stade");
+    if (pokes && run.legendes) r.push("légendaires");
   }
   if (run.doublons) r.push("clause doublons"); if (run.dons) r.push("gifts à part");
   $("resume").textContent = r.join(" · ");
@@ -405,10 +417,16 @@ function afficherSoul(s) {
   if (!actif) box.innerHTML = '<span class="vide">Pas de Soul Link en cours.</span>';
   else if (!paires.length) box.innerHTML = '<span class="vide">C\'est parti : vos captures s\'afficheront ici.</span>';
   else {
-    const nom = (t) => !t ? '<span class="rien">pas encore</span>' : t === "raté" ? '<span class="rien">raté</span>' : `<span class="poke">${esc(t)}</span>`;
+    const nom = (t, sp) => !t ? '<span class="rien">pas encore</span>' : t === "raté" ? '<span class="rien">raté</span>'
+      : (icones[sp] ? `<img class="ico" src="${icones[sp]}" alt="">` : '<span class="ico"></span>') + `<span class="poke">${esc(t)}</span>`;
     const mot = { ok: "", attente: '<span class="etiq">en attente</span>', perdu: '<span class="etiq">perdu</span>' };
-    box.innerHTML = `<table class="paires"><tr><th>Lieu</th><th>Vous</th><th>${esc(s.ami || "Ami")}</th><th></th></tr>` +
-      paires.map(p => `<tr class="e-${p.etat}"><td class="lieu">${esc(p.lieu)}</td><td>${nom(p.moi)}</td><td>${nom(p.ami)}</td><td>${mot[p.etat] || ""}<span class="pt"></span></td></tr>`).join("") + "</table>";
+    box.innerHTML = `<table class="paires"><tr><th>Paires liées, par lieu</th><th>Vous</th><th>${esc(s.ami || "Ami")}</th><th></th></tr>` +
+      paires.map(p => `<tr class="e-${p.etat}"><td class="lieu">${esc(p.lieu)}</td><td class="mon">${nom(p.moi, p.moiEsp)}</td><td class="mon">${nom(p.ami, p.amiEsp)}</td><td>${mot[p.etat] || ""}<span class="pt"></span></td></tr>`).join("") + "</table>";
+  }
+  const manque = [...new Set(paires.flatMap(p => [p.moiEsp, p.amiEsp]))].filter(sp => sp && !(sp in icones) && !demandees.has(sp));
+  if (manque.length) {
+    manque.forEach(sp => demandees.add(sp));
+    go().Icones(manque).then(m => { Object.assign(icones, m || {}); afficherSoul(soul); }).catch(() => {});
   }
   const hors = actif ? (s.hors || []) : [];
   $("soul-hors").classList.toggle("cache", !hors.length);
@@ -461,7 +479,7 @@ $("b-journal").onclick = () => { $("journal").classList.toggle("cache"); $("jour
 // Soul Link
 document.querySelectorAll("#seg-alea button").forEach(b => b.onclick = () => { run.alea = b.dataset.v; majForm(); });
 document.querySelectorAll("#seg-especes button").forEach(b => b.onclick = () => { run.especes = b.dataset.v; majForm(); });
-document.querySelectorAll("#chips-alea button, #chips-regles button").forEach(b => b.onclick = () => {
+document.querySelectorAll("#chips-alea button, #chips-regles button, #chips-legendes button").forEach(b => b.onclick = () => {
   run[b.dataset.k] = !run[b.dataset.k]; if (b.dataset.k === "apprenants" && !run.apprenants) run.famille = false; majForm();
 });
 $("b-run").onclick = () => { $("form-run").classList.toggle("cache"); majForm(); };

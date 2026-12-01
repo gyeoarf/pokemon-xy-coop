@@ -71,15 +71,18 @@ func Build(r *romread.Rom, seed uint64, o Options) (map[string][]byte, Report, e
 		}
 	}
 	files := map[string][]byte{}
-	garc, err := r.ReadFile(Path)
-	if err != nil {
-		return nil, Report{}, err
+	var rep Report
+	if !o.NoWild {
+		garc, err := r.ReadFile(Path)
+		if err != nil {
+			return nil, Report{}, err
+		}
+		out, rp, err := RandomizeWith(garc, seed, o, stages)
+		if err != nil {
+			return nil, rp, err
+		}
+		files["romfs/"+Path], rep = out, rp
 	}
-	out, rep, err := RandomizeWith(garc, seed, o, stages)
-	if err != nil {
-		return nil, rep, err
-	}
-	files["romfs/"+Path] = out
 	if o.Trainers {
 		td, err := r.ReadFile(TrData)
 		if err != nil {

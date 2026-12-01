@@ -3,6 +3,7 @@ package randomizer
 import (
 	"bytes"
 	"encoding/binary"
+	"strings"
 	"testing"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gfx"
@@ -142,6 +143,9 @@ func TestOptions(t *testing.T) {
 	}
 	if o, err := ParseOptions("stade legendaires"); err != nil || o.String() != "stade,legendaires" {
 		t.Fatalf("options : %v %v", o, err)
+	}
+	if o, _ := ParseOptions("sans-sauvages dresseurs"); !o.NoWild || o.String() != "dresseurs,sans-sauvages" || !strings.HasPrefix(o.Describe(), "Pokémon sauvages du jeu") {
+		t.Fatalf("sans-sauvages : %+v", o)
 	}
 	if _, err := ParseOptions("n'importe"); err == nil {
 		t.Fatal("option inconnue acceptée")
