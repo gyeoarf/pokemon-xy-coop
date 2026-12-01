@@ -518,7 +518,11 @@ func (p *Player) soulBattleEnd(outcome string) {
 	reg := soullink.Build(p.client.Journal.All())
 	run := p.activeRun(reg)
 	me := p.client.Hello.PeerID
-	p.Log.Printf("Fin du combat : %s", outcome)
+	if outcome == "capture" { // même écran après une fuite : tranché plus tard (soulCaptureCheck)
+		p.Log.Printf("Fin du combat : capture ou fuite (vérifié dans %s)", captureCheck)
+	} else {
+		p.Log.Printf("Fin du combat : %s", outcome)
+	}
 	var msg string
 	if run != nil && bt != nil && bt.first && outcome == "capture" {
 		// Une fuite peut passer par le même écran qu'une capture (vu le 30/11) : sans Pokémon nouveau

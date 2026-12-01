@@ -267,6 +267,12 @@ func Run(ctx context.Context, o Options) error {
 	folWhy := ""       // dernière raison donnée dans le journal (pas de Pokémon qui suit, ou lequel)
 	memWhy := ""       // dernier refus du garde-fou mémoire donné dans le journal
 	var folWant uint16 // Pokémon de tête voulu au dernier tour (un changement remet les essais à zéro)
+	// Modèle converti à libérer après la destruction du suiveur : seulement quand le jeu a fini de
+	// détruire l'acteur, au moins releaseDelay après, hors combat et hors moment « occupé » (essai du
+	// Mac le 01/12 : libéré dans la même seconde, le jeu gardait un pointeur et gelait au combat suivant).
+	var relPending bool
+	var relSlot azrpc.Slot
+	var relSince time.Time
 	var ghostWrites, failures int
 	var noPlayerSince time.Time
 	warned := false
@@ -451,6 +457,14 @@ func Run(ctx context.Context, o Options) error {
 				}
 				haveFol, folAnim = false, 0
 				if _, c := o.FollowerCost[folModel]; c && want != folModel {
+					relPending, relSlot, relSince = true, fol, time.Now()
+				}
+			}
+			if relPending && time.Since(relSince) > releaseDelay && !battle.in && time.Since(battle.lastSeen) > releaseDelay {
+				gone, err := rd.ActorGone(relSlot)
+				busy, berr := rd.Busy()
+				if err == nil && gone && berr == nil && !busy {
+					relPending = false
 					if err := releaseConverted(wr, o.FollowerCost, want, lg.Printf); err != nil {
 						lg.Printf("Pokémon qui suit : %v", err)
 					}
@@ -459,7 +473,7 @@ func Run(ctx context.Context, o Options) error {
 			if want != folWant {
 				folWant, folFails, memWhy = want, 0, ""
 			}
-			if !haveFol && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
+			if !haveFol && !relPending && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
 				time.Since(mapSince) > 1500*time.Millisecond && time.Since(folTry) > 5*time.Second {
 				folTry = time.Now()
 				fits, at := true, -1

@@ -3,6 +3,7 @@ package pilot
 import (
 	"fmt"
 	"math"
+	"time"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azrpc"
 )
@@ -117,6 +118,10 @@ func convertedFits(loaded []uint16, cost map[uint16]int, want uint16, budget int
 // relevé par le fil du Mac le 01/12). Une entrée de la table de la carte dont le modèle a été déchargé
 // y reste écrite (les fiches du jeu pointent sur la table : rien n'est déplacé) ; elle sert au modèle
 // suivant. « Chargé » se lit dans le gestionnaire de ressources, pas dans la table.
+
+// releaseDelay : attente minimale entre la destruction du suiveur et la libération de son modèle
+// (le fil du Mac attendait 1,3 s dans ses cycles sans gel ; une trentaine d'images au moins).
+const releaseDelay = 2 * time.Second
 
 // modelRAM : ce dont la gestion des modèles convertis a besoin du jeu (azrpc.Client).
 type modelRAM interface {

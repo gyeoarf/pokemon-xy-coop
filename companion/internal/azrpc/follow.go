@@ -247,3 +247,20 @@ func (c *Client) SpawnFollowerAt(player Slot, zone, model uint16, entry []byte, 
 	time.Sleep(1500 * time.Millisecond)
 	return c.SpawnFollower(player, zone, model, entry)
 }
+
+// ActorGone : le personnage de cet emplacement n'a plus d'acteur (pointeur à +0x97C nul), signe que le
+// jeu a fini de le détruire ; vrai aussi si l'emplacement sert déjà à un autre personnage (carte changée).
+func (c *Client) ActorGone(s Slot) (bool, error) {
+	h, err := c.Read(s.Addr, 0x10)
+	if err != nil {
+		return false, err
+	}
+	if u16(h[0x0C:]) != s.EventID {
+		return true, nil
+	}
+	p, err := c.Read(s.Addr+0x97C, 4)
+	if err != nil {
+		return false, err
+	}
+	return u32(p) == 0, nil
+}
