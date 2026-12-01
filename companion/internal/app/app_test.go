@@ -253,6 +253,10 @@ func TestStep2Syncs(t *testing.T) {
 	pb.send("NEAR 0")
 	pb.wait(t, 0, "NEAR 0", 5*time.Second)
 
+	// Rues d'Illumis : les fiches de rail de Léa arrivent avec sa position chez Tom.
+	pa.send("POS 69 637.80 3.00 1014.90 0.5000 4 a1b2c3")
+	pb.wait(t, 0, "GHOST 69 637.80 3.00 1014.90 0.5000 4 a1b2c3", 5*time.Second)
+
 	// Coupure réseau de Tom : le fantôme disparaît, un message envoyé pendant la coupure arrive
 	// à la reconnexion, et l'apparence de Léa est renvoyée.
 	px.set(true)

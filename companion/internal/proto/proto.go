@@ -80,6 +80,8 @@ type State struct {
 	Pos  *[3]float32 `json:"pos,omitempty"`
 	Dir  *float32    `json:"dir,omitempty"`
 	Anim *uint16     `json:"anim,omitempty"`
+	// Rues d'Illumis : fiches de rail du héros en hexadécimal (voir azrpc.RailOf), vide ailleurs.
+	Rail string `json:"rail,omitempty"`
 	// Démo du spike 1 : stylet sur l'écran du bas.
 	Touch   *[2]int `json:"touch,omitempty"`
 	TouchUp bool    `json:"touch_up,omitempty"`

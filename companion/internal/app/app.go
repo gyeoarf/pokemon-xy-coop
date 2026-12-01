@@ -346,7 +346,11 @@ func (p *Player) Run(ctx context.Context) error {
 					fmt.Sscan(args[3], &pos[2])
 					fmt.Sscan(args[4], &dir)
 					fmt.Sscan(args[5], &anim)
-					p.client.SendState(proto.State{Zone: &zone, Pos: &pos, Dir: &dir, Anim: &anim})
+					st := proto.State{Zone: &zone, Pos: &pos, Dir: &dir, Anim: &anim}
+					if len(args) >= 7 { // fiches de rail (rues d'Illumis)
+						st.Rail = args[6]
+					}
+					p.client.SendState(st)
 					p.mu.Lock()
 					changed := p.myZone != int(zone)
 					p.myZone = int(zone)
@@ -497,7 +501,11 @@ func (p *Player) Run(ctx context.Context) error {
 			if s.Anim != nil {
 				anim = *s.Anim
 			}
-			p.br.Send(fmt.Sprintf("GHOST %d %.2f %.2f %.2f %.4f %d", *s.Zone, s.Pos[0], s.Pos[1], s.Pos[2], dir, anim))
+			line := fmt.Sprintf("GHOST %d %.2f %.2f %.2f %.4f %d", *s.Zone, s.Pos[0], s.Pos[1], s.Pos[2], dir, anim)
+			if s.Rail != "" && !strings.ContainsAny(s.Rail, " \n") {
+				line += " " + s.Rail
+			}
+			p.br.Send(line)
 
 		}
 		if s.Touch != nil {

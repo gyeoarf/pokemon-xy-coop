@@ -59,6 +59,7 @@ type sample struct {
 	pos  [3]float32
 	yaw  float32
 	anim uint16
+	rail []byte // fiches de rail de l'ami (rues d'Illumis), nil ailleurs
 }
 
 func (o *Options) defaults() {
@@ -239,6 +240,11 @@ func Run(ctx context.Context, o Options) error {
 					if len(f) >= 7 {
 						an, _ := strconv.ParseUint(f[6], 10, 16)
 						s.anim = uint16(an)
+					}
+					if len(f) >= 8 { // fiches de rail (rues d'Illumis), en hexadécimal
+						if r, err := hex.DecodeString(f[7]); err == nil && len(r) == azrpc.RailEnd-azrpc.RailStart {
+							s.rail = r
+						}
 					}
 					s.t = time.Now()
 					buf = append(buf, s)
@@ -571,10 +577,9 @@ func Run(ctx context.Context, o Options) error {
 				}
 			}
 			if st.Rail && !railSaid {
-				// Rues d'Illumis (rail) : le personnage de l'ami n'y est pas encore placé (il faudra ses
-				// fiches de rail) ; le suiveur, si (fiches du héros recopiées, essai S1 du Mac du 01/12).
+				// Rues d'Illumis (rail) : suiveur et ami placés par fiches de rail (essai S1 du Mac, 01/12).
 				railSaid = true
-				lg.Printf("rues d'Illumis : personnage de l'ami pas encore affiché ici")
+				lg.Printf("rues d'Illumis : personnages placés sur les rails du jeu")
 			}
 			if haveFol && folRail != st.Rail && wr.Calm(player) == nil {
 				// Passage entre rue à rails et sol ordinaire sans changement de carte : recréé dans le
@@ -652,7 +657,10 @@ func Run(ctx context.Context, o Options) error {
 		// de l'ancienne tenue n'est pas encore essayée dans le jeu).
 		upgrade := haveGhost && created && !ghostReal && !lookRefused && azrpc.LookOK(friendLook)
 		mu.Unlock()
-		if (!haveGhost || upgrade) && o.GhostMode == "cree" && !gateRefused && !st.Rail && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
+		mu.Lock()
+		friendRail := len(buf) > 0 && buf[len(buf)-1].rail != nil
+		mu.Unlock()
+		if (!haveGhost || upgrade) && o.GhostMode == "cree" && !gateRefused && (!st.Rail || friendRail) && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
 			mu.Lock()
 			here := !hidden && len(buf) > 0 && buf[len(buf)-1].zone == st.Zone
 			fm := friendModel
@@ -706,7 +714,11 @@ func Run(ctx context.Context, o Options) error {
 		}
 		if time.Since(lastPos) >= time.Second/time.Duration(o.Hz) {
 			lastPos = time.Now()
-			send(fmt.Sprintf("POS %d %.2f %.2f %.2f %.4f %d", st.Zone, st.Pos[0], st.Pos[1], st.Pos[2], st.Yaw, st.Anim))
+			line := fmt.Sprintf("POS %d %.2f %.2f %.2f %.4f %d", st.Zone, st.Pos[0], st.Pos[1], st.Pos[2], st.Yaw, st.Anim)
+			if st.RailData != nil { // rues d'Illumis : l'ami y place notre personnage avec ces fiches
+				line += " " + hex.EncodeToString(st.RailData)
+			}
+			send(line)
 		}
 
 		// Vitesse du jeu, mesurée toutes les 2 s (abandon après 3 échecs : Azahar sans GetPerfStats).
@@ -740,6 +752,7 @@ func Run(ctx context.Context, o Options) error {
 			var pos [3]float32
 			var yaw float32
 			var zone, anim uint16
+			var rail []byte
 			if show {
 				switch {
 				case a != nil && b != nil && a.zone == b.zone && b.t.Sub(a.t) < 500*time.Millisecond:
@@ -752,6 +765,11 @@ func Run(ctx context.Context, o Options) error {
 					pos, yaw, zone, anim = a.pos, a.yaw, a.zone, a.anim
 				default:
 					pos, yaw, zone, anim = b.pos, b.yaw, b.zone, b.anim
+				}
+				if a != nil {
+					rail = a.rail
+				} else {
+					rail = b.rail
 				}
 			}
 			mu.Unlock()
@@ -782,7 +800,26 @@ func Run(ctx context.Context, o Options) error {
 					send("NEAR 0")
 				}
 			}
-			if created {
+			if created && st.Rail {
+				// Rues d'Illumis : l'ami est posé avec ses propres fiches de rail (mêmes rails dans les deux
+				// jeux). Absent, ou sans fiches (version plus ancienne) : retiré plutôt que rangé sous le
+				// sol, ce qui écrirait des positions dans les fiches de rail.
+				if visible && rail != nil {
+					if err := wr.PlaceOnRail(ghost, rail); err == nil {
+						ghostWrites++
+					}
+					if anim != ghostAnim && (anim == 2 || anim == 4 || anim == 5) && time.Since(lastAnimTry) > time.Second {
+						lastAnimTry = time.Now()
+						if err := wr.SetAnim(ghost, anim); err == nil {
+							ghostAnim = anim
+						}
+					}
+				} else if wr.Calm(player) == nil {
+					if err := wr.DestroyGhost(ghost); err == nil {
+						haveGhost, created, ghostReal = false, false, false
+					}
+				}
+			} else if created {
 				if !visible { // ami absent ou sur une autre carte : fantôme rangé sous le sol
 					pos, yaw, anim = [3]float32{st.Pos[0], st.Pos[1] - 3000, st.Pos[2]}, 0, 2
 				}
@@ -809,7 +846,7 @@ func Run(ctx context.Context, o Options) error {
 						ghostAnim = anim
 					}
 				}
-			} else if visible {
+			} else if visible && !st.Rail {
 				if err := wr.MoveGhost(ghost, pos, yaw); err == nil {
 					ghostWrites++
 				}
