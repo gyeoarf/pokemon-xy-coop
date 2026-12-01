@@ -320,7 +320,7 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	k := pb.n()
 	// Léa garde un Pokémon valide (reçu en échange, hors run) : pas de fin du run.
 	pa.send(`TEAMJ [{"sp":650,"lv":6,"hp":0,"hpmax":22,"name":"Marisson","ec":11,"met":8},{"sp":1,"lv":5,"hp":10,"hpmax":10,"name":"Bulbi","ec":14,"met":12,"ht":true}]`)
-	pb.wait(t, k, "NOTIFY Soul Link : lien rompu a Gift : Bourg Croquis (K.O. de Marisson), mets Feunnec au PC", 5*time.Second)
+	pb.wait(t, k, "NOTIFY Soul Link : lien rompu a Bourg Croquis (gift) : K.O. de Marisson, Feunnec ne combat plus", 5*time.Second)
 	pb.wait(t, k, "SLL 1 AU PC : Feunnec (lien rompu (K.O. de Marisson))", 5*time.Second)
 
 	// Blocage expérimental (Tom l'a activé) : le pilote reçoit la liste, met Feunnec à 0 PV et le dit.
@@ -391,7 +391,15 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	k = pb.n()
 	pa.send("BATTLE 6 dresseur 16:5 19:5")
 	pa.send("BFAINT 0000000C")
-	pb.wait(t, k, "NOTIFY Soul Link : lien rompu a Bourg Croquis (K.O. de Zigzaton)", 5*time.Second)
+	pb.wait(t, k, "NOTIFY Soul Link : lien rompu a Bourg Croquis : K.O. de Zigzaton", 5*time.Second)
+	// Équipe lue toute à 0 PV en plein combat (copie de combat) : pas de fin du run avant la fin du combat.
+	pa.send(`TEAMJ [{"sp":650,"lv":6,"hp":0,"hpmax":22,"name":"Marisson","ec":11,"met":8},{"sp":263,"lv":3,"hp":0,"hpmax":12,"name":"Zigzaton","ec":12,"met":8}]`)
+	time.Sleep(500 * time.Millisecond)
+	for i := k; i < pb.n(); i++ {
+		if strings.Contains(pb.line(i), "fin du run") {
+			t.Fatalf("fin du run annoncée pendant le combat : %q", pb.line(i))
+		}
+	}
 	// Combat perdu : équipe entière K.O., fin du run annoncée aux deux ; on peut continuer.
 	pa.send("BATTLEEND perdu 16 5")
 	pb.wait(t, k, "NOTIFY Soul Link : toute l'equipe de Lea est K.O., fin du run (/soullink continuer pour poursuivre)", 5*time.Second)

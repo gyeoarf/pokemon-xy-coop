@@ -207,12 +207,20 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 				continue
 			}
 			l := run.Links[loc]
-			msg := fmt.Sprintf("Soul Link : lien rompu a %s (%s)", soullink.Place(loc), l.Cause)
+			place := soullink.PlaceName(loc &^ soullink.GiftFlag)
+			if loc&soullink.GiftFlag != 0 {
+				place += " (gift)"
+			}
+			msg := fmt.Sprintf("Soul Link : lien rompu a %s : %s", place, l.Cause)
 			if len(l.Mons) == 0 { // rien de perdu : personne n'avait de Pokémon ici
-				msg = "Soul Link : " + soullink.Place(loc) + " : rencontre ratee, pas de lien ici"
+				msg = "Soul Link : " + place + " : rencontre ratee, pas de lien ici"
 			}
 			if m := l.Mons[me]; m != nil {
-				msg += ", mets " + m.Name + " au PC"
+				if p.SoulBlock {
+					msg += ", " + m.Name + " ne combat plus" // mis à 0 PV tout seul après le combat
+				} else {
+					msg += ", mets " + m.Name + " au PC"
+				}
 			}
 			p.Log.Printf("%s", msg)
 			p.showChat(msg, true)
@@ -222,7 +230,9 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 	// Plus aucun Pokémon valide dans l'équipe (le dernier vient de perdre son lien) : fin du run, comme
 	// une équipe entière K.O. (règle de l'organisateur, 30/11). Une fois par équipe : après « continuer »,
 	// rien n'est réannoncé tant que l'équipe ne change pas.
-	if dead, key := soullink.NoValid(run, me, team); dead && !run.Over && key != run.WipeKey[me] && fromTeam {
+	// Jamais pendant un combat : l'équipe lue en mémoire y est une copie que le jeu réécrit à la fin (une
+	// équipe vue K.O. en plein combat, essai du Mac du 01/12). Une défaite passe par BATTLEEND « perdu ».
+	if dead, key := soullink.NoValid(run, me, team); dead && !run.Over && key != run.WipeKey[me] && fromTeam && p.sl.bt == nil {
 		p.client.Emit(soullink.KindWipe, soullink.WipeData{Run: run.ID, Key: key})
 		reg = soullink.Build(p.client.Journal.All())
 		run = p.activeRun(reg)
@@ -235,6 +245,9 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 		msg := "Soul Link : le run continue"
 		if run.Over {
 			msg = "Soul Link : toute l'equipe de " + p.who(run.OverWhy, me) + " est K.O., fin du run (/soullink continuer pour poursuivre)"
+			if run.OverWhy == me {
+				msg = "Soul Link : toute votre equipe est K.O., fin du run (/soullink continuer pour poursuivre)"
+			}
 		}
 		p.Log.Printf("%s", msg) // aussi dans le journal : un joueur sans plugin le voit
 		p.showChat(msg, true)
