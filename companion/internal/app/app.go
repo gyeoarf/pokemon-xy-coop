@@ -265,7 +265,11 @@ func (p *Player) Run(ctx context.Context) error {
 				}
 			case "SLAPPLIED": // pilote : Pokémon d'un lien rompu mis à 0 PV
 				if len(args) >= 1 {
-					p.soulApplied(args[0])
+					hp := ""
+					if len(args) >= 2 {
+						hp = args[1]
+					}
+					p.soulApplied(args[0], hp)
 				}
 			case "SLLAST": // pilote : Pokémon d'un lien rompu non bloqué, c'est le dernier valide
 				if len(args) >= 1 {
@@ -472,6 +476,7 @@ func (p *Player) Run(ctx context.Context) error {
 					p.br.Send(l)
 				}
 				p.status()
+				go p.soulLinkUpdate(false) // règle des paires : le partenaire est peut-être parti ou revenu
 			}
 		}
 		if s.Zone != nil {
@@ -610,7 +615,7 @@ func (p *Player) replayToLocal() {
 	}
 	p.sl.mu.Lock()
 	p.sl.sent = "" // le plugin a tout oublié
-	p.sl.block = ""
+	p.sl.block, p.sl.restore = "", ""
 	p.sl.mu.Unlock()
 	go p.soulLinkUpdate(false)
 }

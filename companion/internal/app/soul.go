@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -29,6 +30,52 @@ type soulState struct {
 	randSeed  string          // graine et options du randomiseur déjà demandées
 	window    string          // dernier état envoyé à la fenêtre
 	resumed   bool            // run d'une session précédente repris par le joueur (fenêtre)
+	// Règle des paires : depuis quand chaque Pokémon est séparé de son partenaire, séparations déjà
+	// annoncées, Pokémon à tenir à 0 PV (strict, après le délai de grâce).
+	apartSince  map[uint32]time.Time
+	apartWarned map[uint32]bool
+	apartBlock  map[uint32]bool
+	restore     string // dernière ligne SLRESTORE envoyée au pilote
+}
+
+// apartGrace : délai avant de bloquer un Pokémon séparé (règle stricte) : le temps que l'ami
+// réorganise son équipe sans rien perdre.
+const apartGrace = 30 * time.Second
+
+// pairsUpdate : règle des paires (avertissement ou strict). Renvoie les Pokémon à tenir à 0 PV.
+func (p *Player) pairsUpdate(run *soullink.Run, me string, team []proto.TeamMon) (sep []soullink.Warning, block map[uint32]bool) {
+	p.mu.Lock()
+	friend := p.friendMons
+	p.mu.Unlock()
+	if p.sl.apartSince == nil {
+		p.sl.apartSince, p.sl.apartWarned = map[uint32]time.Time{}, map[uint32]bool{}
+	}
+	sep = soullink.Separated(run, me, team, friend)
+	now := map[uint32]bool{}
+	block = map[uint32]bool{}
+	for _, w := range sep {
+		now[w.EC] = true
+		if _, ok := p.sl.apartSince[w.EC]; !ok {
+			p.sl.apartSince[w.EC] = time.Now()
+		}
+		if !p.sl.apartWarned[w.EC] {
+			p.sl.apartWarned[w.EC] = true
+			msg := "Soul Link : " + w.Name + " est seul, " + w.Reason
+			p.Log.Printf("%s", msg)
+			p.notify(msg)
+		}
+		if run.Pairs == "strict" && time.Since(p.sl.apartSince[w.EC]) >= apartGrace {
+			block[w.EC] = true
+		}
+	}
+	for ec := range p.sl.apartSince {
+		if !now[ec] {
+			delete(p.sl.apartSince, ec)
+			delete(p.sl.apartWarned, ec)
+		}
+	}
+	p.sl.apartBlock = block
+	return sep, block
 }
 
 // paused : avec la fenêtre, un run créé avant le lancement de coop attend d'être repris (« Reprendre »
@@ -103,7 +150,7 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 	if old := reg.Runs[reg.Last]; old != nil && p.paused(old) {
 		// Run d'une session précédente : rien n'est noté ni bloqué tant que le joueur ne l'a pas repris.
 		p.sendSoulLines([]string{"Soul Link en pause : reprenez-le ou arretez-le dans la fenetre Coop"})
-		p.toWindow(old, me, team)
+		p.toWindow(old, me, team, nil)
 		if p.SoulBlock && p.br != nil && p.sl.block != "SLBLOCK" {
 			p.sl.block = "SLBLOCK"
 			p.br.Send("SLBLOCK")
@@ -142,7 +189,7 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 	}
 	if run == nil {
 		p.sendSoulLines([]string{"Aucun run Soul Link. Dans la fenetre coop : /soullink nouveau"})
-		p.toWindow(nil, "", nil)
+		p.toWindow(nil, "", nil, nil)
 		return
 	}
 	if seed := run.SeedFor(me); seed != 0 && p.Randomize != nil {
@@ -194,29 +241,68 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 	}
 	lines := p.soulLines(run, me, team)
 	p.sendSoulLines(lines)
-	p.toWindow(run, me, team)
+	sep, apart := p.pairsUpdate(run, me, team)
+	p.toWindow(run, me, team, sep)
 	if p.SoulBlock && p.br != nil {
 		line := "SLBLOCK"
+		listed := map[uint32]bool{}
 		for _, w := range soullink.Warnings(run, me, team) {
 			line += fmt.Sprintf(" %08X", w.EC)
+			listed[w.EC] = true
+		}
+		for _, m := range team { // paires strictes : dans l'ordre de l'équipe (ligne stable)
+			if apart[m.EC] && !listed[m.EC] {
+				line += fmt.Sprintf(" %08X", m.EC)
+			}
 		}
 		if line != p.sl.block {
 			p.sl.block = line
 			p.br.Send(line)
 		}
+		// Paires strictes : partenaire revenu, PV rendus (une fois ; le Pokémon redevient normal dès que
+		// ses PV sont vus). Jamais pour un lien rompu entre-temps : il reste bloqué.
+		rest := "SLRESTORE"
+		for _, m := range team {
+			if run.Apart[m.EC] && m.HP == 0 && !apart[m.EC] && !listed[m.EC] && !sepEC(sep, m.EC) && run.ApartHP[m.EC] > 0 {
+				rest += fmt.Sprintf(" %08X:%d", m.EC, run.ApartHP[m.EC])
+			}
+		}
+		if rest != p.sl.restore {
+			p.sl.restore = rest
+			if rest != "SLRESTORE" {
+				p.br.Send(rest)
+			}
+		}
 	}
 }
 
+// sepEC : ec fait partie des Pokémon séparés de leur partenaire.
+func sepEC(sep []soullink.Warning, ec uint32) bool {
+	for _, w := range sep {
+		if w.EC == ec {
+			return true
+		}
+	}
+	return false
+}
+
 // soulApplied : le pilote a mis un Pokémon à 0 PV (SLAPPLIED <ec>) ; noté une fois dans le journal.
-func (p *Player) soulApplied(ecHex string) {
+func (p *Player) soulApplied(ecHex, hpText string) {
 	var ec uint32
 	if _, err := fmt.Sscanf(ecHex, "%X", &ec); err != nil {
 		return
 	}
+	hp, _ := strconv.ParseUint(hpText, 10, 16) // PV d'avant (pilote 0.9.25 et plus)
 	p.sl.mu.Lock()
 	reg := soullink.Build(p.client.Journal.All())
 	run := p.activeRun(reg)
-	if run != nil {
+	if run != nil && p.sl.apartBlock[ec] {
+		if m := soullinkFind(run, ec); m != nil && !run.Apart[ec] {
+			p.client.Emit(soullink.KindApart, soullink.MonRef{Run: run.ID, EC: ec, HP: uint16(hp)})
+			p.Log.Printf("Soul Link : %s mis à 0 PV, son partenaire n'est pas dans l'équipe de l'ami", m.Name)
+			p.notify("Soul Link : " + m.Name + " attend son partenaire, ses PV reviendront avec lui")
+		}
+	} else if run != nil {
 		for _, l := range run.Links {
 			for _, m := range l.Mons { // le sien, ou un Pokémon de l'ami reçu par échange
 				if m.EC == ec && !m.Applied && l.State == soullink.Broken {
@@ -288,6 +374,7 @@ type WindowSoul struct {
 	Ami       string       `json:"ami,omitempty"`
 	Paires    []WindowPair `json:"paires,omitempty"`
 	Hors      []string     `json:"hors,omitempty"`  // mes Pokémon qui ne comptent plus (mis à 0 PV)
+	Seuls     []string     `json:"seuls,omitempty"` // mes Pokémon dont le partenaire n'est pas dans l'équipe de l'ami
 	Pause     bool         `json:"pause,omitempty"` // run d'une session précédente, à reprendre ou arrêter
 	Cree      string       `json:"cree,omitempty"`  // date de création (« 30/11 22:45 »)
 }
@@ -304,7 +391,7 @@ type WindowPair struct {
 }
 
 // toWindow : envoie l'état du run à la fenêtre, seulement s'il a changé.
-func (p *Player) toWindow(run *soullink.Run, me string, team []proto.TeamMon) {
+func (p *Player) toWindow(run *soullink.Run, me string, team []proto.TeamMon, sep []soullink.Warning) {
 	if !p.Window {
 		return
 	}
@@ -348,6 +435,9 @@ func (p *Player) toWindow(run *soullink.Run, me string, team []proto.TeamMon) {
 		if !w.Pause { // en pause, rien n'est bloqué
 			for _, x := range soullink.Warnings(run, me, team) {
 				w.Hors = append(w.Hors, x.Name)
+			}
+			for _, x := range sep {
+				w.Seuls = append(w.Seuls, x.Name)
 			}
 		}
 	}
@@ -662,4 +752,16 @@ func (p *Player) applyRandom(seed uint64, opts string) {
 		p.Log.Printf("Randomiseur : %s pour ce run, prêt pour Azahar", what)
 		p.showChat("Tirage aleatoire pret : fermez le jeu dans Azahar et relancez-le", true)
 	}
+}
+
+// soullinkFind : Pokémon du run qui a cet EC (quel que soit son dresseur).
+func soullinkFind(run *soullink.Run, ec uint32) *soullink.Mon {
+	for _, l := range run.Links {
+		for _, m := range l.Mons {
+			if m.EC == ec {
+				return m
+			}
+		}
+	}
+	return nil
 }

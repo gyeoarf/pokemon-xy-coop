@@ -232,7 +232,7 @@ func TestPilotBlocksOnlyWhileWalking(t *testing.T) {
 	f.SetStill(false) // fin du combat, le joueur repart
 	select {
 	case l := <-applied:
-		if l != "SLAPPLIED 0000BEEF" {
+		if l != "SLAPPLIED 0000BEEF 14" { // PV d'avant, rendus si c'était la règle stricte des paires
 			t.Fatalf("ligne : %q", l)
 		}
 	case <-time.After(10 * time.Second):
@@ -251,6 +251,21 @@ func TestPilotBlocksOnlyWhileWalking(t *testing.T) {
 	case <-applied:
 	case <-time.After(10 * time.Second):
 		t.Fatal("pas remis à 0 après un soin")
+	}
+	// Paires strictes : le partenaire revient, le Pokémon sort de la liste et retrouve ses PV (une fois,
+	// jamais plus que son maximum).
+	fmt.Fprintln(c, "SLBLOCK")
+	fmt.Fprintln(c, "SLRESTORE 0000BEEF:99")
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if hp, ok := f.MonHP(1); ok && hp == 14 {
+			break
+		}
+		if time.Now().After(deadline) {
+			hp, _ := f.MonHP(1)
+			t.Fatalf("PV non rendus : %d", hp)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }
 

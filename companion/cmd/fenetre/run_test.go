@@ -19,6 +19,13 @@ func TestCommandeRun(t *testing.T) {
 	if c := commandeRun(RunOptions{Aleatoire: "identique", Dresseurs: true, Fixes: "inchanges"}); strings.Contains(c, "fixes") {
 		t.Fatalf("légendaires fixes sans starters : %q", c)
 	}
+	// Règle des paires : valable sans rien de tiré au hasard ; libre par défaut (aucun mot).
+	if c := commandeRun(RunOptions{Doublons: true, DonsAPart: true, Paires: "strict"}); c != "/soullink nouveau paires-strictes" {
+		t.Fatalf("paires strictes : %q", c)
+	}
+	if c := commandeRun(RunOptions{Doublons: true, DonsAPart: true, Paires: "avertissement"}); c != "/soullink nouveau paires-avertissement" {
+		t.Fatalf("paires avec avertissement : %q", c)
+	}
 	if c := commandeRun(RunOptions{Aleatoire: "identique"}); c != "/soullink nouveau sans-doublons dons-au-lieu" {
 		t.Fatalf("rien de coché : %q", c)
 	}

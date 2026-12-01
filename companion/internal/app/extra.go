@@ -229,6 +229,12 @@ func (p *Player) newSoulLinkRun(opts []string) string {
 			d.GiftsApart = false
 		case "dons-a-part", "dons-à-part":
 			d.GiftsApart = true
+		case "paires-libres":
+			d.Pairs = ""
+		case "paires-avertissement":
+			d.Pairs = "avertissement"
+		case "paires-strictes", "paires-strict":
+			d.Pairs = "strict"
 		case "aleatoire", "aléatoire", "random":
 			d.Seed = newSeed()
 		case "aleatoire-chacun", "aléatoire-chacun", "random-chacun":
@@ -237,7 +243,7 @@ func (p *Player) newSoulLinkRun(opts []string) string {
 			ro, _ := randomizer.ParseOptions(d.RandOpts + " " + o)
 			d.RandOpts = ro.String()
 		default:
-			return "Option inconnue : " + o + " (sans-doublons, dons-au-lieu, aleatoire, aleatoire-chacun, base, stade, legendaires, dresseurs, starters, ct, objets, apprenants, apprenants-famille, talents, talents-famille, attaques, fixes-inchanges, fixes-legendaires, megas-gardees, megas-echange, sans-sauvages)"
+			return "Option inconnue : " + o + " (sans-doublons, dons-au-lieu, paires-avertissement, paires-strictes, aleatoire, aleatoire-chacun, base, stade, legendaires, dresseurs, starters, ct, objets, apprenants, apprenants-famille, talents, talents-famille, attaques, fixes-inchanges, fixes-legendaires, megas-gardees, megas-echange, sans-sauvages)"
 		}
 	}
 	p.client.Emit(soullink.KindRun, d)

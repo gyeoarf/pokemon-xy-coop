@@ -236,6 +236,7 @@ svg { width: 20px; height: 20px; }
       <div class="bandeau cache" id="soul-fin"><span class="rond">!</span><span id="soul-fin-t"></span><button id="b-continuer">Continuer quand même</button></div>
       <div id="soul-etat"></div>
       <div class="hors cache" id="soul-hors"></div>
+      <div class="hors cache" id="soul-seuls"></div>
       <div class="plus cache" id="plus">
         <button class="lien-btn" id="b-rate">Noter une rencontre ratée ici</button><i class="info" data-info="Normalement noté tout seul (fuite, K.O.). Seulement si le jeu ne l'a pas vu."></i>
         <button class="lien-btn" id="b-retirer">Revenir au jeu normal</button><i class="info" data-info="Retire tout ce qui a été tiré au hasard. Relancez le jeu ensuite."></i>
@@ -276,6 +277,9 @@ svg { width: 20px; height: 20px; }
             <button data-k="dons">Gifts à part<i class="info" data-info="Un Pokémon offert, un œuf ou un fossile forme son propre lien."></i></button>
           </div>
         </div>
+        <div class="ligne-form"><span>Paires<i class="info" data-info="Quand un Pokémon est dans votre équipe sans son partenaire dans celle de l'ami. Avertissement : un message. Strict : il ne combat plus jusqu'au retour du partenaire."></i></span>
+          <div class="seg" id="seg-paires"><button data-v="">Libre</button><button data-v="avertissement">Avertissement</button><button data-v="strict">Strict</button></div>
+        </div>
         <div class="resume" id="resume"></div>
         <div class="rangee" style="margin-top:14px" id="form-boutons">
           <button class="rouge" id="b-creer">Commencer avec mon ami</button>
@@ -299,7 +303,7 @@ let arretConfirme = false; // « Arrêter » demande un second clic
 const icones = {}, demandees = new Set(); // icônes des Pokémon, lues dans le jeu du joueur
 let etat = null, soul = null, assistant = false, etape = 0, choisirEnCours = false;
 const ETAPES = ["pseudo", "azahar", "plugin", "jeu", "fin"];
-const run = { alea: "", sauvages: true, especes: "", dresseurs: false, starters: false, objets: false, ct: false, apprenants: false, talents: false, attaques: false, famille: false, fixes: "", megas: "", legendes: false, doublons: true, dons: true };
+const run = { alea: "", sauvages: true, especes: "", dresseurs: false, starters: false, objets: false, ct: false, apprenants: false, talents: false, attaques: false, famille: false, fixes: "", megas: "", paires: "", legendes: false, doublons: true, dons: true };
 
 function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("vu"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("vu"), 3500); }
 async function appel(fn, ...args) { try { return await go()[fn](...args); } catch (e) { toast(String(e)); throw e; } }
@@ -409,13 +413,14 @@ function optionsRun() {
   return { doublons: run.doublons, donsAPart: run.dons, aleatoire: run.alea, sauvages: run.sauvages, especes: run.especes, legendes: run.legendes,
     dresseurs: run.dresseurs, starters: run.starters, ct: run.ct, objets: run.objets,
     apprenants: run.apprenants ? (run.famille ? "apprenants-famille" : "apprenants") : "",
-    talents: run.talents ? (run.famille ? "talents-famille" : "talents") : "", attaques: run.attaques, fixes: run.fixes, megas: run.megas };
+    talents: run.talents ? (run.famille ? "talents-famille" : "talents") : "", attaques: run.attaques, fixes: run.fixes, megas: run.megas, paires: run.paires };
 }
 function majForm() {
   document.querySelectorAll("#seg-alea button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.alea));
   document.querySelectorAll("#seg-especes button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.especes));
   document.querySelectorAll("#seg-fixes button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.fixes));
   document.querySelectorAll("#seg-megas button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.megas));
+  document.querySelectorAll("#seg-paires button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.paires));
   document.querySelectorAll("#chips-alea button, #chips-regles button, #chips-legendes button").forEach(b => b.classList.toggle("actif", !!run[b.dataset.k]));
   document.querySelector('#chips-alea [data-k="famille"]').disabled = !run.apprenants && !run.talents;
   const pokes = run.sauvages || run.dresseurs || run.starters;
@@ -441,6 +446,7 @@ function majForm() {
     if (run.dresseurs && run.megas) r.push(run.megas === "gardees" ? "méga inchangées" : "méga contre méga");
   }
   if (run.doublons) r.push("clause doublons"); if (run.dons) r.push("gifts à part");
+  if (run.paires) r.push(run.paires === "strict" ? "paires strictes" : "paires avec avertissement");
   $("resume").textContent = r.join(" · ");
   libelleCreer();
   $("confirme").classList.add("cache"); $("form-boutons").classList.remove("cache");
@@ -477,6 +483,10 @@ function afficherSoul(s) {
   $("soul-hors").classList.toggle("cache", !hors.length);
   $("soul-hors").innerHTML = hors.length ? "Ne combattent plus : " + esc(hors.join(", ")) +
     '<i class="info" data-info="Leur partenaire est tombé : ils sont mis à 0 PV dès que vous marchez."></i>' : "";
+  const seuls = actif ? (s.seuls || []) : [];
+  $("soul-seuls").classList.toggle("cache", !seuls.length);
+  $("soul-seuls").innerHTML = seuls.length ? "Sans leur partenaire : " + esc(seuls.join(", ")) +
+    '<i class="info" data-info="Leur partenaire n\'est pas dans l\'équipe de l\'ami. En Strict, ils ne combattent plus jusqu\'à son retour."></i>' : "";
   const pause = actif && !!s.pause;
   $("soul-pause").classList.toggle("cache", !pause);
   if (pause) $("soul-pause-t").innerHTML = `<b>Soul Link du ${esc(s.cree || s.nom || "")} en pause.</b> Rien n'est noté ni bloqué tant que vous ne le reprenez pas.`;
@@ -531,6 +541,7 @@ document.querySelectorAll("#seg-alea button").forEach(b => b.onclick = () => { r
 document.querySelectorAll("#seg-especes button").forEach(b => b.onclick = () => { run.especes = b.dataset.v; majForm(); });
 document.querySelectorAll("#seg-fixes button").forEach(b => b.onclick = () => { run.fixes = b.dataset.v; majForm(); });
 document.querySelectorAll("#seg-megas button").forEach(b => b.onclick = () => { run.megas = b.dataset.v; majForm(); });
+document.querySelectorAll("#seg-paires button").forEach(b => b.onclick = () => { run.paires = b.dataset.v; majForm(); });
 document.querySelectorAll("#chips-alea button, #chips-regles button, #chips-legendes button").forEach(b => b.onclick = () => {
   run[b.dataset.k] = !run[b.dataset.k]; if (!run.apprenants && !run.talents) run.famille = false; majForm();
 });

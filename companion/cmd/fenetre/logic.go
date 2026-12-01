@@ -574,6 +574,7 @@ type RunOptions struct {
 	Attaques   bool   `json:"attaques"`   // attaques apprises par niveau
 	Fixes      string `json:"fixes"`      // légendaires fixes : "" au hasard, "inchanges", "legendaires"
 	Megas      string `json:"megas"`      // méga des dresseurs : "" au hasard, "gardees", "echange"
+	Paires     string `json:"paires"`     // règle des paires : "" libre, "avertissement", "strict"
 }
 
 // commandeRun : la commande « /soullink nouveau … » équivalente (options du randomiseur seulement avec
@@ -585,6 +586,12 @@ func commandeRun(o RunOptions) string {
 	}
 	if !o.DonsAPart {
 		w = append(w, "dons-au-lieu")
+	}
+	switch o.Paires {
+	case "avertissement":
+		w = append(w, "paires-avertissement")
+	case "strict":
+		w = append(w, "paires-strictes")
 	}
 	if !o.Sauvages && !o.Dresseurs && !o.Starters && !o.CT && !o.Objets && o.Apprenants == "" && o.Talents == "" && !o.Attaques {
 		return strings.Join(w, " ") // rien à tirer

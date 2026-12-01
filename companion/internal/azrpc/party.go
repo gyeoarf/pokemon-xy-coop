@@ -160,30 +160,51 @@ func FakePK6(ec uint32, species, met uint16, pid uint32, name string, moves []ui
 // (statistiques +0x158, octets 8-9) : le reste de l'emplacement n'est pas touché. Renvoie vrai si
 // une écriture a eu lieu (faux : absent de l'équipe ou déjà à 0).
 // EXPÉRIMENTAL : jamais essayé dans le vrai jeu.
-func (c *Client) ZeroHP(ec uint32) (bool, error) {
+// old : PV d'avant (rendus par RestoreHP quand la règle stricte des paires le libère).
+func (c *Client) ZeroHP(ec uint32) (old uint16, ok bool, err error) {
+	return c.editHP(ec, func(hp, max uint16) (uint16, bool) { return 0, hp != 0 })
+}
+
+// RestoreHP rend des PV à un Pokémon tenu à 0 PV (paires strictes : son partenaire est revenu) :
+// seulement s'il est encore à 0, jamais plus que son maximum. Renvoie les PV écrits.
+func (c *Client) RestoreHP(ec uint32, want uint16) (uint16, bool, error) {
+	return c.editHP(ec, func(hp, max uint16) (uint16, bool) {
+		if hp != 0 || want == 0 {
+			return 0, false
+		}
+		return min(want, max), true
+	})
+}
+
+// editHP réécrit les PV courants (2 octets chiffrés, statistiques +0x158 octets 8-9) du Pokémon ec de
+// l'équipe ; f reçoit les PV et le maximum, et dit quoi écrire. Rien d'autre n'est touché. Renvoie
+// aussi les PV d'avant.
+func (c *Client) editHP(ec uint32, f func(hp, max uint16) (uint16, bool)) (uint16, bool, error) {
 	for i := 0; i < 6; i++ {
 		base := uint32(partyBase + partyStride*i)
 		ek, err := c.Read(base, 232)
 		if err != nil {
-			return false, err
+			return 0, false, err
 		}
 		if binary.LittleEndian.Uint32(ek) != ec {
 			continue
 		}
 		if _, ok := DecryptPK6(ek); !ok {
-			return false, nil
+			return 0, false, nil
 		}
 		es, err := c.Read(base+0x158, 28)
 		if err != nil {
-			return false, err
+			return 0, false, err
 		}
 		st := pk6Crypt(es, ec)
-		if binary.LittleEndian.Uint16(st[8:]) == 0 {
-			return false, nil
+		hp, max := binary.LittleEndian.Uint16(st[8:]), binary.LittleEndian.Uint16(st[10:])
+		v, ok := f(hp, max)
+		if !ok {
+			return hp, false, nil
 		}
-		binary.LittleEndian.PutUint16(st[8:], 0)
+		binary.LittleEndian.PutUint16(st[8:], v)
 		enc := pk6Crypt(st, ec)
-		return true, c.Write(base+0x158+8, enc[8:10])
+		return hp, true, c.Write(base+0x158+8, enc[8:10])
 	}
-	return false, nil
+	return 0, false, nil
 }

@@ -63,6 +63,10 @@ Options à ajouter après aleatoire (dans n'importe quel ordre) :
   objets             objets au sol et cachés mélangés (CT et objets rares à leur place)
   sans-sauvages      Pokémon sauvages du jeu (seuls les autres choix sont tirés)
   sans-doublons      retire la clause doublons ; dons-au-lieu : les dons comptent pour le lieu
+  paires-avertissement  (sans aleatoire aussi) message quand un Pokémon de votre équipe n'a pas son
+                     partenaire dans l'équipe de l'ami
+  paires-strictes    pareil, et après 30 s il ne combat plus (0 PV pour l'instant) ; ses PV lui sont
+                     rendus au retour du partenaire. Par défaut : paires libres.
 Exemple : /soullink nouveau aleatoire stade dresseurs starters ct apprenants-famille objets
 Avec aleatoire, coop fabrique les fichiers à partir de votre propre jeu et les pose dans le dossier
 d'Azahar : fermez le jeu dans Azahar et relancez-le quand coop le dit. Pour revenir au jeu normal :

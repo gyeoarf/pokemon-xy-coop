@@ -291,3 +291,53 @@ func TestTradedMon(t *testing.T) {
 		t.Fatal("K.O. émis par un joueur hors du run accepté")
 	}
 }
+
+// Règle des paires : séparation signalée seulement si le run la demande et que l'équipe de l'ami est
+// connue ; un Pokémon tenu à 0 PV par la règle stricte n'est pas un K.O., ses PV sont gardés pour le
+// retour du partenaire, et il redevient normal dès qu'il a de nouveau des PV.
+func TestPairs(t *testing.T) {
+	var g gen
+	evs := []proto.Event{
+		g.ev("A", KindRun, RunData{Run: "r1", Players: []string{"A", "B"}, Pairs: "strict"}),
+		g.ev("A", KindCatch, CatchData{Run: "r1", Loc: 10, EC: 1, Name: "Grenousse"}),
+		g.ev("B", KindCatch, CatchData{Run: "r1", Loc: 10, EC: 2, Name: "Marisson"}),
+		g.ev("A", KindCatch, CatchData{Run: "r1", Loc: 20, EC: 3, Name: "Passerouge"}), // en attente
+	}
+	run := Build(evs).Runs["r1"]
+	mine := []proto.TeamMon{{EC: 1, Name: "Grenousse", HP: 20, HPMax: 20}, {EC: 3, Name: "Passerouge", HP: 9, HPMax: 9}}
+	if s := Separated(run, "A", mine, nil); s != nil {
+		t.Fatalf("équipe de l'ami inconnue : %v", s)
+	}
+	s := Separated(run, "A", mine, []proto.TeamMon{{EC: 9}})
+	if len(s) != 1 || s[0].EC != 1 || s[0].Reason != "Marisson n'est pas dans l'équipe de l'ami" {
+		t.Fatalf("séparés : %+v", s)
+	}
+	if s := Separated(run, "A", mine, []proto.TeamMon{{EC: 2}}); len(s) != 0 {
+		t.Fatalf("partenaire présent : %+v", s)
+	}
+	// Tenu à 0 PV : pas un K.O. ; ses PV d'avant sont gardés.
+	evs = append(evs, g.ev("A", KindApart, MonRef{Run: "r1", EC: 1, HP: 17}))
+	run = Build(evs).Runs["r1"]
+	if !run.Apart[1] || run.ApartHP[1] != 17 {
+		t.Fatalf("à l'écart : %v %v", run.Apart, run.ApartHP)
+	}
+	held := []proto.TeamMon{{EC: 1, Name: "Grenousse", HP: 0, HPMax: 20}}
+	for _, o := range Observe(run, "A", held) {
+		if o.Kind == KindFaint || o.Kind == KindTogether {
+			t.Fatalf("tenu à 0 PV noté %s", o.Kind)
+		}
+	}
+	// PV rendus : de nouveau ensemble.
+	held[0].HP = 17
+	var back bool
+	for _, o := range Observe(run, "A", held) {
+		back = back || o.Kind == KindTogether
+	}
+	if !back {
+		t.Fatal("PV rendus mais toujours à l'écart")
+	}
+	evs = append(evs, g.ev("A", KindTogether, MonRef{Run: "r1", EC: 1}))
+	if run = Build(evs).Runs["r1"]; run.Apart[1] || run.ApartHP[1] != 0 {
+		t.Fatal("toujours à l'écart")
+	}
+}

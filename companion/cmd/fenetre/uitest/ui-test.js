@@ -24,9 +24,11 @@ async function page(b, st) {
   await p.click('#b-run'); await p.click('#seg-alea [data-v=identique]'); await p.click('[data-k=sauvages]'); await p.click('[data-k=dresseurs]');
   assert(await p.isVisible('#l-megas') && !(await p.isVisible('#l-fixes')), "méga visible avec les dresseurs, légendaires fixes cachés sans starters");
   await p.click('#seg-megas [data-v=echange]');
+  assert(await p.evaluate(() => run.paires) === "", "paires libres par défaut");
+  await p.click('#seg-paires [data-v=strict]');
   await p.click('#b-creer'); await p.waitForTimeout(100);
   let a = await p.evaluate(() => appels);
-  assert(a.length === 1 && a[0].aleatoire === "identique" && a[0].sauvages === false && a[0].dresseurs === true && a[0].megas === "echange", "dresseurs seuls envoyés : " + JSON.stringify(a[0]));
+  assert(a.length === 1 && a[0].aleatoire === "identique" && a[0].sauvages === false && a[0].dresseurs === true && a[0].megas === "echange" && a[0].paires === "strict", "dresseurs seuls et paires strictes envoyés : " + JSON.stringify(a[0]));
   // clic sur le « i » d'une case : ne la coche pas
   await p.click('#b-run'); const avant = await p.evaluate(() => run.objets);
   await p.click('[data-k=objets] .info'); assert(avant === await p.evaluate(() => run.objets), "le « i » ne coche pas la case");
@@ -35,6 +37,10 @@ async function page(b, st) {
   p = await page(b, {...base, soul});
   await p.waitForTimeout(200);
   assert(await p.isVisible('img.ico'), "icônes affichées (Icones appelé)");
+  assert(!(await p.isVisible('#soul-seuls')), "aucun Pokémon seul : rien d'affiché");
+  await p.evaluate(() => afficherSoul({...soul, seuls: ["Grenousse"]}));
+  assert((await p.textContent('#soul-seuls')).startsWith("Sans leur partenaire : Grenousse"), "Pokémon sans son partenaire affiché");
+  await p.evaluate(s => afficherSoul(s), soul);
   await p.click('#b-run'); await p.click('#b-creer');
   assert(await p.isVisible('#confirme') && (await p.evaluate(() => appels.length)) === 0, "confirmation demandée, rien envoyé");
   await p.click('#b-non'); assert(!(await p.isVisible('#form-run')) && (await p.evaluate(() => appels.length)) === 0, "« Non » ne change rien");

@@ -127,10 +127,11 @@ func Run(ctx context.Context, o Options) error {
 	var mu sync.Mutex
 	var buf []sample
 	hidden := true
-	var friendModel uint16    // modèle du héros de l'ami (GHOSTLOOK), 0 = inconnu
-	var friendSpeed float64   // vitesse du jeu de l'ami (GHOSTSPEED), 0 = inconnue
-	var friendLook []byte     // apparence complète de l'ami (en-tête + pièces), si connue
-	var block map[uint32]bool // Soul Link (SLBLOCK) : Pokémon à garder à 0 PV, expérimental
+	var friendModel uint16         // modèle du héros de l'ami (GHOSTLOOK), 0 = inconnu
+	var friendSpeed float64        // vitesse du jeu de l'ami (GHOSTSPEED), 0 = inconnue
+	var friendLook []byte          // apparence complète de l'ami (en-tête + pièces), si connue
+	var block map[uint32]bool      // Soul Link (SLBLOCK) : Pokémon à garder à 0 PV, expérimental
+	restore := map[uint32]uint16{} // Soul Link (SLRESTORE) : PV à rendre (paires strictes)
 	var conn net.Conn
 	// sendOK envoie une ligne au compagnon ; faux si le lien n'est pas encore établi.
 	sendOK := func(s string) bool {
@@ -191,6 +192,19 @@ func Run(ctx context.Context, o Options) error {
 								end, _ = hex.DecodeString(f[3])
 							}
 							friendLook = azrpc.JoinLook(b, end)
+						}
+					}
+					mu.Unlock()
+					continue
+				}
+				if len(f) >= 1 && f[0] == "SLRESTORE" { // SLRESTORE <ec hex>:<pv> ... : PV à rendre une fois
+					mu.Lock()
+					for _, x := range f[1:] {
+						a, b, ok := strings.Cut(x, ":")
+						e, err1 := strconv.ParseUint(a, 16, 32)
+						h, err2 := strconv.ParseUint(b, 10, 16)
+						if ok && err1 == nil && err2 == nil && e != 0 && h != 0 {
+							restore[uint32(e)] = uint16(h)
 						}
 					}
 					mu.Unlock()
@@ -322,6 +336,7 @@ func Run(ctx context.Context, o Options) error {
 			if mons, err := rd.ReadParty(); err == nil {
 				lastMons = mons
 				mons = applyBlock(rd, mons, &mu, &block, lastMove, lastWarned, lg, send)
+				mons = applyRestore(rd, mons, &mu, restore, lastMove, lg)
 				if mons == nil {
 					mons = []azrpc.Mon{} // « [] » et non « null » : équipe vide connue
 				}
@@ -795,10 +810,33 @@ func applyBlock(rd *azrpc.Client, mons []azrpc.Mon, mu *sync.Mutex, block *map[u
 			}
 			continue
 		}
-		if ok, err := rd.ZeroHP(m.EC); err == nil && ok {
-			lg.Printf("Soul Link : %s mis à 0 PV (lien rompu)", m.Name)
+		if old, ok, err := rd.ZeroHP(m.EC); err == nil && ok {
+			lg.Printf("Soul Link : %s mis à 0 PV", m.Name)
 			mons[i].HP = 0
-			send(fmt.Sprintf("SLAPPLIED %08X", m.EC))
+			send(fmt.Sprintf("SLAPPLIED %08X %d", m.EC, old))
+		}
+	}
+	return mons
+}
+
+// applyRestore (paires strictes) : rend ses PV à un Pokémon tenu à 0 PV dont le partenaire est revenu
+// (liste SLRESTORE <ec>:<pv> ...), avec les mêmes précautions que applyBlock. Chaque Pokémon n'est
+// soigné qu'une fois : il sort de la liste, le compagnon le note revenu en voyant ses PV.
+func applyRestore(rd *azrpc.Client, mons []azrpc.Mon, mu *sync.Mutex, restore map[uint32]uint16, lastMove time.Time, lg *log.Logger) []azrpc.Mon {
+	if time.Since(lastMove) > 1500*time.Millisecond {
+		return mons
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for i, m := range mons {
+		want, ok := restore[m.EC]
+		if !ok {
+			continue
+		}
+		delete(restore, m.EC)
+		if hp, done, err := rd.RestoreHP(m.EC, want); err == nil && done {
+			lg.Printf("Soul Link : %s retrouve ses PV (%d), son partenaire est revenu", m.Name, hp)
+			mons[i].HP = hp
 		}
 	}
 	return mons

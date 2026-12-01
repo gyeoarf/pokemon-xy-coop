@@ -39,6 +39,8 @@ const (
 	KindWipe     = "sl_wipe"     // WipeData : plus aucun Pokémon valide dans l'équipe du joueur, fin du run
 	KindContinue = "sl_continue" // MonRef (EC 0) : le run continue malgré tout
 	KindStop     = "sl_stop"     // MonRef (EC 0) : run arrêté (plus aucun run en cours)
+	KindApart    = "sl_apart"    // MonRef : mis à 0 PV, son partenaire n'était pas dans l'équipe de l'ami (paires strictes)
+	KindTogether = "sl_together" // MonRef : ce Pokémon a de nouveau des PV (soigné), il n'est plus tenu à l'écart
 )
 
 // GiftFlag : bit ajouté au lieu d'un lien « Don » (dons, œufs, fossiles reçus à ce lieu).
@@ -56,6 +58,10 @@ type RunData struct {
 	Seed     uint64 `json:"seed,omitempty"`
 	SeedEach bool   `json:"seed_each,omitempty"`
 	RandOpts string `json:"rand,omitempty"` // options du tirage (randomizer.Options : base, stade, legendaires)
+	// Paires (choix de l'organisateur, 01/12) : "" libre (et runs d'avant), "avertissement" (paires
+	// séparées signalées), "strict" (un Pokémon dont le partenaire n'est pas dans l'équipe de l'ami est
+	// mis à 0 PV, hors combat).
+	Pairs string `json:"pairs,omitempty"`
 }
 
 type CatchData struct {
@@ -82,6 +88,7 @@ type WipeData struct {
 type MonRef struct {
 	Run string `json:"run"`
 	EC  uint32 `json:"ec"`
+	HP  uint16 `json:"hp,omitempty"` // sl_apart : PV qu'il avait, rendus au retour du partenaire
 }
 
 type Mon struct {
@@ -128,6 +135,9 @@ type Run struct {
 	Seed     uint64
 	SeedEach bool
 	RandOpts string
+	Pairs    string            // "", "avertissement" ou "strict"
+	Apart    map[uint32]bool   // mis à 0 PV par la règle stricte des paires (pas un K.O.)
+	ApartHP  map[uint32]uint16 // PV qu'il avait avant (à rendre quand le partenaire revient)
 	Created  int64             // heure de création (ms Unix, horloge du créateur)
 	Over     bool              // toute l'équipe d'un joueur est K.O. (et personne n'a choisi de continuer)
 	OverWhy  string            // qui a perdu son équipe
@@ -180,7 +190,8 @@ func (r *Registry) apply(ev proto.Event) {
 		}
 		r.Runs[d.Run] = &Run{ID: d.Run, Name: d.Name, Players: d.Players, Links: map[uint16]*Link{},
 			Seen: map[uint32]bool{}, Rejected: map[uint32]string{}, Why: map[uint32]string{}, Bonus: map[uint32]string{}, WipeKey: map[string]string{},
-			Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach, RandOpts: d.RandOpts, Created: ev.At}
+			Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach, RandOpts: d.RandOpts, Created: ev.At,
+			Pairs: d.Pairs, Apart: map[uint32]bool{}, ApartHP: map[uint32]uint16{}}
 		r.Last = d.Run
 		return
 	}
@@ -237,6 +248,16 @@ func (r *Registry) apply(ev proto.Event) {
 		l.Missed[ev.Origin] = true
 		if l.State != Broken {
 			l.State, l.Cause = Broken, "rencontre ratée"
+		}
+	case KindApart, KindTogether:
+		var d MonRef
+		if json.Unmarshal(ev.Data, &d) == nil && run.find(d.EC) != nil {
+			run.Apart[d.EC] = ev.Kind == KindApart
+			if ev.Kind == KindApart {
+				run.ApartHP[d.EC] = d.HP
+			} else {
+				delete(run.ApartHP, d.EC)
+			}
 		}
 	case KindWipe:
 		var d WipeData
@@ -442,6 +463,12 @@ func (run *Run) Options() string {
 	if run.Gifts {
 		o = append(o, "dons à part")
 	}
+	switch run.Pairs {
+	case "avertissement":
+		o = append(o, "paires séparées signalées")
+	case "strict":
+		o = append(o, "paires strictes")
+	}
 	switch {
 	case run.Seed != 0 && run.SeedEach:
 		o = append(o, "rencontres aléatoires, différentes pour chacun")
@@ -496,6 +523,13 @@ func Observe(run *Run, me string, team []proto.TeamMon) []Out {
 		if run.Bonus[m.EC] != "" {
 			continue
 		}
+		// Tenu à 0 PV par la règle stricte des paires : pas un K.O. ; soigné, il redevient normal.
+		if run.Apart[m.EC] {
+			if m.HP > 0 {
+				out = append(out, Out{KindTogether, MonRef{Run: run.ID, EC: m.EC}})
+			}
+			continue
+		}
 		// Lien déjà rompu : 0 PV vient du blocage (ou le lien est fini), ce n'est pas un nouveau K.O.
 		if l := run.linkOf(m.EC); l != nil && l.State == Broken {
 			continue
@@ -503,6 +537,35 @@ func Observe(run *Run, me string, team []proto.TeamMon) []Out {
 		// Pokémon du run, même reçu de l'ami par échange : son K.O. compte, qui que soit son dresseur.
 		if mon := run.find(m.EC); mon != nil && !mon.Fainted && m.HPMax > 0 && m.HP == 0 {
 			out = append(out, Out{KindFaint, MonRef{Run: run.ID, EC: m.EC}})
+		}
+	}
+	return out
+}
+
+// Separated : Pokémon de l'équipe de me dont le partenaire de lien n'est pas dans l'équipe de l'ami
+// (friend : équipe de l'ami, nil = inconnue, rien n'est signalé). Seulement les liens complets et
+// intacts ; les œufs, chromatiques et Pokémon reçus de l'ami ne comptent pas. Reason nomme le partenaire.
+func Separated(run *Run, me string, team, friend []proto.TeamMon) []Warning {
+	if run == nil || run.Pairs == "" || friend == nil {
+		return nil
+	}
+	has := map[uint32]bool{}
+	for _, f := range friend {
+		has[f.EC] = true
+	}
+	var out []Warning
+	for _, m := range team {
+		if m.EC == 0 || m.Egg {
+			continue
+		}
+		l := run.linkOf(m.EC)
+		if l == nil || l.State != Alive || l.Mons[me] == nil || l.Mons[me].EC != m.EC {
+			continue
+		}
+		for pl, partner := range l.Mons {
+			if pl != me && !has[partner.EC] {
+				out = append(out, Warning{EC: m.EC, Name: m.Name, Loc: l.Loc, Reason: partner.Name + " n'est pas dans l'équipe de l'ami"})
+			}
 		}
 	}
 	return out
