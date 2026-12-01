@@ -170,8 +170,10 @@ func (c *Client) spawn(player Slot, zone, model, id uint16, look uint32) (uint32
 	for i := 0x1C; i < 0x22; i++ {
 		e[i] = 0xFF
 	}
-	le.PutUint16(e[0x28:], uint16(f32(t)))
-	le.PutUint16(e[0x2A:], uint16(f32(t[8:])))
+	// Cases en signé : elles peuvent être négatives (rues d'Illumis, relevé du Mac le 01/12) et la
+	// conversion directe d'un flottant négatif en entier non signé n'est pas définie.
+	le.PutUint16(e[0x28:], uint16(int16(f32(t))))
+	le.PutUint16(e[0x2A:], uint16(int16(f32(t[8:]))))
 	copy(e[0x2C:], p[4:8])
 	if err := c.Write(scratch, e); err != nil {
 		return 0, err

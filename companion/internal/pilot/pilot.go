@@ -283,6 +283,7 @@ func Run(ctx context.Context, o Options) error {
 	var folHidden bool            // caché pendant le Surf, le vélo ou une monture
 	var folLand time.Time         // retour à pied (fin du Surf…) : il ressort après landDelay
 	animSeen := map[uint16]bool{} // animations inconnues du héros déjà notées dans le journal
+	railSaid := false             // rues d'Illumis déjà signalées dans le journal (une fois par carte)
 	folFails := 0
 	folWhy := ""       // dernière raison donnée dans le journal (pas de Pokémon qui suit, ou lequel)
 	memWhy := ""       // dernier refus du garde-fou mémoire donné dans le journal
@@ -417,6 +418,7 @@ func Run(ctx context.Context, o Options) error {
 			// Nouvelle carte : nouvel essai tout de suite (sans attendre 5 s depuis l'essai de l'ancienne
 			// carte : derrière une porte franchie toutes les 3-5 s, il n'était presque jamais recréé).
 			haveFol, folTrail, folFails, folAnim, folHidden, folTry = false, trail{}, 0, 0, false, time.Time{}
+			railSaid = false
 			if o.FieldModels != nil && !gateRefused {
 				if err := wr.InstallGate(); err == nil {
 					for _, s := range sl {
@@ -514,7 +516,7 @@ func Run(ctx context.Context, o Options) error {
 				folWant, folFails, memWhy = want, 0, ""
 			}
 			if !haveFol && !relPending && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
-				time.Since(mapSince) > 200*time.Millisecond && time.Since(folTry) > 5*time.Second && !hideAnims[st.Anim] && wr.Calm(player) == nil {
+				time.Since(mapSince) > 200*time.Millisecond && time.Since(folTry) > 5*time.Second && !hideAnims[st.Anim] && !st.Rail && wr.Calm(player) == nil {
 				folTry = time.Now()
 				fits, at := true, -1
 				if _, c := o.FollowerCost[want]; c {
@@ -564,6 +566,12 @@ func Run(ctx context.Context, o Options) error {
 						}
 					}
 				}
+			}
+			if st.Rail && !railSaid {
+				// Rues d'Illumis (rail) : le jeu n'affiche pas un personnage créé par coop (essais du Mac,
+				// 01/12). Ni suiveur ni fantôme ici, sans rien casser ; ils reviennent ailleurs.
+				railSaid = true
+				lg.Printf("rues d'Illumis : Pokémon qui suit et personnage de l'ami pas encore affichés ici")
 			}
 			if !walkAnims[st.Anim] && !hideAnims[st.Anim] && !runAnims[st.Anim] && !animSeen[st.Anim] {
 				animSeen[st.Anim] = true // pour le relevé des modes (Surf, vélo, montures…)
@@ -628,7 +636,7 @@ func Run(ctx context.Context, o Options) error {
 		// de l'ancienne tenue n'est pas encore essayée dans le jeu).
 		upgrade := haveGhost && created && !ghostReal && !lookRefused && azrpc.LookOK(friendLook)
 		mu.Unlock()
-		if (!haveGhost || upgrade) && o.GhostMode == "cree" && !gateRefused && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
+		if (!haveGhost || upgrade) && o.GhostMode == "cree" && !gateRefused && !st.Rail && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
 			mu.Lock()
 			here := !hidden && len(buf) > 0 && buf[len(buf)-1].zone == st.Zone
 			fm := friendModel
