@@ -10,6 +10,11 @@ on:
 permissions:
   contents: write
 
+# À chaque envoi : seulement les tests (et le plugin s'il a changé). Les paquets pour les joueurs, la
+# fenêtre macOS et les binaires ne sont fabriqués que pour un kit : lancement à la main (« Run
+# workflow », workflow_dispatch) ou étiquette v*. Décision de l'organisateur du 01/12 : pas de kit à
+# chaque petit changement.
+
 jobs:
   plugin:
     name: Plugin 3GX (devkitARM + CTRPluginFramework)
@@ -18,6 +23,19 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
+          fetch-depth: 0
+      - name: Plugin à compiler ?
+        id: quoi
+        run: |
+          kit=${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')) && 'oui' || 'non' }}
+          avant="${{ github.event.before }}"
+          if [ "$kit" = oui ] || [ "${{ github.event_name }}" = pull_request ] || [ -z "$avant" ] || \
+             ! git cat-file -e "$avant" 2>/dev/null || \
+             git diff --name-only "$avant" HEAD | grep -qE '^(plugin/|docker/|\.github/workflows/build\.yml)'; then
+            echo compiler=oui >> "$GITHUB_OUTPUT"
+          else
+            echo compiler=non >> "$GITHUB_OUTPUT"
+          fi
       - name: Tests du traitement des lignes (sur l'ordinateur, sans la 3DS)
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined -Iplugin/Includes \
@@ -33,16 +51,20 @@ jobs:
             plugin/Sources/ImageStore.cpp tests/plugin/image_test.cpp -o image_test
           ./image_test
       - name: Image de compilation (Docker, versions figées)
+        if: steps.quoi.outputs.compiler == 'oui'
         run: docker build -f docker/plugin.Dockerfile -t xycoop-plugin-builder .
       - name: Compilation du plugin
+        if: steps.quoi.outputs.compiler == 'oui'
         run: docker run --rm -v "$PWD/plugin":/work xycoop-plugin-builder make
       - name: Empaquetage
+        if: steps.quoi.outputs.compiler == 'oui'
         run: |
           mkdir -p dist/sdmc/luma/plugins/0004000000055D00 dist/sdmc/luma/plugins/0004000000055E00
           cp plugin/coop-release.3gx dist/sdmc/luma/plugins/0004000000055D00/coop.3gx
           cp plugin/coop-release.3gx dist/sdmc/luma/plugins/0004000000055E00/coop.3gx
           sha256sum plugin/coop-release.3gx
       - uses: actions/upload-artifact@v4
+        if: steps.quoi.outputs.compiler == 'oui'
         with:
           name: plugin-3gx
           path: dist/
@@ -59,7 +81,11 @@ jobs:
       - name: Tests
         working-directory: companion
         run: go vet ./... && go test ./...
+      - name: Fenêtre Windows (vérification)
+        working-directory: companion
+        run: GOOS=windows GOARCH=amd64 go vet -tags desktop,production ./cmd/fenetre
       - name: Compilation croisée
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         working-directory: companion
         env:
           CGO_ENABLED: "0"
@@ -77,12 +103,14 @@ jobs:
           GOOS=windows GOARCH=amd64 go build -trimpath -tags desktop,production -ldflags "$LDF -H windowsgui" -o ../dist/coop-fenetre-windows-amd64.exe ./cmd/fenetre
           ls -la ../dist
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         with:
           name: companion
           path: dist/
 
   fenetre-mac:
     name: "Fenêtre macOS (Wails, cgo, sur un Mac de GitHub)"
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -112,6 +140,7 @@ jobs:
   paquets:
     name: Paquets pour les joueurs (compagnon + fenêtre + plugin + guide)
     needs: [plugin, companion, fenetre-mac]
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
