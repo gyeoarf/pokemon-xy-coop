@@ -257,8 +257,9 @@ func (r *Registry) apply(ev proto.Event) {
 		if json.Unmarshal(ev.Data, &d) != nil {
 			return
 		}
+		// Émis par celui qui a le Pokémon en main : son dresseur, ou l'autre joueur après un échange.
 		m := run.find(d.EC)
-		if m == nil || m.Player != ev.Origin {
+		if m == nil || !run.member(ev.Origin) {
 			return
 		}
 		if ev.Kind == KindApplied {
@@ -499,7 +500,8 @@ func Observe(run *Run, me string, team []proto.TeamMon) []Out {
 		if l := run.linkOf(m.EC); l != nil && l.State == Broken {
 			continue
 		}
-		if mon := run.find(m.EC); mon != nil && mon.Player == me && !mon.Fainted && m.HPMax > 0 && m.HP == 0 {
+		// Pokémon du run, même reçu de l'ami par échange : son K.O. compte, qui que soit son dresseur.
+		if mon := run.find(m.EC); mon != nil && !mon.Fainted && m.HPMax > 0 && m.HP == 0 {
 			out = append(out, Out{KindFaint, MonRef{Run: run.ID, EC: m.EC}})
 		}
 	}
@@ -527,7 +529,8 @@ func Warnings(run *Run, me string, team []proto.TeamMon) []Warning {
 			continue
 		}
 		if l := run.linkOf(m.EC); l != nil && l.State == Broken {
-			if mon := l.Mons[me]; mon != nil && mon.EC == m.EC {
+			// Aussi un Pokémon de l'ami reçu par échange : il reste lié à son lieu.
+			if mon := run.find(m.EC); mon != nil {
 				out = append(out, Warning{EC: m.EC, Name: m.Name, Loc: l.Loc, Reason: "lien rompu (" + l.Cause + ")", Applied: mon.Applied})
 			}
 		} else if run.Rejected[m.EC] == me {

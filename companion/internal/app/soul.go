@@ -218,10 +218,12 @@ func (p *Player) soulApplied(ecHex string) {
 	run := p.activeRun(reg)
 	if run != nil {
 		for _, l := range run.Links {
-			if m := l.Mons[p.client.Hello.PeerID]; m != nil && m.EC == ec && !m.Applied && l.State == soullink.Broken {
-				p.client.Emit(soullink.KindApplied, soullink.MonRef{Run: run.ID, EC: ec})
-				p.Log.Printf("Soul Link : %s rendu inutilisable dans le jeu (0 PV)", m.Name)
-				p.notify("Soul Link : " + m.Name + " bloque (0 PV)")
+			for _, m := range l.Mons { // le sien, ou un Pokémon de l'ami reçu par échange
+				if m.EC == ec && !m.Applied && l.State == soullink.Broken {
+					p.client.Emit(soullink.KindApplied, soullink.MonRef{Run: run.ID, EC: ec})
+					p.Log.Printf("Soul Link : %s rendu inutilisable dans le jeu (0 PV)", m.Name)
+					p.notify("Soul Link : " + m.Name + " bloque (0 PV)")
+				}
 			}
 		}
 	}

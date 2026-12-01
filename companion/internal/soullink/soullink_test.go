@@ -251,3 +251,43 @@ func TestStop(t *testing.T) {
 		t.Fatal("nouveau run après un arrêt")
 	}
 }
+
+// Échange entre les joueurs (évolution par échange comprise : même EC, autre espèce) : le Pokémon reçu
+// n'est pas une capture, son K.O. chez l'autre joueur rompt son lien, et il est bloqué chez celui qui l'a.
+func TestTradedMon(t *testing.T) {
+	var g gen
+	evs := []proto.Event{g.ev("A", KindRun, RunData{Run: "r", Players: []string{"A", "B"}})}
+	step := func(who string, team []proto.TeamMon) []Out {
+		outs := Observe(Build(evs).Runs["r"], who, team)
+		for _, o := range outs {
+			evs = append(evs, g.ev(who, o.Kind, o.Data))
+		}
+		return outs
+	}
+	machoc := proto.TeamMon{EC: 31, Species: 66, Name: "Machoc", MetLoc: 9, HP: 30, HPMax: 30}
+	b := proto.TeamMon{EC: 41, Species: 16, Name: "Roucool", MetLoc: 9, HP: 30, HPMax: 30}
+	step("A", []proto.TeamMon{machoc})
+	step("B", []proto.TeamMon{b})
+	// A échange Machoc à B, qui le reçoit évolué en Mackogneur (échangé : HT).
+	got := proto.TeamMon{EC: 31, Species: 68, Name: "Mackogneur", MetLoc: 9, HP: 50, HPMax: 50, HT: true}
+	if o := step("B", []proto.TeamMon{b, got}); len(o) != 0 {
+		t.Fatalf("Pokémon reçu compté comme capture : %+v", o)
+	}
+	ko := got
+	ko.HP = 0
+	if o := step("B", []proto.TeamMon{b, ko}); len(o) != 1 || o[0].Kind != KindFaint {
+		t.Fatalf("K.O. du Pokémon reçu attendu : %+v", o)
+	}
+	run := Build(evs).Runs["r"]
+	if run.Links[9].State != Broken {
+		t.Fatal("lien 9 non rompu")
+	}
+	if w := Warnings(run, "B", []proto.TeamMon{b, ko}); len(w) != 2 {
+		t.Fatalf("B doit bloquer Roucool et Mackogneur : %+v", w)
+	}
+	// Un joueur hors du run ne peut pas rompre un lien.
+	evs2 := append(append([]proto.Event{}, evs[:3]...), g.ev("C", KindFaint, MonRef{Run: "r", EC: 31}))
+	if Build(evs2).Runs["r"].Links[9].State == Broken {
+		t.Fatal("K.O. émis par un joueur hors du run accepté")
+	}
+}
