@@ -222,10 +222,6 @@ func parseAnims(s string) map[uint16]bool {
 	return m
 }
 
-// railZones : zones où le héros avance sur des rails (extérieur d'Illumis, zone 67, relevé du Mac le
-// 01/12) : un personnage créé par coop n'y est pas affiché.
-var railZones = map[uint16]bool{67: true}
-
 // landDelay : le joueur doit marcher depuis ce délai pour que le suiveur caché revienne (pas de retour
 // éclair entre deux mouvements de Surf).
 const landDelay = 500 * time.Millisecond
@@ -305,4 +301,49 @@ func (t *trail) behind() (pos [3]float32, yaw float32, ok bool) {
 		return pos, 0, true
 	}
 	return pos, float32(math.Atan2(dx, dz)), true
+}
+
+// railTrail : chemin récent du héros sur les rails d'Illumis : à chaque point, sa position dans le monde
+// et une copie de ses fiches de rail. Le suiveur reçoit les fiches d'un point passé, une case derrière
+// sur le chemin réellement pris (sens de marche, carrefours et écart latéral compris).
+type railTrail struct {
+	pts []railPt
+}
+
+type railPt struct {
+	pos  [3]float32
+	data []byte
+}
+
+func (t *railTrail) push(pos [3]float32, data []byte) {
+	if n := len(t.pts); n > 0 {
+		switch d := hdist(t.pts[n-1].pos, pos); {
+		case d > teleport:
+			t.pts = nil
+		case d < 0.5:
+			return
+		}
+	}
+	t.pts = append(t.pts, railPt{pos, data})
+	total := 0.0
+	for i := len(t.pts) - 1; i > 0; i-- {
+		total += hdist(t.pts[i].pos, t.pts[i-1].pos)
+		if total > 3*followDist {
+			t.pts = append([]railPt{}, t.pts[i-1:]...)
+			break
+		}
+	}
+}
+
+// behind : fiches du premier point au moins une case derrière le héros ; sinon (le héros n'a pas
+// encore assez marché) ses fiches actuelles reculées d'une case.
+func (t *railTrail) behind(now []byte) []byte {
+	total := 0.0
+	for i := len(t.pts) - 1; i > 0; i-- {
+		total += hdist(t.pts[i].pos, t.pts[i-1].pos)
+		if total >= followDist {
+			return t.pts[i-1].data
+		}
+	}
+	return azrpc.RailShift(now, -1)
 }

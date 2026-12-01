@@ -144,6 +144,8 @@ type PlayerState struct {
 	Yaw  float32 // radians : 0 = bas, pi/2 = droite, pi = haut
 	Anim uint16  // 2 arrêt, 4 marche, 5 course
 	Rail bool    // position de l'emplacement sur un rail (extérieur d'Illumis) : Pos vient de l'acteur
+	// RailData : fiches de rail de l'emplacement du héros ([+0x64, +0x114), voir RailOf), nil hors rail.
+	RailData []byte
 }
 
 func u32(b []byte) uint32 { return binary.LittleEndian.Uint32(b) }
@@ -221,10 +223,11 @@ func (c *Client) Player(player Slot) (PlayerState, error) {
 	if err != nil {
 		return st, err
 	}
-	d, err := c.Read(player.Addr+0xEC, 12)
+	sb, err := c.Read(player.Addr+RailStart, 0x120-RailStart)
 	if err != nil {
 		return st, err
 	}
+	d := sb[0xEC-RailStart:]
 	a, err := c.Read(player.Actor+0x4C, 0x11C)
 	if err != nil {
 		return st, err
@@ -235,6 +238,13 @@ func (c *Client) Player(player Slot) (PlayerState, error) {
 	}
 	st.Anim = uint16(a[2])
 	st.Pos, st.Rail = worldPos(st.Pos, a)
+	if r := RailOf(sb[:RailEnd-RailStart]); r != nil {
+		// Sur un rail : la position dans le monde est en +0x114 (calculée par le jeu, égale à la
+		// translation de la matrice de l'acteur ; relevé du Mac le 01/12).
+		st.Rail, st.RailData = true, r
+		w := sb[0x114-RailStart:]
+		st.Pos = [3]float32{f32(w), f32(w[4:]), f32(w[8:])}
+	}
 	// Rotation en angles d'Euler (x, y, z) en +0x160. Tourné vers le haut, le jeu écrit (pi, 0, pi)
 	// et non (0, pi, 0) : le lacet seul vaudrait 0, comme vers le bas. On ramène ce cas à pi - y.
 	st.Yaw = yawFromEuler(f32(a[0x160-0x4C:]), f32(a[0x164-0x4C:]))
@@ -256,6 +266,51 @@ func worldPos(slot [3]float32, a []byte) ([3]float32, bool) {
 		return m, true
 	}
 	return slot, false
+}
+
+// Rues d'Illumis (relevés du Mac, 01/12, X 1.0) : sur un rail, les trois triplets de case de
+// l'emplacement sont des fiches de rail de 0x2C octets en +0x64, +0x90 et +0xBC (+4 identifiant de rail,
+// +8 segment, +0xC position le long du rail en cases, +0x10 écart latéral en cases, puis des directions),
+// et +0xE8 une quatrième fiche en unités (+0xEC identifiant, +0xF4 le long du rail, +0xF8 latéral). Le jeu
+// en déduit lui-même la position dans le monde (+0x114) et la matrice de l'acteur. Recopier ces octets
+// d'un emplacement à un autre y place le personnage (essai S1 du Mac : Lucario debout derrière le héros).
+const (
+	RailStart = 0x64
+	RailEnd   = 0x114
+)
+
+// RailOf : fiches de rail ([+0x64, +0x114) d'un emplacement, lues à partir de +0x64) si le personnage est
+// sur un rail, sinon nil. Reconnu au même identifiant de rail dans la 1re et la 4e fiche : hors rail, ces
+// octets sont deux flottants de position qui ne coïncident pas ainsi.
+func RailOf(b []byte) []byte {
+	if len(b) < RailEnd-RailStart {
+		return nil
+	}
+	id := u32(b[0xEC-RailStart:])
+	if id == 0 || id >= 0x01000000 || id != u32(b[0x68-RailStart:]) {
+		return nil
+	}
+	return append([]byte{}, b[:RailEnd-RailStart]...)
+}
+
+// RailShift : copie de fiches de rail avancée de d cases le long du rail (négatif : en arrière), comme
+// dans l'essai S1 du Mac : +d aux trois positions en cases (+0x70, +0x9C, +0xC8), +18 d en unités (+0xF4).
+func RailShift(r []byte, d float32) []byte {
+	out := append([]byte{}, r...)
+	for _, off := range []int{0x70, 0x9C, 0xC8} {
+		putF(out[off-RailStart:], f32(out[off-RailStart:])+d)
+	}
+	putF(out[0xF4-RailStart:], f32(out[0xF4-RailStart:])+18*d)
+	return out
+}
+
+// PlaceOnRail pose un personnage sur un rail en écrivant ses fiches (copiées d'un autre personnage) ;
+// le jeu calcule lui-même sa position dans le monde.
+func (c *Client) PlaceOnRail(s Slot, rail []byte) error {
+	if len(rail) != RailEnd-RailStart {
+		return errors.New("fiches de rail de taille inattendue")
+	}
+	return c.Write(s.Addr+RailStart, rail)
 }
 
 // yawFromEuler : lacet du héros d'après ses angles d'Euler x et y (vérifié en jeu le 30/11 : vers le haut

@@ -284,6 +284,8 @@ func Run(ctx context.Context, o Options) error {
 	var folLand time.Time         // retour à pied (fin du Surf…) : il ressort après landDelay
 	animSeen := map[uint16]bool{} // animations inconnues du héros déjà notées dans le journal
 	railSaid := false             // rues d'Illumis déjà signalées dans le journal (une fois par carte)
+	var folRail bool              // suiveur créé dans une rue à rails (placé par fiches de rail)
+	var folRails railTrail        // chemin du héros sur les rails
 	folFails := 0
 	folWhy := ""       // dernière raison donnée dans le journal (pas de Pokémon qui suit, ou lequel)
 	memWhy := ""       // dernier refus du garde-fou mémoire donné dans le journal
@@ -487,12 +489,6 @@ func Run(ctx context.Context, o Options) error {
 			continue
 		}
 		failures = 0
-		// Rues d'Illumis : zone à rail connue, ou position de l'emplacement loin de celle de l'acteur.
-		// La zone seule suffit : au lancement de coop dans une rue, joueur immobile, les deux positions
-		// peuvent encore coïncider (vu par le Mac le 01/12).
-		if railZones[st.Zone] {
-			st.Rail = true
-		}
 		if o.FieldModels != nil && !gateRefused {
 			want := followerModel(lastMons, o.FollowerForms)
 			if why := followerWhy(lastMons, want, o.FieldModels); why != folWhy {
@@ -522,7 +518,7 @@ func Run(ctx context.Context, o Options) error {
 				folWant, folFails, memWhy = want, 0, ""
 			}
 			if !haveFol && !relPending && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
-				time.Since(mapSince) > 200*time.Millisecond && time.Since(folTry) > 5*time.Second && !hideAnims[st.Anim] && !st.Rail && wr.Calm(player) == nil {
+				time.Since(mapSince) > 200*time.Millisecond && time.Since(folTry) > 5*time.Second && !hideAnims[st.Anim] && wr.Calm(player) == nil {
 				folTry = time.Now()
 				fits, at := true, -1
 				if _, c := o.FollowerCost[want]; c {
@@ -565,6 +561,7 @@ func Run(ctx context.Context, o Options) error {
 						lg.Printf("Pokémon qui suit impossible ici : %v", err)
 					default:
 						fol, haveFol, folModel, folTrail, folHidden = f, true, want, trail{}, false
+						folRail, folRails = st.Rail, railTrail{}
 						if at >= 0 {
 							lg.Printf("Pokémon qui suit créé (modèle %04X, à la place %d de la table)", want, at)
 						} else {
@@ -574,23 +571,27 @@ func Run(ctx context.Context, o Options) error {
 				}
 			}
 			if st.Rail && !railSaid {
-				// Rues d'Illumis (rail) : le jeu n'affiche pas un personnage créé par coop (essais du Mac,
-				// 01/12). Ni suiveur ni fantôme ici, sans rien casser ; ils reviennent ailleurs.
+				// Rues d'Illumis (rail) : le personnage de l'ami n'y est pas encore placé (il faudra ses
+				// fiches de rail) ; le suiveur, si (fiches du héros recopiées, essai S1 du Mac du 01/12).
 				railSaid = true
-				lg.Printf("rues d'Illumis : Pokémon qui suit et personnage de l'ami pas encore affichés ici")
+				lg.Printf("rues d'Illumis : personnage de l'ami pas encore affiché ici")
 			}
-			if st.Rail && haveFol && wr.Calm(player) == nil {
-				// Créé avant de savoir qu'on était sur un rail : retiré proprement.
+			if haveFol && folRail != st.Rail && wr.Calm(player) == nil {
+				// Passage entre rue à rails et sol ordinaire sans changement de carte : recréé dans le
+				// bon mode plutôt que de garder des fiches qui ne veulent plus rien dire.
 				if err := wr.DestroyGhost(fol); err == nil {
 					haveFol, folAnim = false, 0
-					lg.Printf("Pokémon qui suit retiré (rues d'Illumis)")
 				}
 			}
 			if !walkAnims[st.Anim] && !hideAnims[st.Anim] && !runAnims[st.Anim] && !animSeen[st.Anim] {
 				animSeen[st.Anim] = true // pour le relevé des modes (Surf, vélo, montures…)
 				lg.Printf("Pokémon qui suit : déplacement du joueur inconnu (anim %d, zone %d)", st.Anim, st.Zone)
 			}
-			if haveFol && hideAnims[st.Anim] {
+			if haveFol && st.Rail && folRail {
+				// Sur un rail : le suiveur reçoit les fiches du héros d'un point passé, une case derrière.
+				folRails.push(st.Pos, st.RailData)
+				wr.PlaceOnRail(fol, folRails.behind(st.RailData))
+			} else if haveFol && hideAnims[st.Anim] {
 				// Surf, vélo, monture : il rentre dans sa Ball (caché), sans bruit.
 				if !folHidden {
 					wr.PlaceGhost(fol, hiddenPos(st.Pos), st.Yaw)
@@ -605,10 +606,12 @@ func Run(ctx context.Context, o Options) error {
 					folHidden, folTrail = false, trail{}
 				}
 			}
-			if haveFol && !folHidden {
-				folTrail.push(st.Pos, st.Yaw)
-				if p, yaw, ok := folTrail.behind(); ok {
-					wr.PlaceGhost(fol, p, yaw)
+			if haveFol && (!folHidden || folRail) {
+				if !folRail {
+					folTrail.push(st.Pos, st.Yaw)
+					if p, yaw, ok := folTrail.behind(); ok {
+						wr.PlaceGhost(fol, p, yaw)
+					}
 				}
 				anim := uint16(2)
 				if st.Anim == 4 || st.Anim == 5 {

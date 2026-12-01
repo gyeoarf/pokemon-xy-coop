@@ -1,6 +1,7 @@
 package azrpc
 
 import (
+	"encoding/binary"
 	"math"
 	"testing"
 )
@@ -38,5 +39,34 @@ func TestWorldPos(t *testing.T) {
 	put(0xBC, 2307.5)
 	if p, rail := worldPos([3]float32{0, 0, 18}, a); !rail || p != [3]float32{1696.9, 12, 2307.5} {
 		t.Fatalf("rail : %v %v", p, rail)
+	}
+}
+
+// Rues d'Illumis : fiches de rail reconnues au même identifiant en +0x68 et +0xEC, reculées d'une case.
+func TestRail(t *testing.T) {
+	b := make([]byte, 0x120-RailStart)
+	put32 := func(off int, v uint32) { binary.LittleEndian.PutUint32(b[off-RailStart:], v) }
+	putf := func(off int, v float32) { putF(b[off-RailStart:], v) }
+	putf(0xEC, 477) // hors rail : positions ordinaires
+	putf(0x68, 12)
+	if RailOf(b) != nil {
+		t.Fatal("position ordinaire prise pour un rail")
+	}
+	put32(0x68, 0x0001E048)
+	put32(0xEC, 0x0001E048)
+	putf(0x70, 12)
+	putf(0x9C, 12)
+	putf(0xC8, 12)
+	putf(0xF4, 216)
+	r := RailOf(b)
+	if len(r) != RailEnd-RailStart {
+		t.Fatalf("rail non reconnu : %d", len(r))
+	}
+	s := RailShift(r, -2)
+	if f32(s[0x70-RailStart:]) != 10 || f32(s[0x9C-RailStart:]) != 10 || f32(s[0xC8-RailStart:]) != 10 || f32(s[0xF4-RailStart:]) != 180 {
+		t.Fatal("décalage le long du rail")
+	}
+	if f32(r[0x70-RailStart:]) != 12 {
+		t.Fatal("l'original a changé")
 	}
 }

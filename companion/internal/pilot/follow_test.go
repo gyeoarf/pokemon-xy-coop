@@ -191,3 +191,20 @@ func TestParseAnims(t *testing.T) {
 		t.Fatal("liste vide")
 	}
 }
+
+// Sur les rails, le suiveur reçoit les fiches d'un point passé du héros, une case (18) derrière.
+func TestRailTrail(t *testing.T) {
+	var tr railTrail
+	now := make([]byte, azrpc.RailEnd-azrpc.RailStart)
+	for i := 0; i <= 6; i++ {
+		tr.push([3]float32{float32(10 * i), 0, 0}, []byte{byte(i)})
+	}
+	if got := tr.behind(now); len(got) != 1 || got[0] != 4 {
+		t.Fatalf("point derrière : %v", got)
+	}
+	tr = railTrail{}
+	tr.push([3]float32{0, 0, 0}, []byte{9})
+	if got := tr.behind(now); len(got) != len(now) {
+		t.Fatal("sans chemin : fiches actuelles reculées d'une case attendues")
+	}
+}
