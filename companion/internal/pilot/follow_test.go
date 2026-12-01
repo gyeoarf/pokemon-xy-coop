@@ -2,6 +2,7 @@ package pilot
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azrpc"
@@ -48,5 +49,17 @@ func TestFollowerModel(t *testing.T) {
 	}
 	if followerModel([]azrpc.Mon{{Species: 653, HP: 20}, {Species: 448, HP: 30}}) != 0 {
 		t.Fatal("premier valide sans modèle de carte : personne ne suit")
+	}
+}
+
+func TestFollowerWhy(t *testing.T) {
+	models := map[uint16][]byte{0x1009: {1}}
+	team := []azrpc.Mon{{Species: 448, HP: 0}, {Species: 25, HP: 10}}
+	if w := followerWhy(team, followerModel(team), models); !strings.Contains(w, "espèce 25") || !strings.Contains(w, "sans modèle") {
+		t.Fatalf("%q", w)
+	}
+	team[0].HP = 5
+	if w := followerWhy(team, followerModel(team), models); w != "espèce 448 (modèle 1009)" {
+		t.Fatalf("%q", w)
 	}
 }

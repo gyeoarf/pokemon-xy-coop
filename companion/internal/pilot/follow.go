@@ -1,6 +1,7 @@
 package pilot
 
 import (
+	"fmt"
 	"math"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azrpc"
@@ -46,6 +47,32 @@ func followerModel(team []azrpc.Mon) uint16 {
 		return fieldModel[m.Species]
 	}
 	return 0
+}
+
+// followerWhy : qui doit suivre le joueur, ou pourquoi personne (pour le journal).
+func followerWhy(team []azrpc.Mon, want uint16, models map[uint16][]byte) string {
+	lead := -1
+	for i, m := range team {
+		if !m.Egg && m.HP > 0 && m.Species != 0 {
+			lead = i
+			break
+		}
+	}
+	switch {
+	case len(team) == 0:
+		return "aucun (équipe vide ou pas encore lue)"
+	case lead < 0:
+		return "aucun (pas de Pokémon en état de se battre)"
+	case want == 0:
+		return fmt.Sprintf("aucun (premier Pokémon valide, espèce %d, sans modèle de carte)", team[lead].Species)
+	case models[want] == nil:
+		return fmt.Sprintf("aucun (modèle %04X absent de votre jeu)", want)
+	}
+	why := fmt.Sprintf("espèce %d (modèle %04X)", team[lead].Species, want)
+	if lead > 0 {
+		why += fmt.Sprintf(", le Pokémon de tête est K.O. ou bloqué (espèce %d)", team[0].Species)
+	}
+	return why
 }
 
 // followDist : une case (les cases font 18 unités : voir NEAR) ; teleport : saut qui n'est pas une

@@ -257,6 +257,7 @@ func Run(ctx context.Context, o Options) error {
 	var folTrail trail
 	var folTry, folAnimTry time.Time
 	folFails := 0
+	folWhy := "" // dernière raison donnée dans le journal (pas de Pokémon qui suit, ou lequel)
 	var ghostWrites, failures int
 	var noPlayerSince time.Time
 	warned := false
@@ -431,6 +432,10 @@ func Run(ctx context.Context, o Options) error {
 		failures = 0
 		if o.FieldModels != nil && !gateRefused {
 			want := followerModel(lastMons)
+			if why := followerWhy(lastMons, want, o.FieldModels); why != folWhy {
+				folWhy = why
+				lg.Printf("Pokémon qui suit : %s", why)
+			}
 			if haveFol && (want != folModel || !rd.Alive(fol)) {
 				if rd.Alive(fol) {
 					wr.DestroyGhost(fol)
