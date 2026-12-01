@@ -31,7 +31,7 @@ const (
 	modelCount  = npcMgr + 0x14BC
 	modelTable  = npcMgr + 0x14C0
 	modelResMgr = npcMgr + 0x14B0
-	fnLoadModel = 0x0019AD8C     // (gestionnaire de ressources, entrée de la table des modèles)
+	fnLoadModel = 0x0019AD8C // (gestionnaire de ressources, entrée de la table des modèles)
 	// Apparence passée au jeu : hors des données de la zone (elles étaient abîmées ici avant le 01/12),
 	// dans la fin de .text après la boîte aux lettres de la porte (0x53BFAC), libre jusqu'à 0x53C000
 	// (relevé du Mac). Le chargement d'une tenue est asynchrone : ce bloc doit rester en place, il

@@ -30,7 +30,7 @@ const (
 	// retour d'un menu plein écran ; l'avoir remise à zéro figeait le jeu, relevé du Mac le 01/12).
 	// spawn sauvegarde donc ces 0x30 octets avant l'appel et les remet à l'identique juste après.
 	scratch = 0x08D00650 + 0x30*24
-	GhostID   = 0xF0
+	GhostID = 0xF0
 )
 
 const gateCode = "1f502de974c09fe524e08ce528d08ce51c409ce5034004e204428ce0300084e5341084e5382084e53c3084e500009ce5010050e30b00001a0200a0e300008ce504409ce508009ce50c109ce510209ce514309ce534ff2fe120c09fe518008ce50000a0e300008ce51c009ce5010080e21c008ce51f50bde800c09fe520f09ce580bf5300"
