@@ -311,7 +311,7 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	// Chacun a déjà son starter (Bourg Croquis, reçu sans combat : lien « Don ») ; Léa crée le run : les deux starters sont liés.
 	pa.send(`TEAMJ [{"sp":650,"lv":5,"hp":20,"hpmax":20,"name":"Marisson","ec":11,"met":8}]`)
 	pb.send(`TEAMJ [{"sp":653,"lv":5,"hp":20,"hpmax":20,"name":"Feunnec","ec":21,"met":8},{"sp":1,"name":"Echange","ec":29,"met":12,"ht":true}]`)
-	time.Sleep(300 * time.Millisecond)
+	waitTeams(t, a, b) // CI lente (01/12) : le run arrivait avant l'équipe de Tom
 	a.command("soullink nouveau")
 	pb.wait(t, 0, "SLL 1 Gift : Bourg Croquis : vivant | Lea Marisson, Moi Feunnec", 5*time.Second)
 	pa.wait(t, 0, "SLL 1 Gift : Bourg Croquis : vivant | Moi Marisson, Tom Feunnec", 5*time.Second)
@@ -452,4 +452,25 @@ func (l *lockedBuf) String() string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.b.String()
+}
+
+// waitTeams attend que chaque joueur ait reçu son équipe de son plugin.
+func waitTeams(t *testing.T, ps ...*Player) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for _, p := range ps {
+		for {
+			p.mu.Lock()
+			ok := p.myTeam != nil
+			p.mu.Unlock()
+			if ok {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("équipe de %s jamais reçue", p.Name)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	time.Sleep(100 * time.Millisecond)
 }
