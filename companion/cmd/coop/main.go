@@ -270,7 +270,7 @@ func (o pilotOpts) start(ctx context.Context, bridge bool, link string) {
 			if models, err = fieldModels(); err != nil {
 				lg.Printf("Pokémon qui suit indisponible : %v", err)
 			} else if !battlemodel.Enabled() {
-				// Modèles convertis pas encore par défaut (gel du jeu si trop sont chargés : garde-fou à valider).
+				// Modèles convertis coupés (COOP_SUIVEURS_CONVERTIS=0).
 			} else if forms, costs, err = convertedFollowers(models); err != nil {
 				lg.Printf("Pokémon qui suit : %v", err)
 			} else if forms == nil {

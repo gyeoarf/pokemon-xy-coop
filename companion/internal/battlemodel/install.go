@@ -35,13 +35,14 @@ const ModelBase = 0x1800
 // TemplateModel : modèle de carte dont l'entrée de 0x18 octets (a/0/2/2) sert de patron.
 const TemplateModel = 0x1012
 
-// DefaultShrink : réduction des textures (2 validée en jeu ; 4 divise encore la mémoire occupée).
-const DefaultShrink = 2
+// DefaultShrink : réduction des textures (2 et 4 essayées en jeu ; 4 divise encore la mémoire occupée,
+// donc plus de Pokémon différents par carte avant le garde-fou).
+const DefaultShrink = 4
 
-// Enabled : modèles convertis utilisés par le pilote et préparés par la fenêtre. Pas encore par défaut
-// (01/12 : le jeu gèle quand trop de modèles convertis sont chargés sur une carte ; garde-fou dans le
-// pilote, à valider en jeu sur une longue partie) : COOP_SUIVEURS_CONVERTIS=1 les active.
-func Enabled() bool { return os.Getenv("COOP_SUIVEURS_CONVERTIS") == "1" }
+// Enabled : modèles convertis utilisés par le pilote et préparés par la fenêtre, par défaut depuis le
+// 01/12 (le jeu gèle quand trop de modèles convertis sont chargés sur une carte : garde-fou de 2 Mo dans
+// le pilote ; un passage de porte rend la mémoire, vérifié en jeu). COOP_SUIVEURS_CONVERTIS=0 les coupe.
+func Enabled() bool { return os.Getenv("COOP_SUIVEURS_CONVERTIS") != "0" }
 
 type marker struct {
 	Algo   int            `json:"algo"`

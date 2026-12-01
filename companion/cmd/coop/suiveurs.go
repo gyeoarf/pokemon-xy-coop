@@ -41,7 +41,7 @@ func cmdFollowers(args []string) error {
 		default:
 			fmt.Printf("%d Pokémon peuvent vous suivre (textures réduites de %d).\n", len(in.Forms), in.Shrink)
 			if !battlemodel.Enabled() {
-				fmt.Println("Pas encore utilisés par défaut : COOP_SUIVEURS_CONVERTIS=1 pour les essayer.")
+				fmt.Println("Coupés par COOP_SUIVEURS_CONVERTIS=0.")
 			}
 		}
 		return nil
