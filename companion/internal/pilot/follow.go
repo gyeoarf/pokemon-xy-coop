@@ -206,6 +206,7 @@ func prepareConverted(g modelRAM, cost map[uint16]int, want uint16, budget int, 
 //     8 arrêt sur le vélo, 9 en roulant, 11 freinage, 6 descente. Surf et montures (Rhinocorne,
 //     Mammochon, Chevroum, Cabriolaine, Lokhlass) pas encore relevés ;
 //   - runAnims : il suit en courant. Rollers : 17 patinage, 12 glisse, 24 patinage lent.
+//
 // COOP_SUIVEUR_CACHE et COOP_SUIVEUR_COURSE (nombres séparés par des virgules) en ajoutent sans
 // recompiler.
 var (
