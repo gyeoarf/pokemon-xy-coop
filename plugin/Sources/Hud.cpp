@@ -132,6 +132,7 @@ namespace Hud
         }
         auto corner = GameUi::Ui("menu_win_lu");
         int y = bottom;
+        int budget = 5; // lignes au plus à l'écran : les plus anciennes notifications attendent leur tour
         for (int i = 0; i < kN; i++)
         {
             if (st.toast[i].empty() || now - at[i] >= (uint64_t)(kShowMs + 3000) || !corner)
@@ -149,6 +150,9 @@ namespace Hud
             }
             if (n == 0 || now - at[i] >= (uint64_t)(kShowMs + 1500 * (n - 1)))
                 continue;
+            if (n > budget)
+                break;
+            budget -= n;
             int tw = 0;
             for (int k = 0; k < n; k++)
                 tw = std::max(tw, GameUi::TextWidth(line[k]));

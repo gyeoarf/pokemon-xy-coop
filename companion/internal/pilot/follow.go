@@ -12,21 +12,24 @@ import (
 // n'ont pour l'instant que leur modèle de combat.
 
 // fieldModel : espèce (numéro national) -> modèle de carte. Numéros de modèle seulement (rien du jeu).
-// Incertains, laissés de côté : 0x1008/0x1011 (Chevroum ou Cabriolaine), 0x1013 (Marill ou Azurill),
-// 0x1016 (Yveltal ?).
+// Départagés sur captures rapprochées par le fil du Mac le 01/12. Laissé de côté : 0x1011 (Chevroum ?).
+// 0x1005, 0x1012, 0x1018 à 0x101A : personnage de remplacement.
 var fieldModel = map[uint16]uint16{
 	198: 0x1000, // Cornèbre
 	660: 0x1001, // Excavarenne
 	718: 0x1002, // Zygarde
-	667: 0x1003, // Hélionceau (probable)
+	667: 0x1003, // Hélionceau
 	672: 0x1004, // Chevroum
+	673: 0x1008, // Cabriolaine
+	183: 0x1013, // Marill
+	717: 0x1016, // Yveltal (très grand)
 	111: 0x1006, // Rhinocorne
 	473: 0x1007, // Mammochon
 	448: 0x1009, // Lucario
 	676: 0x100A, // Couafarel
 	661: 0x100B, // Passerouge
 	143: 0x100C, // Ronflex
-	677: 0x100D, // Psystigri (probable)
+	677: 0x100D, // Psystigri
 	131: 0x100E, // Lokhlass
 	460: 0x1010, // Blizzaroi
 	716: 0x1015, // Xerneas
