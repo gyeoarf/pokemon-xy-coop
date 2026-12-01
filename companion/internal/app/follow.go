@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
+	"time"
 )
 
 // Pokémon qui suit caché par le joueur (l'organisateur, 01/12 : « il faut juste une option pour cacher son
@@ -67,4 +69,40 @@ func (p *Player) setFollower(hidden bool) string {
 	}
 	p.notify(msg)
 	return msg + "."
+}
+
+// guardHooks : détours du jeu pour le Soul Link (plugin, SLGUARD) : soin refusé et « ne peut pas
+// combattre » pour les Pokémon tenus à l'écart. Essai (relevés F1 et F3 du Mac, 01/12) : actifs avec
+// COOP_SOULLINK_CROCHETS=1 ; le 0 PV reste en secours dans tous les cas.
+var guardHooks = os.Getenv("COOP_SOULLINK_CROCHETS") == "1"
+
+// soulRefused : le plugin a refusé un soin pour ce Pokémon (SLREFUSED <ec>) : prévenir en jeu, une fois
+// toutes les 5 s par Pokémon.
+func (p *Player) soulRefused(ecHex string) {
+	ec64, err := strconv.ParseUint(ecHex, 16, 32)
+	if err != nil {
+		return
+	}
+	ec := uint32(ec64)
+	p.mu.Lock()
+	if p.sl.refusedAt == nil {
+		p.sl.refusedAt = map[uint32]time.Time{}
+	}
+	last := p.sl.refusedAt[ec]
+	p.sl.refusedAt[ec] = time.Now()
+	name := ""
+	for _, m := range p.myTeam {
+		if m.EC == ec {
+			name = m.Name
+		}
+	}
+	p.mu.Unlock()
+	if time.Since(last) < 5*time.Second {
+		return
+	}
+	if name == "" {
+		name = "Ce Pokemon"
+	}
+	p.Log.Printf("Soul Link : soin refusé pour %s (%08X)", name, ec)
+	p.notify(name + " ne peut pas etre soigne (Soul Link)")
 }

@@ -304,6 +304,10 @@ func (p *Player) Run(ctx context.Context) error {
 				if len(args) >= 1 {
 					p.soulBattleEnd(args[0])
 				}
+			case "SLREFUSED": // SLREFUSED <ec> : le plugin a refusé un soin (détours du Soul Link)
+				if len(args) >= 1 {
+					p.soulRefused(args[0])
+				}
 			case "FOLLOWTOGGLE": // menu Coop du plugin : cacher ou montrer son Pokémon qui suit
 				p.setFollower(!FollowerHidden(p.Dir))
 			case "SLMISS": // menu Soul Link du plugin : rencontre ratée ici
@@ -598,6 +602,12 @@ func (p *Player) replayToLocal() {
 	friend := p.friend
 	p.mu.Unlock()
 	p.br.Send(followLine(FollowerHidden(p.Dir))) // pilote (re)lancé : réglage du joueur
+	p.sl.mu.Lock()
+	guard := p.sl.guard
+	p.sl.mu.Unlock()
+	if guard != "" && guard != "SLGUARD" { // plugin relancé : il a oublié la liste
+		p.br.Send(guard)
+	}
 	if look != nil {
 		p.br.Send(look.GhostLookLine())
 	}

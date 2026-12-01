@@ -23,6 +23,8 @@ type soulState struct {
 	broken    map[uint16]bool // lieux rompus déjà annoncés (nil = pas encore initialisé)
 	sent      string          // dernières lignes envoyées au plugin
 	block     string          // dernière ligne SLBLOCK envoyée au pilote
+	guard     string          // dernière ligne SLGUARD envoyée au plugin (détours du jeu, COOP_SOULLINK_CROCHETS=1)
+	refusedAt map[uint32]time.Time
 	over      *bool           // run terminé déjà annoncé (nil = pas encore initialisé)
 	bt        *slBattle       // combat en cours (BATTLE du pilote)
 	btEnd     time.Time       // fin du dernier combat
@@ -275,6 +277,13 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 		if line != p.sl.block {
 			p.sl.block = line
 			p.br.Send(line)
+		}
+		// Détours du jeu (plugin) : même liste ; essai en cours, le 0 PV reste en secours.
+		if guardHooks {
+			if g := "SLGUARD" + strings.TrimPrefix(line, "SLBLOCK"); g != p.sl.guard {
+				p.sl.guard = g
+				p.br.Send(g)
+			}
 		}
 		// Paires strictes : partenaire revenu, PV rendus (une fois ; le Pokémon redevient normal dès que
 		// ses PV sont vus). Jamais pour un lien rompu entre-temps : il reste bloqué.

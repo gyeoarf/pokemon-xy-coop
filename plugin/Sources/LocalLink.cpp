@@ -1,6 +1,7 @@
 #include "LocalLink.hpp"
 #include "MiniSoc.hpp"
 #include "Log.hpp"
+#include "SoulGuard.hpp"
 #include <CTRPluginFramework.hpp>
 #include <cstdio>
 #include <cstdlib>
@@ -81,6 +82,11 @@ namespace LocalLink
 
     static void HandleLine(const char *line, u64 pingSentAt, u32 pingSeq)
     {
+        if (strncmp(line, "SLGUARD", 7) == 0 && (line[7] == 0 || line[7] == ' '))
+        {
+            SoulGuard::SetList(line + 7); // Soul Link : Pokémon tenus à l'écart (détours du jeu)
+            return;
+        }
         if (line[0] == 'I' && line[1] == 'M' && line[2] == 'G')
         {
             LightLock_Lock(&s_imgLock);
@@ -190,7 +196,13 @@ namespace LocalLink
                 if (MiniSoc::Send(fd, ping, strlen(ping)) < 0) { SetError("send", 0); break; }
             }
 
-            // 3) file d'envoi
+            // 3) file d'envoi (et soins refusés par les détours du Soul Link)
+            for (u32 ec; SoulGuard::TakeRefused(ec);)
+            {
+                char r[32];
+                snprintf(r, sizeof(r), "SLREFUSED %08lX\n", (unsigned long)ec);
+                MiniSoc::Send(fd, r, strlen(r));
+            }
             for (;;)
             {
                 std::string line;

@@ -282,6 +282,8 @@ func TestStep2Syncs(t *testing.T) {
 // Soul Link relié à l'équipe lue (sans le jeu) : run créé par Léa, captures notées toutes seules chez
 // chacun, K.O. de Léa annoncé chez Tom avec le Pokémon à mettre au PC, rencontre ratée depuis le menu.
 func TestSoulLinkFromTeams(t *testing.T) {
+	guardHooks = true // détours du jeu (COOP_SOULLINK_CROCHETS=1)
+	defer func() { guardHooks = false }()
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 	quiet := log.New(io.Discard, "", 0)
@@ -330,6 +332,10 @@ func TestSoulLinkFromTeams(t *testing.T) {
 
 	// Blocage expérimental (Tom l'a activé) : le pilote reçoit la liste, met Feunnec à 0 PV et le dit.
 	pb.wait(t, k, "SLBLOCK 00000015", 5*time.Second)
+	pb.wait(t, k, "SLGUARD 00000015", 5*time.Second) // même liste pour les détours du plugin
+	g := pb.n()
+	pb.send("SLREFUSED 00000015") // soin refusé au Centre : prévenu en jeu
+	pb.wait(t, g, "NOTIFY Feunnec ne peut pas etre soigne (Soul Link)", 5*time.Second)
 	if pa.n() > 0 {
 		for i := 0; i < pa.n(); i++ {
 			if strings.HasPrefix(pa.line(i), "SLBLOCK 0") {
