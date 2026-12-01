@@ -44,3 +44,9 @@ une sauvegarde rechargée et un changement de carte. Rien du jeu n'est ici : tou
 
 ## Sommes de contrôle des essais (jeu X 1.0 ; tailles en octets, SHA-256)
 Voir le message du fil : les fichiers eux-mêmes restent sur le Mac.
+
+## Ajouter des modèles sans en remplacer (vérifié en jeu)
+`mk.garc_append` reconstruit `a/0/2/1` avec des entrées en plus à la fin (index 286 et suivants). `a/0/2/2` n'est pas modifié :
+le pilote écrit lui-même dans la table de zone une entrée de 0x18 octets copiée de celle du modèle 0x1012, avec un numéro
+de modèle libre (0x1800 + rang) en +0 et l'index de la ressource ajoutée en +0x14, puis charge et crée comme d'habitude.
+Changer de Pokémon suiveur ne demande alors plus de relancer le jeu.

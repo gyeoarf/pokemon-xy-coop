@@ -141,3 +141,24 @@ def pack_multi(items,extra,k=1.0,n=173):
         if dst!=0 and k!=1: e=motion_scale(e,k)
         e=al(e,4); offs[dst]=base+len(body); body+=e
     return struct.pack('<I%dI'%n,n,*offs)+extra+body
+
+def garc_append(data,extra):
+    """Ajoute des entrées (octets déjà compressés) à la fin d'une archive GARC v4 ; renvoie (archive, premier index ajouté)."""
+    hl,=struct.unpack_from('<I',data,4); dataoff,=struct.unpack_from('<I',data,0x10)
+    o=hl; fl,=struct.unpack_from('<I',data,o+4); n,=struct.unpack_from('<H',data,o+8)
+    offs=struct.unpack_from('<%dI'%n,data,o+12); b=o+fl
+    files=[]
+    for e in offs:
+        bits,st,en,ln=struct.unpack_from('<4I',data,b+12+e); assert bits==1; files.append(data[dataoff+st:dataoff+st+ln])
+    first=len(files); files+=list(extra); N=len(files)
+    fato=b'OTAF'+struct.pack('<IHH',12+4*N,N,0xFFFF)+struct.pack('<%dI'%N,*[16*i for i in range(N)])
+    body=bytearray(); ents=bytearray(); big=0
+    for f in files:
+        st=len(body); body+=f
+        while len(body)%4: body.append(0xFF)
+        ents+=struct.pack('<4I',1,st,len(body),len(f)); big=max(big,len(f))
+    fatb=b'BTAF'+struct.pack('<II',12+len(ents),N)+bytes(ents)
+    fimb=b'BMIF'+struct.pack('<II',12,len(body))
+    head=bytearray(data[:hl]); doff=hl+len(fato)+len(fatb)+12
+    struct.pack_into('<I',head,0x10,doff); struct.pack_into('<I',head,0x14,doff+len(body)); struct.pack_into('<I',head,0x18,max(big,struct.unpack_from('<I',data,0x18)[0]))
+    return bytes(head)+fato+fatb+fimb+bytes(body),first
