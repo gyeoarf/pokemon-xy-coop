@@ -76,3 +76,27 @@ func (c *Client) SpawnFollower(player Slot, zone, model uint16, entry []byte) (S
 	}
 	return g, errors.New("le jeu n'a pas créé le Pokémon qui suit")
 }
+
+// LoadedModels : modèles présents dans la table de la carte (dans l'ordre de la table).
+func (c *Client) LoadedModels() ([]uint16, error) {
+	nb, err := c.Read(modelCount, 4)
+	if err != nil {
+		return nil, err
+	}
+	n := int(binary.LittleEndian.Uint32(nb))
+	if n > 32 {
+		return nil, errors.New("table des modèles illisible")
+	}
+	if n == 0 {
+		return nil, nil
+	}
+	t, err := c.Read(modelTable, uint32(0x18*n))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]uint16, n)
+	for i := range out {
+		out[i] = binary.LittleEndian.Uint16(t[0x18*i:])
+	}
+	return out, nil
+}

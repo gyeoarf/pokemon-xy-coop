@@ -15,7 +15,7 @@ import (
 // cmdFollowers : modèles des Pokémon qui suivent, convertis depuis les modèles de combat du jeu du joueur.
 //
 //	coop suiveurs                 état
-//	coop suiveurs preparer        convertit toutes les formes (lignes « @progression suiveurs <fait> <total> »)
+//	coop suiveurs preparer [réduction]  convertit (textures réduites de 2 par défaut, ou 1, 4), toutes les formes (lignes « @progression suiveurs <fait> <total> »)
 //	coop suiveurs retirer         retire ce qui a été posé
 //	coop suiveurs essai <espèce> [forme] [réduction]   tailles et SHA-256 des étapes (comparaison), rien d'écrit
 func cmdFollowers(args []string) error {
@@ -39,7 +39,10 @@ func cmdFollowers(args []string) error {
 		case in == nil:
 			fmt.Println("Modèles des Pokémon qui suivent pas encore préparés : « coop suiveurs preparer ».")
 		default:
-			fmt.Printf("%d Pokémon peuvent vous suivre.\n", len(in.Forms))
+			fmt.Printf("%d Pokémon peuvent vous suivre (textures réduites de %d).\n", len(in.Forms), in.Shrink)
+			if !battlemodel.Enabled() {
+				fmt.Println("Pas encore utilisés par défaut : COOP_SUIVEURS_CONVERTIS=1 pour les essayer.")
+			}
 		}
 		return nil
 	case args[0] == "retirer":
@@ -53,7 +56,13 @@ func cmdFollowers(args []string) error {
 	case args[0] == "preparer":
 		t0 := time.Now()
 		last := ""
-		changed, n, err := battlemodel.Install(a.UserDir, rom, battlemodel.DefaultShrink, func(step string, done, total int) {
+		shrink := battlemodel.DefaultShrink
+		if len(args) > 1 {
+			if shrink, err = strconv.Atoi(args[1]); err != nil {
+				return errors.New("réduction des textures : 1, 2 ou 4")
+			}
+		}
+		changed, n, err := battlemodel.Install(a.UserDir, rom, shrink, func(step string, done, total int) {
 			pct := 0
 			if total > 0 {
 				pct = done * 100 / total
@@ -81,7 +90,7 @@ func cmdFollowers(args []string) error {
 		}
 		return err
 	}
-	return errors.New("usage : coop suiveurs [preparer|retirer|essai <espèce> [forme] [réduction]]")
+	return errors.New("usage : coop suiveurs [preparer [réduction]|retirer|essai <espèce> [forme] [réduction]]")
 }
 
 func followerTrial(rom string, args []string) error {

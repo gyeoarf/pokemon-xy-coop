@@ -43,7 +43,11 @@ type Options struct {
 	// FollowerForms : modèles de combat convertis (FormKey -> modèle, entrées ajoutées à FieldModels),
 	// pour les Pokémon sans modèle de carte. nil = seulement les modèles de carte du jeu.
 	FollowerForms map[uint32]uint16
-	Log           *log.Logger
+	// FollowerCost : mémoire occupée par chaque modèle converti (garde-fou contre le gel du jeu).
+	FollowerCost map[uint16]int
+	// FollowerBudget : mémoire permise aux modèles convertis (0 : FollowerBudget du paquet).
+	FollowerBudget int
+	Log            *log.Logger
 }
 
 type sample struct {
@@ -448,12 +452,35 @@ func Run(ctx context.Context, o Options) error {
 			if !haveFol && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
 				time.Since(mapSince) > 1500*time.Millisecond && time.Since(folTry) > 5*time.Second {
 				folTry = time.Now()
-				if f, err := wr.SpawnFollower(player, st.Zone, want, o.FieldModels[want]); err != nil {
-					folFails++
-					lg.Printf("Pokémon qui suit impossible ici : %v", err)
-				} else {
-					fol, haveFol, folModel, folTrail = f, true, want, trail{}
-					lg.Printf("Pokémon qui suit créé (modèle %04X)", want)
+				fits := true
+				if _, conv := o.FollowerCost[want]; conv {
+					budget := o.FollowerBudget
+					if budget <= 0 {
+						budget = FollowerBudget
+					}
+					loaded, err := rd.LoadedModels()
+					used := 0
+					if err == nil {
+						fits, used = convertedFits(loaded, o.FollowerCost, want, budget)
+					} else {
+						fits = false
+					}
+					if !fits {
+						why := fmt.Sprintf("aucun ici (modèle %04X : plus assez de mémoire sur cette carte, %d Ko déjà pris ; il reviendra après un changement de zone)", want, used>>10)
+						if why != folWhy {
+							folWhy = why
+							lg.Printf("Pokémon qui suit : %s", why)
+						}
+					}
+				}
+				if fits { // sinon rien : pas de chargement qui risquerait de figer le jeu
+					if f, err := wr.SpawnFollower(player, st.Zone, want, o.FieldModels[want]); err != nil {
+						folFails++
+						lg.Printf("Pokémon qui suit impossible ici : %v", err)
+					} else {
+						fol, haveFol, folModel, folTrail = f, true, want, trail{}
+						lg.Printf("Pokémon qui suit créé (modèle %04X)", want)
+					}
 				}
 			}
 			if haveFol {

@@ -202,7 +202,7 @@ func (a *App) Etat() Etat {
 	switch {
 	case suivEnCours:
 		e.Suiveurs, e.SuiveursPct = "encours", suivPct
-	case g.Rom == "" || !e.AzaharTrouve:
+	case g.Rom == "" || !e.AzaharTrouve || !battlemodel.Enabled():
 	default:
 		az, _ := azsetup.Find()
 		in, err := battlemodel.Load(az.UserDir, g.Rom)

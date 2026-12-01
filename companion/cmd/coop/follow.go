@@ -11,23 +11,24 @@ import (
 )
 
 // convertedFollowers ajoute à models les entrées des modèles de combat convertis (coop suiveurs
-// preparer) et renvoie le modèle de chaque forme ; nil, nil s'ils ne sont pas préparés.
-func convertedFollowers(models map[uint16][]byte) (map[uint32]uint16, error) {
+// preparer) et renvoie le modèle de chaque forme et la mémoire que chacun occupe ; nil s'ils ne sont
+// pas préparés.
+func convertedFollowers(models map[uint16][]byte) (map[uint32]uint16, map[uint16]int, error) {
 	rom, err := rememberedRom()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	a, err := azsetup.Find()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	in, err := battlemodel.Load(a.UserDir, rom)
 	if err != nil || in == nil {
-		return nil, err
+		return nil, nil, err
 	}
 	entries, byForm, err := in.Entries(models[battlemodel.TemplateModel])
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for m, e := range entries {
 		models[m] = e
@@ -36,7 +37,7 @@ func convertedFollowers(models map[uint16][]byte) (map[uint32]uint16, error) {
 	for f, m := range byForm {
 		out[pilot.FormKey(uint16(f.Species), uint8(f.Form))] = m
 	}
-	return out, nil
+	return out, in.Costs(), nil
 }
 
 // fieldModels lit dans le jeu du joueur la table des modèles de carte (a/0/2/2 : une entrée de 0x18

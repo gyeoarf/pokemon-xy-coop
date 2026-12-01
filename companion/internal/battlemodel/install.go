@@ -27,7 +27,7 @@ import (
 const Marker = "coop-suiveurs.json"
 
 // algo : version de la conversion ; une installation plus ancienne est refaite.
-const algo = 2 // 2 : index par la table du jeu (Kalos compris)
+const algo = 3 // 2 : index par la table du jeu (Kalos compris) ; 3 : taille de chaque modèle
 
 // ModelBase : numéro de modèle du premier Pokémon converti (le jeu n'en utilise pas à partir de là).
 const ModelBase = 0x1800
@@ -35,8 +35,13 @@ const ModelBase = 0x1800
 // TemplateModel : modèle de carte dont l'entrée de 0x18 octets (a/0/2/2) sert de patron.
 const TemplateModel = 0x1012
 
-// DefaultShrink : réduction des textures (validée en jeu : moitié).
+// DefaultShrink : réduction des textures (2 validée en jeu ; 4 divise encore la mémoire occupée).
 const DefaultShrink = 2
+
+// Enabled : modèles convertis utilisés par le pilote et préparés par la fenêtre. Pas encore par défaut
+// (01/12 : le jeu gèle quand trop de modèles convertis sont chargés sur une carte ; garde-fou dans le
+// pilote, à valider en jeu sur une longue partie) : COOP_SUIVEURS_CONVERTIS=1 les active.
+func Enabled() bool { return os.Getenv("COOP_SUIVEURS_CONVERTIS") == "1" }
 
 type marker struct {
 	Algo   int            `json:"algo"`
@@ -44,12 +49,15 @@ type marker struct {
 	Base   int            `json:"base"`  // nombre d'entrées de a/0/2/1 dans le jeu
 	Size   int64          `json:"size"`  // taille du fichier posé (pour voir s'il a été remplacé)
 	Forms  map[string]int `json:"forms"` // "espèce_forme" -> rang
+	Sizes  map[string]int `json:"sizes"` // "espèce_forme" -> taille du modèle décompressé (mémoire du jeu)
 }
 
 // Installed : Pokémon convertis en place pour ce jeu.
 type Installed struct {
-	Base  int
-	Forms map[Form]int
+	Base   int
+	Shrink int
+	Forms  map[Form]int
+	Sizes  map[Form]int // taille du modèle décompressé : ce qu'il occupe dans la mémoire du jeu
 }
 
 func modDir(userDir, title string) string { return filepath.Join(userDir, "load", "mods", title) }
@@ -92,13 +100,26 @@ func Load(userDir, rom string) (*Installed, error) {
 	if err != nil || st.Size() != m.Size {
 		return nil, errors.New("modèles des Pokémon qui suivent absents ou remplacés : refaites-les depuis la fenêtre Coop")
 	}
-	in := &Installed{Base: m.Base, Forms: map[Form]int{}}
+	if m.Algo != algo {
+		return nil, errors.New("modèles des Pokémon qui suivent d'une version précédente : refaites-les depuis la fenêtre Coop")
+	}
+	in := &Installed{Base: m.Base, Shrink: m.Shrink, Forms: map[Form]int{}, Sizes: map[Form]int{}}
 	for k, r := range m.Forms {
 		if f, ok := parseForm(k); ok {
 			in.Forms[f] = r
+			in.Sizes[f] = m.Sizes[k]
 		}
 	}
 	return in, nil
+}
+
+// Costs : taille en mémoire de chaque modèle converti (numéro de modèle -> octets).
+func (in *Installed) Costs() map[uint16]int {
+	out := map[uint16]int{}
+	for f, r := range in.Forms {
+		out[uint16(ModelBase+r)] = in.Sizes[f]
+	}
+	return out
 }
 
 // Entries : entrées de la table des modèles de carte pour les Pokémon convertis, faites sur le patron
@@ -128,6 +149,9 @@ type Progress func(step string, done, total int)
 func Install(userDir, rom string, shrink int, progress Progress) (bool, int, error) {
 	if progress == nil {
 		progress = func(string, int, int) {}
+	}
+	if shrink != 1 && shrink != 2 && shrink != 4 {
+		return false, 0, errors.New("réduction des textures : 1, 2 ou 4")
 	}
 	title, err := randomizer.TitleOf(rom)
 	if err != nil {
@@ -185,9 +209,10 @@ func Install(userDir, rom string, shrink int, progress Progress) (bool, int, err
 
 	// Conversion en parallèle, écriture dans l'ordre des formes (rang = ordre des réussites).
 	type result struct {
-		i   int
-		lz  []byte
-		err error
+		i    int
+		lz   []byte
+		size int
+		err  error
 	}
 	jobs := make(chan int)
 	results := make(chan result)
@@ -203,7 +228,7 @@ func Install(userDir, rom string, shrink int, progress Progress) (bool, int, err
 					results <- result{i: i, err: err}
 					continue
 				}
-				results <- result{i: i, lz: randomizer.CompressLZ11(res.MM)}
+				results <- result{i: i, lz: randomizer.CompressLZ11(res.MM), size: len(res.MM)}
 			}
 		}()
 	}
@@ -219,7 +244,7 @@ func Install(userDir, rom string, shrink int, progress Progress) (bool, int, err
 	pending := map[int]result{}
 	next, done := 0, 0
 	var sizes []int
-	ranks := map[string]int{}
+	ranks, msizes := map[string]int{}, map[string]int{}
 	var failed []string
 	var werr error
 	for res := range results {
@@ -236,6 +261,7 @@ func Install(userDir, rom string, shrink int, progress Progress) (bool, int, err
 				failed = append(failed, fmt.Sprintf("%s (%v)", forms[next], p.err))
 			} else if werr == nil {
 				ranks[forms[next].String()] = len(sizes)
+				msizes[forms[next].String()] = p.size
 				sizes = append(sizes, len(p.lz))
 				if _, err := bw.Write(p.lz); err != nil {
 					werr = err
@@ -294,7 +320,7 @@ func Install(userDir, rom string, shrink int, progress Progress) (bool, int, err
 	if err := os.Rename(out.Name(), dst); err != nil {
 		return false, 0, fmt.Errorf("écriture de %s impossible (fermez le jeu dans Azahar) : %w", dst, err)
 	}
-	mb, _ := json.Marshal(marker{Algo: algo, Shrink: shrink, Base: base, Size: size, Forms: ranks})
+	mb, _ := json.Marshal(marker{Algo: algo, Shrink: shrink, Base: base, Size: size, Forms: ranks, Sizes: msizes})
 	if err := os.WriteFile(filepath.Join(dir, Marker), mb, 0o644); err != nil {
 		return false, 0, err
 	}

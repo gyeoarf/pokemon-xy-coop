@@ -30,12 +30,13 @@ Même version pour les deux : l'hôte refuse un ami dont le kit n'a pas la même
 dans la fenêtre, à partir du kit 0.9.20). X avec Y est permis. Le jeu doit être en version 1.0 : une
 mise à jour installée dans Azahar est signalée par un bandeau rouge.
 
-Pokémon qui suit : le premier Pokémon de l'équipe marche derrière vous. Une vingtaine d'espèces ont un
-modèle de carte dans le jeu ; pour toutes les autres, la fenêtre fabrique une fois, en arrière-plan,
-leur modèle de carte à partir de leur modèle de combat lu dans VOTRE jeu (pastille « Pokémon qui
-suit », quelques minutes, environ 300 Mo dans le dossier load/mods d'Azahar, à côté du randomiseur).
-Relancez le jeu une fois quand c'est prêt. Sans la fenêtre : « coop suiveurs preparer » (et
-« coop suiveurs retirer »). Il faut avoir donné le jeu à coop (étape « Votre jeu » de la fenêtre).
+Pokémon qui suit : le premier Pokémon de l'équipe marche derrière vous, pour la vingtaine d'espèces qui
+ont un modèle de carte dans le jeu. Il faut avoir donné le jeu à coop (étape « Votre jeu » de la fenêtre).
+En essai, pas encore par défaut : tous les autres Pokémon, avec leur modèle de combat converti une fois
+depuis VOTRE jeu (environ 300 Mo dans le dossier load/mods d'Azahar, quelques minutes). Variable
+COOP_SUIVEURS_CONVERTIS=1 (la fenêtre les prépare alors seule), ou « coop suiveurs preparer » et
+« coop suiveurs retirer ». Trop de modèles convertis chargés sur une même carte figent le jeu : coop
+n'en charge plus au-delà d'une limite (le Pokémon ne suit plus jusqu'au prochain changement de zone).
 Pour le couper : variable COOP_SUIVEUR=0.
 
 Les mêmes réglages en commandes, dans la zone de discussion (secours) :

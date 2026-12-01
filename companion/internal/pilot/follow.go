@@ -85,6 +85,34 @@ func followerWhy(team []azrpc.Mon, want uint16, models map[uint16][]byte) string
 	return why
 }
 
+// FollowerBudget : mémoire du jeu permise aux modèles convertis chargés sur une carte. Mesure du Mac
+// le 01/12 (Route 2, X) : 3,43 Mo chargés sans souci, gel du jeu à 4,27 Mo. Les entrées restent dans
+// la table de la carte (et en mémoire) jusqu'à sa remise à zéro ; aucun déchargement connu. Marge large,
+// les grandes villes laissant sans doute moins de place.
+const FollowerBudget = 2 << 20
+
+// unknownCost : taille supposée d'un modèle converti de taille inconnue.
+const unknownCost = 2 << 20
+
+// convertedFits : le modèle want peut-il être chargé sans dépasser budget ? cost donne la taille des
+// modèles convertis (absents : modèles du jeu, gratuits) ; loaded : modèles de la table de la carte.
+func convertedFits(loaded []uint16, cost map[uint16]int, want uint16, budget int) (ok bool, used int) {
+	size := func(m uint16) int {
+		c, conv := cost[m]
+		if conv && c <= 0 {
+			c = unknownCost
+		}
+		return c
+	}
+	for _, m := range loaded {
+		if m == want {
+			return true, 0
+		}
+		used += size(m)
+	}
+	return used+size(want) <= budget, used
+}
+
 // followDist : une case (les cases font 18 unités : voir NEAR) ; teleport : saut qui n'est pas une
 // marche (porte, carte, vol).
 const (

@@ -21,11 +21,13 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/app"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azrpc"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/battlemodel"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/bench"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/hub"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/journal"
@@ -261,19 +263,26 @@ func (o pilotOpts) start(ctx context.Context, bridge bool, link string) {
 		// Pokémon qui suit : actif par défaut (COOP_SUIVEUR=0 le coupe) ; modèles lus dans le jeu du joueur.
 		var models map[uint16][]byte
 		var forms map[uint32]uint16
+		var costs map[uint16]int
+		budget := 0
 		if os.Getenv("COOP_SUIVEUR") != "0" {
 			var err error
 			if models, err = fieldModels(); err != nil {
 				lg.Printf("Pokémon qui suit indisponible : %v", err)
-			} else if forms, err = convertedFollowers(models); err != nil {
+			} else if !battlemodel.Enabled() {
+				// Modèles convertis pas encore par défaut (gel du jeu si trop sont chargés : garde-fou à valider).
+			} else if forms, costs, err = convertedFollowers(models); err != nil {
 				lg.Printf("Pokémon qui suit : %v", err)
 			} else if forms == nil {
 				lg.Printf("Pokémon qui suit : seulement les ~20 espèces qui ont un modèle de carte (préparez les autres dans la fenêtre Coop)")
 			} else {
+				if v, err := strconv.Atoi(os.Getenv("COOP_SUIVEUR_BUDGET_KO")); err == nil && v > 0 {
+					budget = v << 10
+				}
 				lg.Printf("Pokémon qui suit : %d formes converties prêtes", len(forms))
 			}
 		}
-		if err := pilot.Run(ctx, pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, FieldModels: models, FollowerForms: forms, Log: lg}); err != nil && ctx.Err() == nil {
+		if err := pilot.Run(ctx, pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, FieldModels: models, FollowerForms: forms, FollowerCost: costs, FollowerBudget: budget, Log: lg}); err != nil && ctx.Err() == nil {
 			lg.Printf("pilote arrêté : %v", err)
 		}
 	}()

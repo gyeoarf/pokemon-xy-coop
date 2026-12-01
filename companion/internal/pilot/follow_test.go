@@ -82,3 +82,26 @@ func TestFollowerWhy(t *testing.T) {
 		t.Fatalf("%q", w)
 	}
 }
+
+func TestConvertedFits(t *testing.T) {
+	cost := map[uint16]int{0x1800: 800 << 10, 0x1801: 900 << 10, 0x1802: 1 << 20, 0x1803: 0}
+	const budget = 2 << 20
+	if ok, _ := convertedFits([]uint16{1, 2, 0x1009}, cost, 0x1009, budget); !ok {
+		t.Error("modèle du jeu refusé")
+	}
+	if ok, _ := convertedFits([]uint16{0x1800, 0x1801}, cost, 0x1800, budget); !ok {
+		t.Error("modèle déjà chargé refusé")
+	}
+	if ok, _ := convertedFits([]uint16{0x1800}, cost, 0x1801, budget); !ok {
+		t.Error("1,7 Mo refusé")
+	}
+	if ok, used := convertedFits([]uint16{0x1800, 0x1801, 0x100B}, cost, 0x1802, budget); ok || used != 1700<<10 {
+		t.Errorf("2,7 Mo accepté (%d)", used)
+	}
+	if ok, _ := convertedFits(nil, cost, 0x1803, budget); !ok {
+		t.Error("taille inconnue seule refusée")
+	}
+	if ok, _ := convertedFits([]uint16{0x1800}, cost, 0x1803, budget); ok {
+		t.Error("taille inconnue comptée trop petite")
+	}
+}
