@@ -487,6 +487,12 @@ func Run(ctx context.Context, o Options) error {
 			continue
 		}
 		failures = 0
+		// Rues d'Illumis : zone à rail connue, ou position de l'emplacement loin de celle de l'acteur.
+		// La zone seule suffit : au lancement de coop dans une rue, joueur immobile, les deux positions
+		// peuvent encore coïncider (vu par le Mac le 01/12).
+		if railZones[st.Zone] {
+			st.Rail = true
+		}
 		if o.FieldModels != nil && !gateRefused {
 			want := followerModel(lastMons, o.FollowerForms)
 			if why := followerWhy(lastMons, want, o.FieldModels); why != folWhy {
@@ -572,6 +578,13 @@ func Run(ctx context.Context, o Options) error {
 				// 01/12). Ni suiveur ni fantôme ici, sans rien casser ; ils reviennent ailleurs.
 				railSaid = true
 				lg.Printf("rues d'Illumis : Pokémon qui suit et personnage de l'ami pas encore affichés ici")
+			}
+			if st.Rail && haveFol && wr.Calm(player) == nil {
+				// Créé avant de savoir qu'on était sur un rail : retiré proprement.
+				if err := wr.DestroyGhost(fol); err == nil {
+					haveFol, folAnim = false, 0
+					lg.Printf("Pokémon qui suit retiré (rues d'Illumis)")
+				}
 			}
 			if !walkAnims[st.Anim] && !hideAnims[st.Anim] && !runAnims[st.Anim] && !animSeen[st.Anim] {
 				animSeen[st.Anim] = true // pour le relevé des modes (Surf, vélo, montures…)

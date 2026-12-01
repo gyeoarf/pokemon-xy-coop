@@ -222,6 +222,10 @@ func parseAnims(s string) map[uint16]bool {
 	return m
 }
 
+// railZones : zones où le héros avance sur des rails (extérieur d'Illumis, zone 67, relevé du Mac le
+// 01/12) : un personnage créé par coop n'y est pas affiché.
+var railZones = map[uint16]bool{67: true}
+
 // landDelay : le joueur doit marcher depuis ce délai pour que le suiveur caché revienne (pas de retour
 // éclair entre deux mouvements de Surf).
 const landDelay = 500 * time.Millisecond
