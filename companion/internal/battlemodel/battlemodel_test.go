@@ -227,20 +227,19 @@ func container(magic string, files ...[]byte) []byte {
 }
 
 func TestIndex(t *testing.T) {
-	g := fakeEntries{
-		container("PT", fakeBCH("pm0001_00\x00", 1, false)),
-		container("PC", fakeBCH("pm0653_00\x00", 1, false)), // petit modèle : trouvé quand même
-		container("PC", fakeBCH("pm0006_51\x00", 1, false)),
-		container("PC", fakeBCH("pm0007_00\x00", 0, false)), // pas de modèle
-		container("PC", fakeBCH("pm0653_00\x00", 1, false)), // doublon : la première l'emporte
-		[]byte{1, 2},
-	}
+	// Table : espèce 1 rang 0 (1 modèle), espèce 2 rang 1, espèce 3 sans modèle, espèce 4 rang 2.
+	table := []byte{0, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 2, 0, 3, 0}
+	g := make(fakeEntries, 4+8*5)
+	g[0] = table
 	idx, err := Index(g, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(idx) != 2 || idx[Form{653, 0}] != 1 || idx[Form{6, 51}] != 2 {
+	if len(idx) != 3 || idx[Form{1, 0}] != 4 || idx[Form{2, 0}] != 12 || idx[Form{4, 0}] != 20 {
 		t.Errorf("index %v", idx)
+	}
+	if _, err := Index(fakeEntries{{}}, nil); err == nil {
+		t.Error("table vide acceptée")
 	}
 }
 

@@ -27,7 +27,7 @@ import (
 const Marker = "coop-suiveurs.json"
 
 // algo : version de la conversion ; une installation plus ancienne est refaite.
-const algo = 1
+const algo = 2 // 2 : index par la table du jeu (Kalos compris)
 
 // ModelBase : numéro de modèle du premier Pokémon converti (le jeu n'en utilise pas à partir de là).
 const ModelBase = 0x1800

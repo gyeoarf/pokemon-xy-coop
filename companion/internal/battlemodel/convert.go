@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"regexp"
-	"strconv"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gfx"
 )
@@ -62,65 +60,30 @@ func sub0(g Entries, i int, magic string) ([]byte, error) {
 	return c[0], nil
 }
 
-var formName = regexp.MustCompile(`pm(\d{4})_(\d{2})`)
-
-// modelName : forme nommée dans les chaînes d'un BCH qui contient au moins un modèle.
-func modelName(b []byte) (Form, bool) {
-	h, err := parseBCH(b)
-	if err != nil {
-		return Form{}, false
-	}
-	c := h.sec[secContents]
-	if len(c) < 8 || le.Uint32(c[4:]) == 0 { // dictionnaire des modèles : (table, nombre, arbre)
-		return Form{}, false
-	}
-	m := formName.FindSubmatch(h.sec[secStrings])
-	if m == nil {
-		return Form{}, false
-	}
-	sp, _ := strconv.Atoi(string(m[1]))
-	fo, _ := strconv.Atoi(string(m[2]))
-	return Form{sp, fo}, true
-}
-
-// Index trouve l'entrée E du modèle de chaque forme : toutes les entrées dont le conteneur est « PC »
-// et dont le premier sous-fichier est un BCH avec un modèle nommé pmEEEE_FF, sans seuil de taille
-// (les petits modèles comme Feunnec en ont besoin). La première entrée trouvée pour une forme l'emporte.
-// progress (facultatif) reçoit l'avancement.
+// Index donne l'entrée E du modèle de combat de chaque espèce (forme normale), d'après la table du jeu :
+// l'entrée 0 de a/0/0/7 a un enregistrement de 4 octets par espèce à partir de 1 (u16 premier rang de
+// modèle, u8 nombre de modèles, u8 drapeaux), et E = 4 + 8 × rang. Les rangs suivants d'une espèce sont
+// ses autres formes et méga-évolutions, dans un ordre non établi : seule la forme normale est donnée.
+// Le nom « pmXXXX_YY » du modèle n'est pas fiable (numéro interne pour Kalos, nom partagé par Genesect).
 func Index(g Entries, progress func(done, total int)) (map[Form]int, error) {
+	t, err := entry(g, 0)
+	if err != nil {
+		return nil, err
+	}
 	out := map[Form]int{}
 	n := g.Len()
-	for i := 0; i < n; i++ {
-		if progress != nil && i%64 == 0 {
-			progress(i, n)
-		}
-		head, err := g.Entry(i, 32)
-		if err != nil || len(head) < 4 {
-			continue
-		}
-		if head[0] == 0x11 {
-			if head, err = gfx.DecompressPrefix(head, 2); err != nil {
-				continue
-			}
-		}
-		if len(head) < 2 || string(head[:2]) != "PC" {
-			continue
-		}
-		m, err := sub0(g, i, "PC")
-		if err != nil {
-			continue
-		}
-		if f, ok := modelName(m); ok {
-			if _, dup := out[f]; !dup {
-				out[f] = i
-			}
+	for sp := 1; sp <= 721 && 4*sp <= len(t); sp++ {
+		r := t[4*(sp-1):]
+		rank, count := int(le.Uint16(r)), int(r[2])
+		if e := 4 + 8*rank; count > 0 && e+6 < n {
+			out[Form{sp, 0}] = e
 		}
 	}
 	if progress != nil {
-		progress(n, n)
+		progress(1, 1)
 	}
 	if len(out) == 0 {
-		return nil, errors.New("aucun modèle de combat trouvé dans " + BattlePath)
+		return nil, errors.New("table des modèles de combat non reconnue dans " + BattlePath)
 	}
 	return out, nil
 }
