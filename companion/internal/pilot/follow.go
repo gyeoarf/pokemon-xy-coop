@@ -330,6 +330,9 @@ func (t *trail) place(mode string) (pos [3]float32, yaw float32, ok bool) {
 	return
 }
 
+// friendFollowerOn : Pokémon qui suit l'ami derrière son fantôme (01/12) ; COOP_SUIVEUR_AMI=0 le coupe.
+var friendFollowerOn = os.Getenv("COOP_SUIVEUR_AMI") != "0"
+
 // useRailFiches : personnages placés en recopiant des fiches de rail (essai S1 du Mac) plutôt que par
 // position du monde. Coupé par défaut depuis le relevé du Mac du 01/12 au soir : en zone 67, le suiveur
 // et l'ami placés par position du monde (+0x114) sont justes, et seuls les héros sont sur des rails.

@@ -953,7 +953,7 @@ func run(ctx context.Context, o Options) error {
 			// personnage, avec l'espèce et la forme de sa tête d'équipe, caché dans les mêmes cas que le
 			// nôtre (Surf, vélo, montures) et quand l'ami a caché le sien. Mêmes garde-fous de mémoire :
 			// un modèle qui ne tient plus sur la carte n'est pas chargé, et c'est écrit dans le journal.
-			if o.FieldModels != nil && !gateRefused {
+			if o.FieldModels != nil && !gateRefused && friendFollowerOn {
 				mu.Lock()
 				fm := friendFol
 				mu.Unlock()
