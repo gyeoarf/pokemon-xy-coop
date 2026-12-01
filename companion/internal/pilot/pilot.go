@@ -610,7 +610,7 @@ func run(ctx context.Context, o Options) error {
 						lg.Printf("Pokémon qui suit impossible ici : %v", err)
 					default:
 						fol, haveFol, folModel, folTrail, folHidden = f, true, want, trail{}, false
-						folRail, folRails = st.Rail, railTrail{}
+						folRail, folRails = st.Rail && useRailFiches, railTrail{}
 						if at >= 0 {
 							lg.Printf("Pokémon qui suit créé (modèle %04X, à la place %d de la table)", want, at)
 						} else {
@@ -624,12 +624,12 @@ func run(ctx context.Context, o Options) error {
 				// Écrit à chaque zone, avec la valeur lue, pour le diagnostic.
 				railSaid = k
 				if st.Rail {
-					lg.Printf("zone %d : rues à rails, personnages placés sur les rails du jeu (rail %08X, suiveur : %s)", st.Zone, st.RailID, railModeName())
+					lg.Printf("zone %d : héros sur rail (rail %08X, suiveur : %s, fiches de rail : %v)", st.Zone, st.RailID, railModeName(), useRailFiches)
 				} else {
 					lg.Printf("zone %d : pas de rail (+0xEC = %08X)", st.Zone, st.RailID)
 				}
 			}
-			if haveFol && folRail != st.Rail && wr.Calm(player) == nil {
+			if haveFol && folRail != (st.Rail && useRailFiches) && wr.Calm(player) == nil {
 				// Passage entre rue à rails et sol ordinaire sans changement de carte : recréé dans le
 				// bon mode plutôt que de garder des fiches qui ne veulent plus rien dire.
 				if err := wr.DestroyGhost(fol); err == nil {
@@ -666,7 +666,11 @@ func run(ctx context.Context, o Options) error {
 			if haveFol && (!folHidden || folRail) {
 				if !folRail {
 					folTrail.push(st.Pos, st.Yaw)
-					if p, yaw, ok := folTrail.behind(); ok {
+					mode := ""
+					if st.Rail { // rues d'Illumis, caméra derrière le héros
+						mode = railMode
+					}
+					if p, yaw, ok := folTrail.place(mode); ok {
 						wr.PlaceGhost(fol, p, yaw)
 					}
 				}
@@ -712,7 +716,7 @@ func run(ctx context.Context, o Options) error {
 		mu.Lock()
 		friendRail := len(buf) > 0 && buf[len(buf)-1].rail != nil
 		mu.Unlock()
-		if (!haveGhost || upgrade) && o.GhostMode == "cree" && !gateRefused && (!st.Rail || friendRail) && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
+		if (!haveGhost || upgrade) && o.GhostMode == "cree" && !gateRefused && (!(st.Rail && useRailFiches) || friendRail) && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
 			mu.Lock()
 			here := !hidden && len(buf) > 0 && buf[len(buf)-1].zone == st.Zone
 			fm := friendModel
@@ -852,7 +856,7 @@ func run(ctx context.Context, o Options) error {
 					send("NEAR 0")
 				}
 			}
-			if created && st.Rail {
+			if created && st.Rail && useRailFiches {
 				// Rues d'Illumis : l'ami est posé avec ses propres fiches de rail (mêmes rails dans les deux
 				// jeux). Absent, ou sans fiches (version plus ancienne) : retiré plutôt que rangé sous le
 				// sol, ce qui écrirait des positions dans les fiches de rail.
@@ -898,7 +902,7 @@ func run(ctx context.Context, o Options) error {
 						ghostAnim = anim
 					}
 				}
-			} else if visible && !st.Rail {
+			} else if visible && !(st.Rail && useRailFiches) {
 				if err := wr.MoveGhost(ghost, pos, yaw); err == nil {
 					ghostWrites++
 				}

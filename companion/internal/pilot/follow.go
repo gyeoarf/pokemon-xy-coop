@@ -304,6 +304,38 @@ func (t *trail) behind() (pos [3]float32, yaw float32, ok bool) {
 	return pos, float32(math.Atan2(dx, dz)), true
 }
 
+// place : place du suiveur selon le mode des rues d'Illumis (railMode), en coordonnées du monde :
+// derrière (par défaut), à côté (une case en travers de la marche, à droite pour "cote", à gauche pour
+// "cote-autre") ou devant (une case devant). Même lacet que derrière (sens de la marche).
+func (t *trail) place(mode string) (pos [3]float32, yaw float32, ok bool) {
+	pos, yaw, ok = t.behind()
+	if !ok || mode == "" || mode == "derriere" {
+		return
+	}
+	head := t.pts[len(t.pts)-1]
+	dx, dz := head[0]-pos[0], head[2]-pos[2]
+	n := float32(math.Hypot(float64(dx), float64(dz)))
+	if n < 1 {
+		return // pas encore de sens de marche : derrière
+	}
+	dx, dz = dx/n*followDist, dz/n*followDist
+	switch mode {
+	case "cote":
+		return [3]float32{head[0] - dz, head[1], head[2] + dx}, yaw, true
+	case "cote-autre":
+		return [3]float32{head[0] + dz, head[1], head[2] - dx}, yaw, true
+	case "devant":
+		return [3]float32{head[0] + dx, head[1], head[2] + dz}, yaw, true
+	}
+	return
+}
+
+// useRailFiches : personnages placés en recopiant des fiches de rail (essai S1 du Mac) plutôt que par
+// position du monde. Coupé par défaut depuis le relevé du Mac du 01/12 au soir : en zone 67, le suiveur
+// et l'ami placés par position du monde (+0x114) sont justes, et seuls les héros sont sur des rails.
+// COOP_RAIL_FICHES=1 pour comparer (place de la Tour, zone 69).
+var useRailFiches = os.Getenv("COOP_RAIL_FICHES") == "1"
+
 // railTrail : chemin récent du héros sur les rails d'Illumis : à chaque point, sa position dans le monde
 // et une copie de ses fiches de rail. Le suiveur reçoit les fiches d'un point passé, une case derrière
 // sur le chemin réellement pris (sens de marche, carrefours et écart latéral compris).

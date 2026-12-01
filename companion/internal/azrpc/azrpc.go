@@ -284,14 +284,19 @@ const (
 )
 
 // RailOf : fiches de rail ([+0x64, +0x114) d'un emplacement, lues à partir de +0x64) si le personnage est
-// sur un rail, sinon nil. Reconnu à l'identifiant de rail en +0xEC (0x00018975, 0x0001E048 relevés) : lu
-// comme un flottant, c'est un nombre dénormalisé (exposant nul, moins de 1e-38), ce qu'une vraie position
-// n'est jamais (hors 0 exact). La 1re fiche ne porte pas toujours le même identifiant (zone 67).
+// sur un rail, sinon nil. Reconnu à l'identifiant de rail en +0xEC : soit un petit nombre (0x00018975,
+// 0x0001E048 en zone 69 ; lu comme un flottant, un dénormalisé, ce qu'une vraie position n'est jamais),
+// soit un nombre quelconque repris par les quatre fiches (zone 67).
 func RailOf(b []byte) []byte {
 	if len(b) < RailEnd-RailStart {
 		return nil
 	}
-	if id := u32(b[0xEC-RailStart:]); id == 0 || id >= 0x00800000 {
+	id := u32(b[0xEC-RailStart:])
+	// Identifiant du rail en +0xEC : petit nombre en zone 69 (0x0001E048), grand en zone 67 (0x0203E3CD,
+	// relevé du Mac le 01/12), où il est repris par les quatre fiches (+0x68, +0x94, +0xC0, +0xEC). Hors
+	// rail, +0x68 est une case et +0xEC une position du monde : jamais égales.
+	same := id == u32(b[0x68-RailStart:]) && id == u32(b[0x94-RailStart:]) && id == u32(b[0xC0-RailStart:])
+	if id == 0 || id >= 0x00800000 && !same {
 		return nil
 	}
 	return append([]byte{}, b[:RailEnd-RailStart]...)

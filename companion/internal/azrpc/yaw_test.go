@@ -68,6 +68,17 @@ func TestRail(t *testing.T) {
 	if f32(r[0x70-RailStart:]) != 12 {
 		t.Fatal("l'original a changé")
 	}
+	// Zone 67 : grand identifiant, repris par les quatre fiches.
+	for _, off := range []int{0x68, 0x94, 0xC0, 0xEC} {
+		put32(off, 0x0203E3CD)
+	}
+	if RailOf(b) == nil {
+		t.Fatal("rail de la zone 67 non reconnu")
+	}
+	put32(0x68, 0x42BA0000) // une case (93,0) : position ordinaire
+	if RailOf(b) != nil {
+		t.Fatal("grand identifiant sans les quatre fiches égales pris pour un rail")
+	}
 	if RailShift(nil, -1) != nil || RailOf(b[:10]) != nil {
 		t.Fatal("fiches absentes ou tronquées : rien attendu")
 	}

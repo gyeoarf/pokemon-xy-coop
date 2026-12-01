@@ -255,3 +255,26 @@ func TestRailTrail(t *testing.T) {
 		t.Fatal("sans chemin : fiches actuelles reculées d'une case attendues")
 	}
 }
+
+func TestTrailPlaceModes(t *testing.T) {
+	var tr trail
+	for i := 0; i <= 4; i++ {
+		tr.push([3]float32{0, 0, float32(10 * i)}, 0) // marche vers +z
+	}
+	near := func(p [3]float32, x, z float32) bool {
+		return math.Abs(float64(p[0]-x)) < 0.01 && math.Abs(float64(p[2]-z)) < 0.01
+	}
+	b, _, _ := tr.place("")
+	if !near(b, 0, 40-followDist) {
+		t.Fatalf("derrière : %v", b)
+	}
+	if p, _, _ := tr.place("cote"); !near(p, -followDist, 40) {
+		t.Fatalf("à côté : %v", p)
+	}
+	if p, _, _ := tr.place("cote-autre"); !near(p, followDist, 40) {
+		t.Fatalf("autre côté : %v", p)
+	}
+	if p, _, _ := tr.place("devant"); !near(p, 0, 40+followDist) {
+		t.Fatalf("devant : %v", p)
+	}
+}
