@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.9.21, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
+Version de test 0.9.22, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
 Vu dans le vrai jeu : les combats par le salon, le Soul Link automatique (captures, K.O. en combat,
 rencontre ratée, capture envoyée au PC, lien rompu annoncé, blocage à 0 PV gardé après sauvegarde),
 le randomiseur (Pokémon sauvages, dresseurs, starters, CT, objets), l'écran d'équipe de l'ami, et une

@@ -23,8 +23,9 @@ type mark struct {
 }
 
 // algo : version du tirage (2 : une espèce de remplacement par espèce d'origine, 30/11 ; 3 : dresseurs
-// et starters ; 4 : starters à deux évolutions, dons sans doublon).
-const algo = 4
+// et starters ; 4 : starters à deux évolutions, dons sans doublon ; 5 : sauvages et dresseurs tirés par
+// place et non par espèce, pour que X et Y donnent les mêmes Pokémon).
+const algo = 5
 
 func modDir(userDir, title string) string { return filepath.Join(userDir, "load", "mods", title) }
 

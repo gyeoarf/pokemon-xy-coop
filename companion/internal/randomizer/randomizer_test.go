@@ -100,7 +100,7 @@ func TestRandomize(t *testing.T) {
 			continue
 		case sp == 0 || legendary[sp] || v>>11 != 0 || d[p+2] != 2 || d[p+3] != 3:
 			t.Fatalf("case %d : %04X niveaux %d-%d", s, v, d[p+2], d[p+3])
-		case sp != SpeciesFor(42, 259, uint16(10+s/2)):
+		case sp != SpeciesFor(42, 259, s&^1): // première case de son espèce d'origine
 			t.Fatalf("case %d : espèce %d", s, sp)
 		}
 		seen[sp] = true
@@ -113,6 +113,32 @@ func TestRandomize(t *testing.T) {
 	}
 	if d2, _ := gfx.Decompress(got[12]); bytes.Equal(d2, d) {
 		t.Fatal("deux zones identiques")
+	}
+}
+
+// X et Y : mêmes tables aux exclusivités près (une espèce à la place d'une autre, aux mêmes cases).
+// Avec la même graine, les deux jeux doivent tirer exactement les mêmes Pokémon.
+func TestRandomizeSameForXAndY(t *testing.T) {
+	build := func(excl uint16) []byte {
+		files := make([][]byte, 361)
+		for i := range files {
+			files[i] = CompressLZ11([]byte{1, 2, 3})
+		}
+		z := zone()
+		for _, s := range []int{6, 7, 30} { // l'exclusivité de la version, sur trois cases
+			binary.LittleEndian.PutUint16(z[0x20+4*s:], excl|1<<11)
+		}
+		files[259] = CompressLZ11(z)
+		files[360] = []byte("en-têtes")
+		return garcOf(files)
+	}
+	x, _, err := Randomize(build(127), 42) // Scarabrute
+	if err != nil {
+		t.Fatal(err)
+	}
+	y, _, _ := Randomize(build(214), 42) // Scarhino
+	if !bytes.Equal(x, y) {
+		t.Fatal("même graine, X et Y : Pokémon différents")
 	}
 }
 

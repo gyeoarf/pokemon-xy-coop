@@ -73,9 +73,10 @@ func splitmix64(x uint64) uint64 {
 	return x ^ (x >> 31)
 }
 
-// SpeciesFor : espèce qui remplace l'espèce orig dans la zone zone pour cette graine (options par défaut).
-func SpeciesFor(seed uint64, zone int, orig uint16) uint16 {
-	return pick(Pool(), seed, zone, orig)
+// SpeciesFor : espèce tirée pour cette graine dans la zone zone, à la place de l'espèce dont la
+// première case dans la zone est slot (options par défaut).
+func SpeciesFor(seed uint64, zone, slot int) uint16 {
+	return pick(Pool(), seed, zone, uint16(slot))
 }
 
 func pick(pool []uint16, seed uint64, zone int, orig uint16) uint16 {
@@ -130,6 +131,11 @@ func RandomizeWith(garc []byte, seed uint64, o Options, stages map[uint16]int) (
 			continue // zone sans rencontres
 		}
 		changed := false
+		// Clé du tirage : première case de la zone où paraît l'espèce d'origine, pas l'espèce elle-même.
+		// X et Y ont les mêmes tables, aux exclusivités près (Scarabrute dans X là où Y a Scarhino) :
+		// avec la même graine, les deux jeux tirent ainsi les mêmes Pokémon (relevé le 01/12 : la clé par
+		// espèce donnait un Pokémon différent dans chaque jeu à ces places-là).
+		first := map[uint16]int{}
 		for s := 0; s < slots; s++ {
 			p := off + 4*s
 			v := le.Uint16(d[p:])
@@ -137,7 +143,12 @@ func RandomizeWith(garc []byte, seed uint64, o Options, stages map[uint16]int) (
 			if sp == 0 || sp > maxSpecies {
 				continue
 			}
-			le.PutUint16(d[p:], pick(pl.forOrig(sp), seed, zone, sp))
+			key, seen := first[sp]
+			if !seen {
+				key = s
+				first[sp] = s
+			}
+			le.PutUint16(d[p:], pick(pl.forOrig(sp), seed, zone, uint16(key)))
 			rep.Slots++
 			changed = true
 		}

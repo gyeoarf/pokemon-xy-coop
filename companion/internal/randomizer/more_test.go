@@ -50,6 +50,73 @@ func TestTrainers(t *testing.T) {
 	}
 }
 
+// Un dresseur de X et son double de Y avec une exclusivité différente : mêmes Pokémon tirés.
+func TestTrainersSameForXAndY(t *testing.T) {
+	build := func(excl uint16) ([]byte, []byte) {
+		td, tp := make([][]byte, 785), make([][]byte, 785)
+		for i := range td {
+			td[i] = make([]byte, 20)
+		}
+		td[12][3] = 2
+		tp[12] = []byte{0, 0, 9, 0, byte(excl), byte(excl >> 8), 0, 0, 0, 0, 9, 0, 16, 0, 0, 0}
+		return garcOf(td), garcOf(tp)
+	}
+	xd, xp := build(127)
+	yd, yp := build(214)
+	_, a, _, err := RandomizeTrainers(xd, xp, 5, Options{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, b, _, _ := RandomizeTrainers(yd, yp, 5, Options{}, nil)
+	if !bytes.Equal(a, b) {
+		t.Fatal("même graine, X et Y : Pokémon de dresseur différents")
+	}
+}
+
+// Dons de X et de Y : une espèce différente à la même place (statiques Xerneas/Yveltal compris).
+func TestGiftsSameForXAndY(t *testing.T) {
+	build := func(excl, legend uint16) ([]byte, []byte) {
+		field := make([]byte, giftOff+giftN*giftSize+16)
+		copy(field[0x80:], "CRO0")
+		gifts := []uint16{650, 653, 656, 1, 4, 7, 345, 347, 138, 140, 142, 410, 408, 564, 566, 131, excl, 696, 698}
+		for i, sp := range gifts {
+			binary.LittleEndian.PutUint16(field[giftOff+i*giftSize:], sp)
+		}
+		for i, sp := range []uint16{143, legend, 150} {
+			binary.LittleEndian.PutUint16(field[staticOff+i*staticSize:], sp)
+		}
+		sel := make([]byte, 0x400)
+		binary.LittleEndian.PutUint32(sel[0xB8:], 0x40)
+		for k := 0; k < 6; k++ {
+			binary.LittleEndian.PutUint16(sel[0x50+k*0x54:], gifts[k])
+		}
+		return field, sel
+	}
+	bases := []uint16{1, 4, 7, 152, 155, 158, 252, 255, 258}
+	xf, xs := build(127, 716)
+	yf, ys := build(214, 717)
+	fx, sx, _, err := RandomizeGifts(xf, xs, 9, Options{}, nil, bases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fy, sy, _, _ := RandomizeGifts(yf, ys, 9, Options{}, nil, bases)
+	if !bytes.Equal(sx, sy) {
+		t.Fatal("starters différents entre X et Y")
+	}
+	for i := 0; i < giftN; i++ {
+		a, b := binary.LittleEndian.Uint16(fx[giftOff+i*giftSize:]), binary.LittleEndian.Uint16(fy[giftOff+i*giftSize:])
+		if a != b {
+			t.Fatalf("don %d : %d dans X, %d dans Y", i, a, b)
+		}
+	}
+	for _, i := range []int{0, 2} { // Ronflex, Mewtwo ; Xerneas/Yveltal restent eux-mêmes
+		a, b := binary.LittleEndian.Uint16(fx[staticOff+i*staticSize:]), binary.LittleEndian.Uint16(fy[staticOff+i*staticSize:])
+		if a != b {
+			t.Fatalf("statique %d : %d dans X, %d dans Y", i, a, b)
+		}
+	}
+}
+
 func TestGifts(t *testing.T) {
 	field := make([]byte, giftOff+giftN*giftSize+16)
 	copy(field[0x80:], "CRO0")

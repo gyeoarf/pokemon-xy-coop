@@ -36,7 +36,9 @@ type giftPicker struct {
 	used map[uint16]bool
 }
 
-func (g *giftPicker) get(orig uint16, pool []uint16) uint16 {
+// pos : place du don dans les tables (clé du tirage, plutôt que l'espèce d'origine : X et Y ne
+// diffèrent que par quelques espèces, aux mêmes places).
+func (g *giftPicker) get(orig uint16, pool []uint16, pos int) uint16 {
 	if storyLegend[orig] {
 		return orig
 	}
@@ -46,9 +48,9 @@ func (g *giftPicker) get(orig uint16, pool []uint16) uint16 {
 	if len(pool) == 0 {
 		pool = g.pl.forOrig(orig)
 	}
-	v := pick(pool, g.seed^0x6769, 2000, orig)
+	v := pick(pool, g.seed^0x6769, 2000, uint16(pos))
 	for t := 1; g.used[v] && t < 64; t++ {
-		v = pick(pool, g.seed^0x6769, 2000+t, orig)
+		v = pick(pool, g.seed^0x6769, 2000+t, uint16(pos))
 	}
 	g.got[orig], g.used[v] = v, true
 	return v
@@ -83,7 +85,7 @@ func RandomizeGifts(field, sel []byte, seed uint64, o Options, stages map[uint16
 		if i < 6 {
 			pool = sp
 		}
-		le.PutUint16(f[p:], g.get(orig, pool))
+		le.PutUint16(f[p:], g.get(orig, pool, i))
 		f[p+4] = 0
 		n++
 	}
@@ -93,7 +95,7 @@ func RandomizeGifts(field, sel []byte, seed uint64, o Options, stages map[uint16
 		if orig == 0 || orig > maxSpecies {
 			break
 		}
-		le.PutUint16(f[p:], g.get(orig, nil))
+		le.PutUint16(f[p:], g.get(orig, nil, giftN+i))
 		f[p+2] = 0
 		n++
 	}
@@ -112,7 +114,7 @@ func RandomizeGifts(field, sel []byte, seed uint64, o Options, stages map[uint16
 		if orig != want {
 			return nil, nil, 0, fmt.Errorf("starter %d : %d à l'écran, %d dans les dons", k, orig, want)
 		}
-		le.PutUint16(s[p:], g.get(orig, sp))
+		le.PutUint16(s[p:], g.get(orig, sp, k)) // déjà tiré avec les dons (même espèce)
 	}
 	return f, s, n, nil
 }

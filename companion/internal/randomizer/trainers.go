@@ -69,7 +69,8 @@ func RandomizeTrainers(trdata, trpoke []byte, seed uint64, o Options, stages map
 				return nil, nil, 0, fmt.Errorf("dresseur %d : espèce %d", i, orig)
 			}
 			m[1] = 0
-			le.PutUint16(m[4:], pick(pl.forOrig(orig), seed^0x7472, 1000+i, uint16(k)<<11|orig))
+			// Clé : dresseur et place dans son équipe, pas l'espèce d'origine (exclusivités de X et Y).
+			le.PutUint16(m[4:], pick(pl.forOrig(orig), seed^0x7472, 1000+i, uint16(k)<<11))
 			le.PutUint16(m[6:], 0)
 			out = append(out, m...)
 			count++
