@@ -336,7 +336,7 @@ func (t *railTrail) push(pos [3]float32, data []byte) {
 }
 
 // behind : fiches du premier point au moins une case derrière le héros ; sinon (le héros n'a pas
-// encore assez marché) ses fiches actuelles reculées d'une case.
+// encore assez marché) ses fiches actuelles reculées d'une case ; nil si on n'a rien de lisible.
 func (t *railTrail) behind(now []byte) []byte {
 	total := 0.0
 	for i := len(t.pts) - 1; i > 0; i-- {

@@ -7,6 +7,7 @@ import (
 	"log"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -115,3 +116,73 @@ func TestPilotReportsBattle(t *testing.T) {
 		t.Fatalf("PC : %q", l)
 	}
 }
+
+// Erreur interne du pilote (plantage du 01/12 sur les rails) : coop ne meurt pas, le pilote repart et
+// se relie de nouveau au compagnon.
+func TestPilotRecoversFromPanic(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	f := &azrpc.Fake{Zone: 12, Center: [3]float32{200, 0, 300}, PlayerModel: 1}
+	raddr, err := azrpc.StartFake("127.0.0.1:0", f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var once sync.Once
+	testPanic = func() { once.Do(func() { panic("essai") }) }
+	defer func() { testPanic = nil }()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	done := make(chan error, 1)
+	var logb strings.Builder
+	var lmu sync.Mutex
+	go func() {
+		done <- Run(ctx, Options{RPCAddr: raddr, Link: ln.Addr().String(), Log: log.New(writerFunc(func(p []byte) (int, error) {
+			lmu.Lock()
+			defer lmu.Unlock()
+			return logb.Write(p)
+		}), "", 0)})
+	}()
+	// Après la reprise, le pilote se relie de nouveau au compagnon et envoie des positions.
+	pos := make(chan struct{}, 4)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func(c net.Conn) {
+				defer c.Close()
+				sc := bufio.NewScanner(c)
+				for sc.Scan() {
+					if strings.HasPrefix(sc.Text(), "POS ") {
+						pos <- struct{}{}
+						return
+					}
+				}
+			}(c)
+		}
+	}()
+	select {
+	case <-pos:
+	case <-time.After(10 * time.Second):
+		t.Fatal("aucune position après la reprise")
+	}
+	select {
+	case err := <-done:
+		t.Fatalf("pilote arrêté : %v", err)
+	default:
+	}
+	lmu.Lock()
+	defer lmu.Unlock()
+	if !strings.Contains(logb.String(), "erreur interne du pilote, il repart") {
+		t.Fatalf("journal : %s", logb.String())
+	}
+}
+
+type writerFunc func([]byte) (int, error)
+
+func (w writerFunc) Write(p []byte) (int, error) { return w(p) }

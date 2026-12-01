@@ -237,7 +237,9 @@ func (c *Client) Player(player Slot) (PlayerState, error) {
 		st.Pos[i] = f32(d[4*i:])
 	}
 	st.Anim = uint16(a[2])
-	st.Pos, st.Rail = worldPos(st.Pos, a)
+	// Position seulement : le mode rail se décide sur les fiches (RailOf), pas sur un écart de positions
+	// qui peut aussi venir d'un passage de porte.
+	st.Pos, _ = worldPos(st.Pos, a)
 	if r := RailOf(sb[:RailEnd-RailStart]); r != nil {
 		// Sur un rail : la position dans le monde est en +0x114 (calculée par le jeu, égale à la
 		// translation de la matrice de l'acteur ; relevé du Mac le 01/12).
@@ -280,14 +282,14 @@ const (
 )
 
 // RailOf : fiches de rail ([+0x64, +0x114) d'un emplacement, lues à partir de +0x64) si le personnage est
-// sur un rail, sinon nil. Reconnu au même identifiant de rail dans la 1re et la 4e fiche : hors rail, ces
-// octets sont deux flottants de position qui ne coïncident pas ainsi.
+// sur un rail, sinon nil. Reconnu à l'identifiant de rail en +0xEC (0x00018975, 0x0001E048 relevés) : lu
+// comme un flottant, c'est un nombre dénormalisé (exposant nul, moins de 1e-38), ce qu'une vraie position
+// n'est jamais (hors 0 exact). La 1re fiche ne porte pas toujours le même identifiant (zone 67).
 func RailOf(b []byte) []byte {
 	if len(b) < RailEnd-RailStart {
 		return nil
 	}
-	id := u32(b[0xEC-RailStart:])
-	if id == 0 || id >= 0x01000000 || id != u32(b[0x68-RailStart:]) {
+	if id := u32(b[0xEC-RailStart:]); id == 0 || id >= 0x00800000 {
 		return nil
 	}
 	return append([]byte{}, b[:RailEnd-RailStart]...)
@@ -296,6 +298,9 @@ func RailOf(b []byte) []byte {
 // RailShift : copie de fiches de rail avancée de d cases le long du rail (négatif : en arrière), comme
 // dans l'essai S1 du Mac : +d aux trois positions en cases (+0x70, +0x9C, +0xC8), +18 d en unités (+0xF4).
 func RailShift(r []byte, d float32) []byte {
+	if len(r) != RailEnd-RailStart {
+		return nil
+	}
 	out := append([]byte{}, r...)
 	for _, off := range []int{0x70, 0x9C, 0xC8} {
 		putF(out[off-RailStart:], f32(out[off-RailStart:])+d)

@@ -52,8 +52,7 @@ func TestRail(t *testing.T) {
 	if RailOf(b) != nil {
 		t.Fatal("position ordinaire prise pour un rail")
 	}
-	put32(0x68, 0x0001E048)
-	put32(0xEC, 0x0001E048)
+	put32(0xEC, 0x0001E048) // la 1re fiche peut porter un autre identifiant
 	putf(0x70, 12)
 	putf(0x9C, 12)
 	putf(0xC8, 12)
@@ -68,5 +67,8 @@ func TestRail(t *testing.T) {
 	}
 	if f32(r[0x70-RailStart:]) != 12 {
 		t.Fatal("l'original a changé")
+	}
+	if RailShift(nil, -1) != nil || RailOf(b[:10]) != nil {
+		t.Fatal("fiches absentes ou tronquées : rien attendu")
 	}
 }

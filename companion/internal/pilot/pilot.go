@@ -20,6 +20,7 @@ import (
 	"log"
 	"math"
 	"net"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -105,9 +106,47 @@ func waitGame(ctx context.Context, rd, wr *azrpc.Client, lg *log.Logger) (uint64
 	}
 }
 
+// testPanic : appelé à chaque tour de la boucle (tests seulement : simule une erreur interne).
+var testPanic func()
+
 // Run tourne jusqu'à l'annulation du contexte. Il attend Azahar et le compagnon s'ils ne sont pas prêts.
+// Une erreur interne (panique) ne fait jamais mourir coop : le pilote repart seul une seconde après
+// (plantage du 01/12 sur les rails d'Illumis), et le Pokémon qui suit est coupé après deux erreurs.
 func Run(ctx context.Context, o Options) error {
 	o.defaults()
+	crashes := 0
+	for {
+		err, crashed := runGuarded(ctx, o)
+		if !crashed || ctx.Err() != nil {
+			return err
+		}
+		crashes++
+		if crashes >= 2 && o.FieldModels != nil {
+			o.FieldModels = nil
+			o.Log.Printf("Pokémon qui suit coupé jusqu'au prochain lancement de coop, après deux erreurs")
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+// runGuarded : un passage de run, avec sa panique rattrapée et ses fils arrêtés à la sortie.
+func runGuarded(ctx context.Context, o Options) (err error, crashed bool) {
+	cctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer func() {
+		if r := recover(); r != nil {
+			o.Log.Printf("erreur interne du pilote, il repart (merci de signaler ce journal) : %v\n%s", r, debug.Stack())
+			err, crashed = nil, true
+		}
+	}()
+	return run(cctx, o), false
+}
+
+func run(ctx context.Context, o Options) error {
 	lg := o.Log
 	rd, err := azrpc.Dial(o.RPCAddr) // lectures
 	if err != nil {
@@ -332,6 +371,9 @@ func Run(ctx context.Context, o Options) error {
 	var lastMons []azrpc.Mon
 	var ghostSpeed float32 // vitesse d'animation écrite dans le fantôme actuel, 0 = pas encore
 	for ctx.Err() == nil {
+		if testPanic != nil {
+			testPanic()
+		}
 		// Azahar fermé ou jeu relancé : on attend de nouveau le jeu.
 		if failures > 50 {
 			lg.Printf("plus de réponse du jeu dans Azahar")
@@ -594,8 +636,12 @@ func Run(ctx context.Context, o Options) error {
 			}
 			if haveFol && st.Rail && folRail {
 				// Sur un rail : le suiveur reçoit les fiches du héros d'un point passé, une case derrière.
-				folRails.push(st.Pos, st.RailData)
-				wr.PlaceOnRail(fol, folRails.behind(st.RailData))
+				if st.RailData != nil {
+					folRails.push(st.Pos, st.RailData)
+					if r := folRails.behind(st.RailData); r != nil {
+						wr.PlaceOnRail(fol, r)
+					}
+				}
 			} else if haveFol && hideAnims[st.Anim] {
 				// Surf, vélo, monture : il rentre dans sa Ball (caché), sans bruit.
 				if !folHidden {
