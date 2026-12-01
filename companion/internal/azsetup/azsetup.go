@@ -220,3 +220,15 @@ func copyFile(src, dst string) error {
 	}
 	return out.Close()
 }
+
+// UpdateInstalled dit si une mise à jour du jeu (titre 0004000E…) est installée dans la carte SD
+// d'Azahar : sdmc/Nintendo 3DS/<id0>/<id1>/title/0004000e/<titre bas>/content. Le mod ne marche
+// qu'avec la 1.0 ; Azahar charge la mise à jour par-dessus le jeu. programID : titre du jeu (X ou Y).
+func (a Azahar) UpdateInstalled(programID uint64) bool {
+	if a.SDMC == "" {
+		return false
+	}
+	low := fmt.Sprintf("%08x", uint32(programID))
+	m, _ := filepath.Glob(filepath.Join(a.SDMC, "Nintendo 3DS", "*", "*", "title", "0004000e", low, "content", "*.app"))
+	return len(m) > 0
+}

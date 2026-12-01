@@ -42,6 +42,10 @@ func Inspect(path string) (Crypto, error) {
 	if _, err := f.ReadAt(h, 0x100); err != nil {
 		return c, errors.New("ce fichier n'est pas un jeu 3DS (.3ds, .cci ou .cxi)")
 	}
+	first := make([]byte, 4)
+	if _, err := f.ReadAt(first, 0); err == nil && binary.LittleEndian.Uint32(first) == 0x2020 {
+		return c, errors.New("c'est un fichier d'installation .cia, que coop ne sait pas lire : il faut le jeu en .3ds ou .cxi (dump déchiffré de la cartouche, par exemple avec GodMode9)")
+	}
 	var ncch int64
 	switch string(h[:4]) {
 	case "NCSD":

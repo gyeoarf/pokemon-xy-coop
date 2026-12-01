@@ -157,10 +157,14 @@ func coopBinary() (string, error) {
 	return "", errors.New("programme coop introuvable : gardez la fenêtre dans le dossier du kit, à côté de coop")
 }
 
+// majInstallee : une mise à jour du jeu (1.5) est installée dans Azahar, qui la charge par-dessus la 1.0.
+const majInstallee = "Une mise à jour de ce jeu est installée dans Azahar : Coop X/Y ne marche qu'avec la version 1.0. Désinstallez la mise à jour dans Azahar (clic droit sur le jeu), puis revenez ici."
+
 // Etat renvoie l'état de l'installation et de la partie.
 func (a *App) Etat() Etat {
 	e := Etat{Version: app.AppVersion}
-	if az, err := azsetup.Find(); err != nil {
+	az, azErr := azsetup.Find()
+	if err := azErr; err != nil {
 		e.AzaharErreur = err.Error()
 	} else {
 		e.AzaharTrouve = true
@@ -186,6 +190,8 @@ func (a *App) Etat() Etat {
 		} else if pb := c.Problem(); pb != "" {
 			e.JeuProbleme = pb
 			e.JeuReparable = c.Decrypted
+		} else if azErr == nil && az.UpdateInstalled(c.ProgramID) {
+			e.JeuProbleme = majInstallee
 		}
 	}
 	pr := loadPrefs()
