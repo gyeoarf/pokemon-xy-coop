@@ -126,7 +126,7 @@ func PluginSource() (string, error) {
 			exe = r
 		}
 		d := filepath.Dir(exe)
-		dirs = append(dirs, d, filepath.Join(d, "..", "Resources"), filepath.Join(d, "..", "..", ".."))
+		dirs = append(dirs, d, filepath.Join(d, "fichiers"), filepath.Join(d, "..", "Resources"), filepath.Join(d, "..", "..", ".."))
 	}
 	if wd, err := os.Getwd(); err == nil {
 		dirs = append(dirs, wd)
@@ -137,7 +137,7 @@ func PluginSource() (string, error) {
 			return p, nil
 		}
 	}
-	return "", errors.New("plugin introuvable : gardez le dossier « plugin-optionnel » à côté de coop")
+	return "", errors.New("plugin introuvable : gardez le dossier du kit tel qu'il a été décompressé (dossier « fichiers » compris)")
 }
 
 // PluginTitles : jeux pour lesquels le plugin existe (X et Y 1.0).

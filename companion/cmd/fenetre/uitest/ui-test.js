@@ -58,7 +58,7 @@ async function page(b, st) {
   await p.close();
   // 4) refus de l'hôte
   p = await page(b, {...base, refus:true, alerte:"Pas la même version de Coop X/Y : l'hôte a 0.9.20, vous 0.9.19.", soul:{actif:false}});
-  assert(await p.isVisible('#alerte') && (await p.textContent('#etat-partie')) === "Connexion refusée." && !(await p.isVisible('#soul')), "refus : bandeau, « Connexion refusée », pas de Soul Link");
+  assert(await p.isVisible('#alerte') && (await p.textContent('#etat-partie')).includes("Connexion refusée") && !(await p.isVisible('#soul')), "refus : bandeau, « Connexion refusée », pas de Soul Link");
   await p.close();
   // 5) Pokémon qui suit : préparation lancée seule une fois, barre pendant, prêt ensuite
   p = await page(b, {...base, enCours:false, suiveurs:"absent"});
@@ -82,6 +82,24 @@ async function page(b, st) {
   assert((await p.evaluate(() => appels)).includes("bascule") && (await p.textContent('#puce-suiveur')).includes("caché"), "un clic le cache");
   await p.evaluate(() => ev.suiveur(false)); await p.waitForTimeout(50);
   assert(!(await p.textContent('#puce-suiveur')).includes("caché"), "montré depuis le menu du jeu : la fenêtre suit");
+  await p.close();
+  // 6) état de la partie : chaque ligne dit ce qui manque
+  p = await page(b, {...base, mode:"invite", connecte:false, injoignable:true, jeuEtat:"attente", jeuMsg:"Lancez votre Pokémon X ou Y dans Azahar.", soul:{actif:false}});
+  let t = await p.textContent('#etat-partie');
+  assert(t.includes("Lancez votre Pokémon") && t.includes("Impossible de joindre l'organisateur"), "jeu pas lancé, lien injoignable : dit quoi faire");
+  if (process.env.CAPTURE_ETAT) await p.screenshot({ path: process.env.CAPTURE_ETAT.replace(".png", "-attente.png") });
+  await p.close();
+  p = await page(b, {...base, mode:"hote", lien:"https://a-b.trycloudflare.com", connecte:true, ami:"Léa", jeuEtat:"ok", jeuMsg:"Pokémon X trouvé dans Azahar.", soul:{actif:false}});
+  t = await p.textContent('#etat-partie');
+  assert(t.includes("Léa est là") && t.includes("Tout est prêt"), "tout prêt : l'ami est là, consigne pour jouer");
+  if (process.env.CAPTURE_ETAT) await p.screenshot({ path: process.env.CAPTURE_ETAT });
+  await p.close();
+  // 7) avant la partie : Créer et Rejoindre bloqués tant qu'un réglage manque
+  p = await page(b, {...base, enCours:false, jeu:"", jeuNom:""});
+  assert(await p.isDisabled('#b-heberger') && await p.isDisabled('#b-rejoindre') && await p.isVisible('#manque'), "jeu non choisi : Créer et Rejoindre bloqués, consigne visible");
+  await p.close();
+  p = await page(b, {...base, enCours:false});
+  assert(!(await p.isDisabled('#b-heberger')) && !(await p.isVisible('#manque')), "tout réglé : Créer possible");
   await p.close();
   await b.close();
 })();

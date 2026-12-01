@@ -49,6 +49,11 @@ type App struct {
 	icons   *gameimg.Source // icônes des Pokémon, lues dans le jeu du joueur
 	iconRom string
 	refus   bool // l'hôte a refusé la connexion
+	// Partie en cours, lue dans les lignes de coop : réseau (« @etat ») et jeu trouvé ou non par le pilote.
+	debut   time.Time
+	reseau  etatReseau
+	jeuEtat string // "" = pas encore de nouvelles, "attente", "ok"
+	jeuMsg  string
 	copying bool
 	// Modèles des Pokémon qui suivent (coop suiveurs preparer) : en cours, avancement, dernière erreur.
 	suivEnCours bool
@@ -99,6 +104,35 @@ type Etat struct {
 	SuiveursMsg string `json:"suiveursMsg,omitempty"`
 	// SuiveurCache : le joueur a caché son Pokémon qui suit (réglage de coop, app.FollowerHidden).
 	SuiveurCache bool `json:"suiveurCache,omitempty"`
+	// Pendant la partie : réseau (connecté, nom de l'ami présent), et le jeu vu ou non dans Azahar.
+	Connecte    bool   `json:"connecte"`
+	Ami         string `json:"ami,omitempty"`
+	JeuEtat     string `json:"jeuEtat,omitempty"`
+	JeuMsg      string `json:"jeuMsg,omitempty"`
+	Injoignable bool   `json:"injoignable,omitempty"` // invité jamais connecté au bout de 25 s : lien à vérifier
+}
+
+type etatReseau struct {
+	Connecte bool   `json:"connecte"`
+	Ami      string `json:"ami"`
+}
+
+// jeuLigne traduit une ligne du pilote en état du jeu pour la fenêtre ("" si la ligne n'en parle pas).
+func jeuLigne(l string) (etat, msg string) {
+	switch {
+	case strings.Contains(l, "trouvé dans Azahar"):
+		nom := "Pokémon X"
+		if strings.Contains(l, "55E00") {
+			nom = "Pokémon Y"
+		}
+		return "ok", nom + " trouvé dans Azahar."
+	case strings.Contains(l, "en attente du jeu"), strings.Contains(l, "plus de réponse du jeu"):
+		if strings.Contains(l, "n'est pas lancé") || strings.Contains(l, "aucun jeu lancé") {
+			return "attente", "Lancez votre Pokémon X ou Y dans Azahar."
+		}
+		return "attente", "Ouvrez Azahar et lancez votre Pokémon X ou Y. Déjà fait ? Fermez Azahar, rouvrez-le, relancez le jeu."
+	}
+	return "", ""
 }
 
 type prefs struct {
@@ -148,15 +182,16 @@ func coopBinary() (string, error) {
 		if r, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = r
 		}
-		p := filepath.Join(filepath.Dir(exe), name)
-		if _, err := os.Stat(p); err == nil {
-			return p, nil
+		for _, p := range []string{filepath.Join(filepath.Dir(exe), name), filepath.Join(filepath.Dir(exe), "fichiers", name)} {
+			if _, err := os.Stat(p); err == nil {
+				return p, nil
+			}
 		}
 	}
 	if p, err := exec.LookPath(name); err == nil {
 		return p, nil
 	}
-	return "", errors.New("programme coop introuvable : gardez la fenêtre dans le dossier du kit, à côté de coop")
+	return "", errors.New("programme coop introuvable : gardez Coop XY dans le dossier du kit, à côté du dossier « fichiers »")
 }
 
 // majInstallee : une mise à jour du jeu (1.5) est installée dans Azahar, qui la charge par-dessus la 1.0.
@@ -205,6 +240,8 @@ func (a *App) Etat() Etat {
 	e.Journal = append([]string{}, a.journal...)
 	e.Soul = a.soul
 	e.Alerte, e.Refus = a.alerte, a.refus
+	e.Connecte, e.Ami, e.JeuEtat, e.JeuMsg = a.reseau.Connecte, a.reseau.Ami, a.jeuEtat, a.jeuMsg
+	e.Injoignable = a.child != nil && a.mode == "invite" && !a.reseau.Connecte && !a.debut.IsZero() && time.Since(a.debut) > 25*time.Second && !a.refus
 	suivEnCours, suivPct, suivErreur := a.suivEnCours, a.suivPct, a.suivErreur
 	a.mu.Unlock()
 	e.SuiveurCache = app.FollowerHidden("")
@@ -455,6 +492,7 @@ func (a *App) start(mode string, args []string, pseudo string) error {
 		return err
 	}
 	a.child, a.stdin, a.mode, a.link, a.journal, a.soul, a.alerte, a.refus = cmd, in, mode, "", nil, nil, "", false
+	a.debut, a.reseau, a.jeuEtat, a.jeuMsg = time.Now(), etatReseau{}, "", ""
 	a.done = make(chan struct{})
 	go func() {
 		sc := bufio.NewScanner(r)
@@ -493,6 +531,31 @@ func (a *App) line(l string) {
 		}
 		return
 	}
+	if i := strings.Index(l, "@etat "); i >= 0 { // réseau : connecté, ami présent
+		var r etatReseau
+		if json.Unmarshal([]byte(l[i+len("@etat "):]), &r) == nil {
+			a.mu.Lock()
+			a.reseau = r
+			a.mu.Unlock()
+			a.emit("etat")
+		}
+		return
+	}
+	if st, msg := jeuLigne(l); st != "" {
+		a.mu.Lock()
+		changed := st != a.jeuEtat || msg != a.jeuMsg
+		a.jeuEtat, a.jeuMsg = st, msg
+		a.mu.Unlock()
+		if changed {
+			a.emit("etat")
+		}
+	}
+	if strings.Contains(l, "n'est pas la version 1.0") {
+		a.mu.Lock()
+		a.alerte = majInstallee
+		a.mu.Unlock()
+		a.emit("alerte", majInstallee)
+	}
 	if i := strings.Index(l, "@suiveur "); i >= 0 { // basculé depuis le menu Coop du jeu
 		a.emit("suiveur", strings.TrimSpace(l[i+len("@suiveur "):]) == "1")
 		return
@@ -530,11 +593,29 @@ func (a *App) Heberger(pseudo string) error { return a.start("hote", []string{"h
 
 // Rejoindre lance la partie avec le lien reçu.
 func (a *App) Rejoindre(lien, pseudo string) error {
-	lien = strings.TrimSpace(lien)
-	if lien == "" {
-		return errors.New("collez le lien reçu de l'organisateur")
+	lien, err := nettoyerLien(lien)
+	if err != nil {
+		return err
 	}
 	return a.start("invite", []string{"join", lien}, pseudo)
+}
+
+// nettoyerLien garde le lien de l'organisateur dans ce qui a été collé (un message entier passe), et
+// refuse un lien coupé ou un texte qui n'en est pas un, avant de lancer quoi que ce soit.
+func nettoyerLien(lien string) (string, error) {
+	lien = strings.TrimSpace(lien)
+	low := strings.ToLower(lien)
+	switch {
+	case lien == "":
+		return "", errors.New("collez le lien reçu de l'organisateur")
+	case linkRE.MatchString(low):
+		return linkRE.FindString(low), nil
+	case strings.Contains(low, "trycloud"):
+		return "", errors.New("lien incomplet : recopiez tout le lien envoyé par l'organisateur (il finit par .trycloudflare.com)")
+	case strings.ContainsAny(lien, " \t"):
+		return "", errors.New("ce n'est pas un lien : collez le lien envoyé par l'organisateur (https://….trycloudflare.com)")
+	}
+	return lien, nil
 }
 
 // Envoyer envoie un message de discussion à l'ami (ou une commande « /… » de coop).

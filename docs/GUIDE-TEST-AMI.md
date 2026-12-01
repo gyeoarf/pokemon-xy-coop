@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version de test 0.9.25, KIT À ESSAYER. Pour commencer vite : DEMARRAGE-RAPIDE.txt (une page).
+Version 0.9.26 (bêta). Pour commencer : LISEZMOI.txt, à côté de Coop XY (une page). Ce fichier-ci est l'aide détaillée.
 Vu dans le vrai jeu : les combats par le salon, le Soul Link automatique (captures, K.O. en combat,
 rencontre ratée, capture envoyée au PC, lien rompu annoncé, blocage à 0 PV gardé après sauvegarde),
 le randomiseur (Pokémon sauvages, dresseurs, starters, CT, objets), l'écran d'équipe de l'ami, et une
@@ -247,7 +247,7 @@ c) Optionnel : la ligne d'état coop dans le jeu (plugin 3GX)
    sur Mac. Sous Windows, vérifié seulement sans le jeu (le plugin se charge et se relie au
    compagnon) : si quelque chose cloche, désactivez-le.
    1. Dans Azahar : menu « File > Open Azahar Folder > SDMC Folder ». Un dossier s'ouvre.
-   2. Copiez-y le dossier « luma » qui se trouve dans « plugin-optionnel » (dans le zip).
+   2. Copiez-y le dossier « luma » qui se trouve dans « fichiers/plugin-optionnel » (dans le kit).
       S'il existe déjà un dossier « luma », acceptez de fusionner.
    3. Réglages d'Azahar (comme en b), onglet « System », cadre « 3GX Plugin Loader » :
       cochez « Enable 3GX plugin loader ». OK, puis relancez le jeu.

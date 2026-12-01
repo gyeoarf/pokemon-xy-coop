@@ -87,3 +87,50 @@ echo "fenêtre fermée : arrêt"
 		t.Fatal("message accepté sans partie")
 	}
 }
+
+func TestNettoyerLien(t *testing.T) {
+	ok := map[string]string{
+		"https://abc-def.trycloudflare.com":                          "https://abc-def.trycloudflare.com",
+		"  voici le lien : https://Abc-Def.trycloudflare.com merci ": "https://abc-def.trycloudflare.com",
+		"192.168.1.20:47800":                                         "192.168.1.20:47800",
+	}
+	for in, want := range ok {
+		if got, err := nettoyerLien(in); err != nil || got != want {
+			t.Errorf("%q : %q %v, attendu %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "https://abc-def.trycloud", "abc-def.trycloudflare", "le lien de Léa"} {
+		if _, err := nettoyerLien(in); err == nil {
+			t.Errorf("%q accepté", in)
+		}
+	}
+}
+
+func TestEtatPartieLu(t *testing.T) {
+	a := NewApp()
+	a.line("12:00:01 en attente du jeu : pas de réponse du serveur RPC d'Azahar (option « Enable RPC server » cochée ? jeu lancé ?)")
+	if a.jeuEtat != "attente" || !strings.Contains(a.jeuMsg, "Ouvrez Azahar") {
+		t.Fatalf("Azahar muet : %q %q", a.jeuEtat, a.jeuMsg)
+	}
+	a.line("12:00:03 en attente du jeu : Pokémon X ou Y n'est pas lancé dans Azahar")
+	if !strings.HasPrefix(a.jeuMsg, "Lancez votre") {
+		t.Fatalf("jeu pas lancé : %q", a.jeuMsg)
+	}
+	a.line("12:00:05 jeu 0004000000055E00 trouvé dans Azahar (pilote abc)")
+	if a.jeuEtat != "ok" || a.jeuMsg != "Pokémon Y trouvé dans Azahar." {
+		t.Fatalf("jeu trouvé : %q %q", a.jeuEtat, a.jeuMsg)
+	}
+	a.line(`12:00:06 @etat {"connecte":true,"ami":"Léa"}`)
+	if !a.reseau.Connecte || a.reseau.Ami != "Léa" {
+		t.Fatalf("réseau : %+v", a.reseau)
+	}
+	for _, l := range a.journal {
+		if strings.Contains(l, "@etat") {
+			t.Fatal("@etat affiché dans le journal")
+		}
+	}
+	a.line("12:00:07 plus de réponse du jeu dans Azahar")
+	if a.jeuEtat != "attente" {
+		t.Fatal("jeu fermé non vu")
+	}
+}

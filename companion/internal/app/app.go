@@ -26,7 +26,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.9.25"
+var AppVersion = "0.9.26"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -87,6 +87,7 @@ type Player struct {
 	friend             string // peer_id de l'ami (le premier autre joueur)
 	myZone, friendZone int    // zone courante de chacun, -1 = inconnue
 	friendTeam         string // équipe de l'ami, déjà mise en texte
+	lastWindowState    string // dernier « @etat » écrit pour la fenêtre
 	// Étape 2 : dernier état connu de chacun (renvoyé à la (re)connexion et toutes les 10 s).
 	myLook, friendLook   *proto.Look
 	mySpeed, friendSpeed float64 // vitesses des jeux (SPEED), 0 = inconnue
@@ -124,6 +125,7 @@ func (p *Player) nameOf(id string) string {
 }
 
 func (p *Player) status() {
+	p.windowState()
 	if p.br == nil {
 		return
 	}

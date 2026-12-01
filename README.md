@@ -29,7 +29,7 @@ La lecture de la position du joueur dans le jeu (spike 2) n'est pas encore branc
 
 ## Essayer avec un ami (prototype de l'étape 1)
 
-Guide pas à pas : [docs/GUIDE-TEST-AMI.md](docs/GUIDE-TEST-AMI.md). Les paquets prêts à lancer
+Notice d'une page : [docs/LISEZMOI.md](docs/LISEZMOI.md) ; aide détaillée : [docs/GUIDE-TEST-AMI.md](docs/GUIDE-TEST-AMI.md). Les paquets prêts à lancer
 (`coop-xy-windows.zip`, `coop-xy-macos-apple.zip`, `coop-xy-macos-intel.zip`) sont produits par
 le workflow `build` (artefact `paquets-joueurs`) et publiés sur chaque tag `v*`. Ce prototype
 passe par le serveur RPC d'Azahar (`coop` lance le pilote tout seul) ; le plugin 3GX n'est pas requis.

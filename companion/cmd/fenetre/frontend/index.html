@@ -70,7 +70,13 @@ input:focus, select:focus { outline: 3px solid #ffd9cf; }
 .choix > div { border: 2.5px dashed var(--gris); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .lien { display: flex; gap: 10px; align-items: center; background: #fff4f1; border: 2.5px solid var(--trait); border-radius: 14px; padding: 8px 8px 8px 14px; }
 .lien code { flex: 1; font-size: 14px; word-break: break-all; }
-.etat-partie { margin: 10px 0 12px; }
+.etat-partie { margin: 10px 0 12px; display: flex; flex-direction: column; gap: 6px; }
+.etat-partie .l { display: flex; gap: 8px; align-items: flex-start; }
+.etat-partie .rond { flex: none; width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 12px; background: var(--vert); margin-top: 1px; }
+.etat-partie .ko .rond { background: var(--rouge); } .etat-partie .attente .rond { background: var(--jaune); }
+.etat-partie .ko { color: var(--encre); }
+.manque { text-align: center; margin: 12px 0 0; }
 #journal { height: 170px; overflow-y: auto; background: #1f2329; color: #e9edf2; border-radius: 12px; border: 3px solid var(--trait);
   padding: 10px 12px; font: 500 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; margin-top: 10px; }
 .titre { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
@@ -203,6 +209,7 @@ svg { width: 20px; height: 20px; }
             <button class="gros" id="b-rejoindre">Rejoindre</button>
           </div>
         </div>
+        <div class="manque doux cache" id="manque">Réglez d'abord ce qui est en rouge ci-dessus (cliquez dessus).</div>
       </div>
       <div id="pendant" class="cache">
         <div class="lien cache" id="lien-boite"><code id="lien"></code>
@@ -366,15 +373,39 @@ function afficherBord(e) {
   if (e.pseudo) p.appendChild(puce(true, e.pseudo, null));
   afficherSuiveurs(e);
   $("avant").classList.toggle("cache", e.enCours);
+  const pret = e.azaharTrouve && regOk(e) && jeuOk(e);
+  $("b-heberger").disabled = $("b-rejoindre").disabled = !pret;
+  $("manque").classList.toggle("cache", pret);
+  if (!e.enCours) dejaConnecte = false;
   $("pendant").classList.toggle("cache", !e.enCours);
   $("soul").classList.toggle("cache", !e.enCours);
   if (e.enCours) {
     $("lien-boite").classList.toggle("cache", !e.lien); $("lien").textContent = e.lien || "";
-    $("etat-partie").textContent = e.refus ? "Connexion refusée." : e.mode === "hote" ? (e.lien ? "Envoyez ce lien à votre ami." : "Création du lien…") : "Connecté.";
+    afficherEtatPartie(e);
     $("soul").classList.toggle("cache", !!e.refus);
     afficherSoul(e.soul);
   }
   afficherAlerte(e.enCours ? e.alerte : "");
+}
+
+// Pendant la partie : où en est le jeu, où en est l'ami. Chaque ligne dit quoi faire si ça manque.
+let dejaConnecte = false;
+function ligneEtat(cl, rond, texte) { return `<div class="l ${cl}"><span class="rond">${rond}</span><span>${esc(texte)}</span></div>`; }
+function afficherEtatPartie(e) {
+  if (e.connecte) dejaConnecte = true;
+  const jeu = e.jeuEtat === "ok" ? ligneEtat("", "✓", e.jeuMsg)
+    : e.jeuEtat === "attente" ? ligneEtat("ko", "!", e.jeuMsg)
+    : ligneEtat("attente", "…", "Recherche de votre jeu dans Azahar…");
+  let ami;
+  if (e.refus) ami = ligneEtat("ko", "!", "Connexion refusée (raison ci-dessus).");
+  else if (e.ami) ami = ligneEtat("", "✓", e.mode === "hote" ? e.ami + " est là." : "Connecté à " + e.ami + ".");
+  else if (!e.connecte && dejaConnecte) ami = ligneEtat("attente", "…", "Connexion perdue, nouvelle tentative…");
+  else if (e.mode === "hote") ami = e.lien ? ligneEtat("attente", "…", "Envoyez ce lien à votre ami, puis attendez-le ici.")
+    : ligneEtat("attente", "…", "Création du lien (une minute environ)…");
+  else if (e.injoignable) ami = ligneEtat("ko", "!", "Impossible de joindre l'organisateur. Le lien change à chaque « Créer » : demandez-lui le nouveau, cliquez « Quitter » et recollez-le.");
+  else ami = ligneEtat("attente", "…", e.connecte ? "En attente de l'organisateur…" : "Connexion à l'organisateur…");
+  const fin = e.jeuEtat === "ok" && e.ami ? `<div class="l">Tout est prêt. Allez sur la même carte que ${esc(e.ami)} et appuyez sur A devant son personnage.</div>` : "";
+  $("etat-partie").innerHTML = jeu + ami + fin;
 }
 
 // Pokémon qui suit : modèles fabriqués une fois, en arrière-plan, depuis le jeu du joueur.
@@ -593,6 +624,7 @@ function brancher() {
   window.runtime.EventsOn("suiveur", (c) => { if (etat) { etat.suiveurCache = c; if (!assistant) afficherBord(etat); } });
   window.runtime.EventsOn("soullink", (j) => { try { afficherSoul(JSON.parse(j)); } catch (e) {} });
   window.runtime.EventsOn("lien", () => rafraichir());
+  window.runtime.EventsOn("etat", () => rafraichir());
   window.runtime.EventsOn("alerte", (t) => { afficherAlerte(t); rafraichir(); });
   window.runtime.EventsOn("fin", (err) => { toast(err ? "Partie arrêtée : " + err : "Partie arrêtée"); rafraichir(); });
   window.runtime.EventsOn("suiveurs", (pc) => { if (etat) { etat.suiveurs = "encours"; etat.suiveursPct = pc; if (!assistant) afficherBord(etat); } });
@@ -607,7 +639,8 @@ function brancher() {
     rafraichir();
   });
   rafraichir().then(() => { if (etat && etat.enCours) (etat.journal || []).forEach(ajouterJournal); });
-  setInterval(() => { if (!etat || !etat.enCours || assistant) rafraichir(); }, 2500);
+  // En partie, on ne relit l'état que tant qu'il manque quelque chose (le reste arrive par les évènements).
+  setInterval(() => { if (!etat || !etat.enCours || assistant || !etat.ami || etat.jeuEtat !== "ok") rafraichir(); }, 2500);
 }
 majForm();
 brancher();

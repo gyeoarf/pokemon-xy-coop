@@ -151,3 +151,29 @@ func (p *Player) friendFolTooBig() {
 		p.notify("Pokemon de l'ami pas affiche ici : trop lourd avec le votre")
 	}
 }
+
+// windowState : état du réseau pour la fenêtre Coop XY (« @etat {json} »), seulement quand il change :
+// connecté ou non au serveur de la partie, et nom de l'ami présent ("" = personne).
+func (p *Player) windowState() {
+	if !p.Window {
+		return
+	}
+	p.mu.Lock()
+	friend := p.friend
+	p.mu.Unlock()
+	name := ""
+	if friend != "" {
+		name = p.nameOf(friend)
+	}
+	b, _ := json.Marshal(struct {
+		Connecte bool   `json:"connecte"`
+		Ami      string `json:"ami"`
+	}{p.client.Connected(), name})
+	p.mu.Lock()
+	same := string(b) == p.lastWindowState
+	p.lastWindowState = string(b)
+	p.mu.Unlock()
+	if !same {
+		p.Log.Printf("@etat %s", b)
+	}
+}
