@@ -20,12 +20,12 @@ func main() {
 	a := NewApp()
 	err := wails.Run(&options.App{
 		Title:            "Coop Pokémon X/Y",
-		Width:            900,
-		Height:           760,
+		Width:            760,
+		Height:           720,
 		MinWidth:         640,
 		MinHeight:        560,
 		AssetServer:      &assetserver.Options{Assets: assets},
-		BackgroundColour: &options.RGBA{R: 244, G: 247, B: 244, A: 255},
+		BackgroundColour: &options.RGBA{R: 238, G: 242, B: 246, A: 255},
 		OnStartup: func(ctx context.Context) {
 			a.ctx = ctx
 			a.emit = func(ev string, data ...any) { wr.EventsEmit(ctx, ev, data...) }

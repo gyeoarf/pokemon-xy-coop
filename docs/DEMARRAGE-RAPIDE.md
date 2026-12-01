@@ -13,19 +13,18 @@ POUR LES DEUX JOUEURS
 3. Ouvrez « Coop XY » (Coop XY.exe sous Windows, Coop XY.app sur Mac).
    Sur Mac, la première fois : macOS refuse. Ouvrez Réglages Système > Confidentialité et sécurité,
    descendez jusqu'à « Coop XY a été bloqué », cliquez « Ouvrir quand même ».
-4. Dans la fenêtre, faites ce que demandent les cases 1 et 2 (un bouton par étape) :
-   réglages d'Azahar, plugin, puis votre fichier du jeu. Tout doit être vert.
-   Si le jeu est signalé « marqué chiffré », cliquez « Écrire une copie corrigée » et ouvrez
-   désormais cette copie dans Azahar.
+4. La première fois, la fenêtre vous guide une étape à la fois (« Suivant ») : pseudo, réglages
+   d'Azahar, plugin, puis votre fichier du jeu. Si le jeu est signalé « marqué chiffré », cliquez
+   « Écrire une copie corrigée » et ouvrez désormais cette copie dans Azahar. Ensuite, la fenêtre
+   s'ouvre directement sur l'écran de jeu (roue dentée en haut à droite pour refaire la configuration).
 5. Ouvrez Azahar, lancez Pokémon X ou Y et chargez votre partie.
-6. Écrivez votre pseudo (celui que verra votre ami, au choix).
 
 L'ORGANISATEUR
-7. « J'organise » > « Créer la partie ». Au bout d'une minute environ, un lien apparaît :
-   « Copier le lien » et envoyez-le à votre ami.
+6. « Créer ». Au bout d'une minute environ, un lien apparaît : copiez-le (icône à droite du lien)
+   et envoyez-le à votre ami.
 
 L'AMI
-7. « J'ai reçu un lien » > collez le lien > « Rejoindre ».
+6. Collez le lien sous « Rejoindre », puis « Rejoindre ».
 
 C'est tout : l'autre joueur apparaît quand vous êtes sur la même carte, et son nom de lieu s'affiche
 sinon. Laissez la fenêtre ouverte pendant la partie ; elle sert aussi à discuter.

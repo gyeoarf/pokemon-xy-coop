@@ -14,10 +14,10 @@ l'autre joueur apparaît et reproduit ses déplacements.
 NOUVEAU DEPUIS LE KIT 0.9.8 : SOUL LINK AUTOMATIQUE ET RANDOMISEUR
 ------------------------------------------------------------------
 Faites une copie de votre sauvegarde avant (voir plus bas). Le plus simple : dans la fenêtre Coop XY,
-une fois la partie lancée, partie « Soul Link » : « Créer un run… » ouvre des cases à cocher (règles,
-Pokémon sauvages au hasard, options du randomiseur, résumé du run), puis « Créer le run avec mon ami ».
-L'état du run (liens, Pokémon bloqués) s'y affiche, avec les boutons « Rencontre ratée ici »,
-« Continuer le run » et « Revenir au jeu normal ». Les annonces s'affichent aussi en jeu, dans les
+une fois la partie lancée, carte « Soul Link » : « Nouveau run » ouvre les choix (Pokémon sauvages du
+jeu ou au hasard, options du randomiseur, règles, résumé), puis « Créer avec mon ami ». L'état du run
+(liens, Pokémon bloqués) s'y affiche, avec « Rencontre ratée », « Continuer le run » (après une fin de
+run) et « Jeu normal » (retire les fichiers tirés au hasard). Les annonces s'affichent aussi en jeu, dans les
 fenêtres du jeu (jusqu'à trois lignes).
 
 Les mêmes réglages en commandes, dans la zone de discussion (secours) :

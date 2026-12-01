@@ -69,6 +69,7 @@ type Etat struct {
 	CopieEnCours bool   `json:"copieEnCours"`
 
 	Pseudo  string   `json:"pseudo"`
+	Pret    bool     `json:"pret"`
 	EnCours bool     `json:"enCours"`
 	Mode    string   `json:"mode"`
 	Lien    string   `json:"lien"`
@@ -79,6 +80,7 @@ type Etat struct {
 
 type prefs struct {
 	Pseudo string `json:"pseudo"`
+	Pret   bool   `json:"pret,omitempty"` // première configuration terminée : la fenêtre s'ouvre sur le tableau de bord
 }
 
 func prefsFile() string { return filepath.Join(app.DataDir(), "fenetre.json") }
@@ -165,7 +167,8 @@ func (a *App) Etat() Etat {
 			e.JeuReparable = c.Decrypted
 		}
 	}
-	e.Pseudo = loadPrefs().Pseudo
+	pr := loadPrefs()
+	e.Pseudo, e.Pret = pr.Pseudo, pr.Pret
 	a.mu.Lock()
 	e.CopieEnCours = a.copying
 	e.EnCours = a.child != nil
@@ -295,7 +298,9 @@ func (a *App) start(mode string, args []string, pseudo string) error {
 	if pseudo == "" {
 		return errors.New("choisissez un pseudo")
 	}
-	savePrefs(prefs{Pseudo: pseudo})
+	pr := loadPrefs()
+	pr.Pseudo = pseudo
+	savePrefs(pr)
 	bin, err := coopBinary()
 	if err != nil {
 		return err
@@ -501,4 +506,24 @@ func (a *App) RetirerAleatoire() (string, error) {
 		return "", fmt.Errorf("%s", strings.TrimSpace(string(out)))
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// ChoisirPseudo retient le pseudo (assistant de première configuration).
+func (a *App) ChoisirPseudo(pseudo string) error {
+	pseudo = strings.TrimSpace(pseudo)
+	if pseudo == "" {
+		return errors.New("choisissez un pseudo")
+	}
+	pr := loadPrefs()
+	pr.Pseudo = pseudo
+	savePrefs(pr)
+	return nil
+}
+
+// TerminerConfig : fin de l'assistant ; les prochaines ouvertures arrivent sur le tableau de bord.
+// Avec faux, l'assistant est proposé de nouveau.
+func (a *App) TerminerConfig(pret bool) {
+	pr := loadPrefs()
+	pr.Pret = pret
+	savePrefs(pr)
 }

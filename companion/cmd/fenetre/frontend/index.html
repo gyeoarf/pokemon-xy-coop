@@ -3,379 +3,438 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Coop Pokémon X/Y</title>
+<title>Coop X/Y</title>
 <style>
+/* Style dessiné pour coop, inspiré des menus des jeux Pokémon (rien du jeu n'est inclus). */
 :root {
-  --fond: #f4f7f4;
-  --carte: #ffffff;
-  --texte: #1d2b26;
-  --doux: #5b6b65;
-  --trait: #dbe4df;
-  --vert: #296a57;
-  --vert-clair: #e3f2ec;
-  --ok: #2f8a5b;
-  --attention: #b7791f;
-  --attention-clair: #fdf3e1;
-  --erreur: #b83a3a;
-  --erreur-clair: #fbe9e9;
-  --rayon: 12px;
+  --rouge: #e3350d; --rouge-fonce: #b52608; --encre: #24262b; --doux: #6b7078;
+  --fond: #eef2f6; --carte: #ffffff; --trait: #24262b; --gris: #dfe4ea;
+  --vert: #2f9e5b; --jaune: #f5b400; --bleu: #2a75bb;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--fond); color: var(--texte);
-  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-body { padding: 20px 24px 28px; }
-header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
-header h1 { font-size: 20px; margin: 0; letter-spacing: -0.01em; }
-header .version { color: var(--doux); font-size: 13px; }
-.grille { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-@media (max-width: 760px) { .grille { grid-template-columns: 1fr; } }
-section { background: var(--carte); border: 1px solid var(--trait); border-radius: var(--rayon); padding: 16px 18px; }
-section.large { grid-column: 1 / -1; }
-h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
-h2 .num { width: 22px; height: 22px; border-radius: 50%; background: var(--vert); color: #fff;
-  display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
-.ligne { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--trait); }
-.ligne:first-of-type { border-top: 0; }
-.ligne .lib { flex: 1; min-width: 0; }
-.ligne .lib small { display: block; color: var(--doux); font-size: 12.5px; }
-.pastille { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--trait); }
-.pastille.ok { background: var(--ok); } .pastille.non { background: var(--attention); } .pastille.err { background: var(--erreur); }
-button { font: inherit; border-radius: 8px; border: 1px solid var(--vert); background: var(--vert); color: #fff;
-  padding: 7px 14px; cursor: pointer; white-space: nowrap; }
-button.second { background: #fff; color: var(--vert); }
-button:disabled { opacity: .45; cursor: default; }
-button.gros { padding: 11px 18px; font-size: 16px; }
-input, select { font: inherit; border: 1px solid var(--trait); border-radius: 8px; padding: 8px 10px; background: #fff; color: var(--texte); min-width: 0; }
-input:focus, select:focus { outline: 2px solid var(--vert-clair); border-color: var(--vert); }
-.note { font-size: 13px; color: var(--doux); margin: 8px 0 0; }
-.boite { border-radius: 8px; padding: 10px 12px; margin-top: 10px; font-size: 13.5px; }
-.boite.attention { background: var(--attention-clair); }
-.boite.erreur { background: var(--erreur-clair); }
-.boite.ok { background: var(--vert-clair); }
-.rangee { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+html, body { margin: 0; height: 100%; color: var(--encre);
+  font: 600 15px/1.4 "Avenir Next", "Segoe UI", "Trebuchet MS", system-ui, sans-serif; }
+body { background: var(--fond) radial-gradient(circle at 1px 1px, #d6dde5 1px, transparent 0) 0 0/18px 18px; }
+header { background: var(--rouge); color: #fff; border-bottom: 4px solid var(--trait);
+  display: flex; align-items: center; gap: 12px; padding: 12px 20px; }
+header h1 { margin: 0; font-size: 20px; letter-spacing: .02em; }
+header .vers { opacity: .8; font-size: 12px; }
+header .esp { flex: 1; }
+.ball { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--trait); position: relative; flex: none;
+  background: linear-gradient(#fff 0 0) bottom/100% 50% no-repeat, var(--rouge); box-shadow: 0 0 0 2px #fff; }
+.ball::after { content: ""; position: absolute; inset: 50% 0 auto; height: 3px; margin-top: -1.5px; background: var(--trait); }
+.ball::before { content: ""; position: absolute; width: 9px; height: 9px; left: 50%; top: 50%; margin: -4.5px; z-index: 1;
+  border-radius: 50%; background: #fff; border: 2.5px solid var(--trait); box-sizing: border-box; }
+main { max-width: 720px; margin: 0 auto; padding: 22px 18px 30px; }
+.carte { background: var(--carte); border: 3px solid var(--trait); border-radius: 16px; padding: 18px 20px;
+  box-shadow: 0 4px 0 var(--trait); margin-bottom: 18px; }
+.carte h2 { margin: 0 0 12px; font-size: 17px; }
+button { font: inherit; cursor: pointer; border-radius: 999px; border: 2.5px solid var(--trait); padding: 8px 18px;
+  background: #fff; color: var(--encre); box-shadow: 0 3px 0 var(--trait); transition: transform .05s; white-space: nowrap; }
+button:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 var(--trait); }
+button.rouge { background: var(--rouge); color: #fff; }
+button.gros { padding: 12px 26px; font-size: 17px; }
+button:disabled { opacity: .4; cursor: default; }
+button.icone { width: 42px; height: 42px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+button.lien-btn { border: 0; box-shadow: none; background: none; padding: 4px 6px; color: var(--doux); text-decoration: underline; }
+header button.icone { background: rgba(255,255,255,.15); color: #fff; border-color: #fff; box-shadow: none; width: 36px; height: 36px; }
+input, select { font: inherit; border: 2.5px solid var(--trait); border-radius: 12px; padding: 9px 12px; background: #fff; color: var(--encre); min-width: 0; }
+input:focus, select:focus { outline: 3px solid #ffd9cf; }
+.rangee { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .rangee input { flex: 1; }
-.onglets { display: flex; gap: 6px; margin: 4px 0 6px; }
-.onglets button { background: #fff; color: var(--vert); }
-.onglets button.actif { background: var(--vert); color: #fff; }
-.lien { display: flex; gap: 8px; align-items: center; background: var(--vert-clair); border-radius: 10px; padding: 12px; margin: 6px 0 12px; }
-.lien code { flex: 1; font-size: 14px; word-break: break-all; }
-#journal { height: 220px; overflow-y: auto; background: #101a16; color: #d7e7df; border-radius: 10px;
-  padding: 10px 12px; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; }
-.barre { height: 6px; background: var(--trait); border-radius: 3px; overflow: hidden; margin-top: 8px; }
-.barre div { height: 100%; width: 0; background: var(--vert); transition: width .2s; }
+.doux { color: var(--doux); font-weight: 500; font-size: 13.5px; }
 .cache { display: none !important; }
-.soul { margin-top: 16px; border-top: 1px solid var(--trait); padding-top: 14px; }
-.soul h3 { font-size: 15px; margin: 0; }
-.soul-tete { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-.soul-etat { margin-top: 8px; font-size: 13.5px; }
-.soul-etat div { padding: 3px 0; border-top: 1px solid var(--trait); }
-.soul-etat div:first-child { border-top: 0; font-weight: 600; }
-.soul-etat .rompu { color: var(--erreur); } .soul-etat .alerte { color: var(--attention); font-weight: 600; }
-.soul-etat .attente { color: var(--doux); }
-.form-run { margin-top: 12px; background: var(--fond); border: 1px solid var(--trait); border-radius: 10px; padding: 12px 14px; }
-.form-run fieldset { border: 0; margin: 0 0 10px; padding: 0; }
-.form-run fieldset:disabled { opacity: .45; }
-.form-run legend { font-weight: 600; font-size: 13.5px; padding: 0; margin-bottom: 4px; }
-.form-run label { display: flex; gap: 8px; align-items: baseline; font-size: 14px; padding: 2px 0; }
-.form-run .col2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
-@media (max-width: 760px) { .form-run .col2 { grid-template-columns: 1fr; } }
-.resume { background: var(--vert-clair); border-radius: 8px; padding: 9px 12px; font-size: 13.5px; margin-top: 6px; }
-#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--texte); color: #fff;
-  padding: 9px 16px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+/* Assistant */
+.points { display: flex; gap: 8px; justify-content: center; margin: 4px 0 18px; }
+.points i { width: 10px; height: 10px; border-radius: 50%; background: var(--gris); border: 2px solid var(--trait); }
+.points i.fait { background: var(--trait); } .points i.ici { background: var(--rouge); }
+.etape { text-align: center; padding: 8px 6px 4px; }
+.etape h2 { font-size: 22px; margin: 6px 0 6px; }
+.etape p { margin: 0 auto 18px; max-width: 460px; color: var(--doux); font-weight: 500; }
+.etape .rangee { justify-content: center; }
+.etape .etat { margin: 14px 0 0; font-size: 14px; }
+.suite { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; }
+.ok { color: var(--vert); } .ko { color: var(--rouge); }
+/* Tableau de bord */
+.puces { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+.puce { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 8px; border-radius: 999px; font-size: 13.5px;
+  background: #fff; border: 2px solid var(--trait); }
+.puce .rond { width: 18px; height: 18px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 12px; background: var(--vert); }
+.puce.ko .rond { background: var(--rouge); } .puce.ko { cursor: pointer; }
+.choix { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 600px) { .choix { grid-template-columns: 1fr; } }
+.choix > div { border: 2.5px dashed var(--gris); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.lien { display: flex; gap: 10px; align-items: center; background: #fff4f1; border: 2.5px solid var(--trait); border-radius: 14px; padding: 8px 8px 8px 14px; }
+.lien code { flex: 1; font-size: 14px; word-break: break-all; }
+.etat-partie { margin: 10px 0 12px; }
+#journal { height: 170px; overflow-y: auto; background: #1f2329; color: #e9edf2; border-radius: 12px; border: 3px solid var(--trait);
+  padding: 10px 12px; font: 500 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; margin-top: 10px; }
+.titre { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.titre h2 { margin: 0; flex: 1; }
+.liens { display: flex; flex-direction: column; gap: 6px; }
+.liens div { display: flex; gap: 8px; align-items: center; border: 2px solid var(--gris); border-radius: 10px; padding: 6px 10px; font-size: 14px; }
+.liens .pt { width: 10px; height: 10px; border-radius: 50%; background: var(--vert); flex: none; }
+.liens .rompu .pt { background: var(--rouge); } .liens .attente .pt { background: var(--jaune); }
+.liens .alerte { border-color: var(--rouge); color: var(--rouge-fonce); }
+.liens .alerte .pt { background: var(--rouge); }
+.vide { color: var(--doux); font-weight: 500; }
+.seg { display: inline-flex; border: 2.5px solid var(--trait); border-radius: 999px; overflow: hidden; }
+.seg button { border: 0; box-shadow: none; border-radius: 0; padding: 7px 14px; }
+.seg button + button { border-left: 2.5px solid var(--trait); }
+.seg button.actif { background: var(--trait); color: #fff; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { padding: 6px 14px; box-shadow: 0 2px 0 var(--trait); font-size: 14px; }
+.chips button.actif { background: var(--bleu); color: #fff; }
+.ligne-form { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 12px 0; }
+.ligne-form > .seg, .ligne-form > .chips { flex: 1; min-width: 0; }
+.ligne-form .seg { flex: none; }
+.ligne-form > span { width: 120px; flex: none; color: var(--doux); font-size: 13.5px; }
+.resume { background: #f4f7fa; border-radius: 10px; padding: 9px 12px; font-size: 13.5px; font-weight: 500; margin-top: 4px; }
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--trait); color: #fff;
+  padding: 10px 18px; border-radius: 999px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
 #toast.vu { opacity: 1; }
+.barre { height: 8px; background: var(--gris); border-radius: 4px; overflow: hidden; margin: 12px auto 0; max-width: 320px; }
+.barre div { height: 100%; width: 0; background: var(--rouge); transition: width .2s; }
+svg { width: 20px; height: 20px; }
 </style>
 </head>
 <body>
-<header><h1>Coop Pokémon X/Y</h1><span class="version" id="version"></span></header>
+<header>
+  <div class="ball"></div><h1>Coop X/Y</h1><span class="vers" id="version"></span>
+  <span class="esp"></span>
+  <button class="icone cache" id="b-reglages" title="Refaire la configuration">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
+  </button>
+</header>
 
-<div class="grille">
-  <section>
-    <h2><span class="num">1</span>Azahar</h2>
-    <div class="ligne">
-      <span class="pastille" id="p-az"></span>
-      <div class="lib">Azahar installé<small id="t-az"></small></div>
+<main>
+  <!-- Première configuration : une étape à la fois -->
+  <section class="carte cache" id="assistant">
+    <div class="points" id="points"></div>
+    <div class="etape" data-e="pseudo">
+      <h2>Bienvenue !</h2>
+      <p>Choisissez le nom que verra votre ami.</p>
+      <div class="rangee"><input id="a-pseudo" maxlength="20" placeholder="Votre pseudo" style="max-width:260px;flex:none"></div>
     </div>
-    <div class="ligne">
-      <span class="pastille" id="p-reg"></span>
-      <div class="lib">Réglages pour coop<small id="t-reg"></small></div>
-      <button class="second" id="b-reg">Cocher pour moi</button>
+    <div class="etape" data-e="azahar">
+      <h2>Azahar</h2>
+      <p id="a-az-t">L'émulateur où vous jouez.</p>
+      <div class="rangee"><button class="rouge" id="a-reg">Régler pour moi</button></div>
+      <div class="etat" id="a-az-e"></div>
     </div>
-    <div class="ligne">
-      <span class="pastille" id="p-plug"></span>
-      <div class="lib">Plugin de coop<small id="t-plug"></small></div>
-      <button class="second" id="b-plug">Installer</button>
+    <div class="etape" data-e="plugin">
+      <h2>Le plugin coop</h2>
+      <p>Il affiche votre ami et ses Pokémon dans le jeu.</p>
+      <div class="rangee"><button class="rouge" id="a-plug">Installer</button></div>
+      <div class="etat" id="a-plug-e"></div>
     </div>
-  </section>
-
-  <section>
-    <h2><span class="num">2</span>Votre jeu</h2>
-    <div class="ligne">
-      <span class="pastille" id="p-jeu"></span>
-      <div class="lib"><span id="t-jeu">Aucun jeu choisi</span><small>Le fichier Pokémon X ou Y que vous ouvrez dans Azahar. coop y lit les noms des lieux et les images ; rien n'est envoyé.</small></div>
-    </div>
-    <div class="rangee">
-      <select id="langue" title="Langue de votre partie">
-        <option value="fr">Français</option><option value="en">English</option><option value="de">Deutsch</option>
-        <option value="it">Italiano</option><option value="es">Español</option><option value="ja">日本語</option><option value="ko">한국어</option>
-      </select>
-      <button class="second" id="b-choisir">Choisir le fichier…</button>
-    </div>
-    <div id="recents"></div>
-    <div class="boite attention cache" id="jeu-pb">
-      <div id="jeu-pb-t"></div>
-      <div class="rangee"><button id="b-copie">Écrire une copie corrigée</button></div>
-      <div class="barre cache" id="copie-barre"><div></div></div>
-    </div>
-  </section>
-
-  <section class="large">
-    <h2><span class="num">3</span>Jouer</h2>
-    <div id="avant">
-      <div class="rangee" style="margin-top:0">
-        <label for="pseudo" style="white-space:nowrap">Votre pseudo</label>
-        <input id="pseudo" maxlength="20" placeholder="au choix, ce que verra votre ami">
-      </div>
-      <div class="onglets" style="margin-top:14px">
-        <button class="actif" id="o-hote">J'organise</button>
-        <button id="o-invite">J'ai reçu un lien</button>
-      </div>
-      <div id="v-hote">
-        <p class="note">coop crée un lien à envoyer à votre ami. Lancez d'abord le jeu dans Azahar.</p>
-        <div class="rangee"><button class="gros" id="b-heberger">Créer la partie</button></div>
-      </div>
-      <div id="v-invite" class="cache">
-        <div class="rangee"><input id="lien-recu" placeholder="Collez ici le lien reçu (https://…trycloudflare.com)"><button class="gros" id="b-rejoindre">Rejoindre</button></div>
-      </div>
-    </div>
-    <div id="pendant" class="cache">
-      <div class="lien cache" id="lien-boite"><code id="lien"></code><button id="b-copier">Copier le lien</button></div>
-      <p class="note" id="etat-partie"></p>
-      <div id="journal"></div>
+    <div class="etape" data-e="jeu">
+      <h2>Votre jeu</h2>
+      <p>Le fichier Pokémon X ou Y que vous ouvrez dans Azahar.</p>
       <div class="rangee">
-        <input id="message" placeholder="Message pour votre ami, puis Entrée">
-        <button class="second" id="b-envoyer">Envoyer</button>
-        <button class="second" id="b-arreter">Arrêter</button>
+        <select id="a-langue" title="Langue de votre partie">
+          <option value="fr">Français</option><option value="en">English</option><option value="de">Deutsch</option>
+          <option value="it">Italiano</option><option value="es">Español</option><option value="ja">日本語</option><option value="ko">한국어</option>
+        </select>
+        <button class="rouge" id="a-choisir">Choisir le fichier…</button>
       </div>
-      <div class="soul" id="soul">
-        <div class="soul-tete"><h3>Soul Link</h3><span class="note" id="soul-regles" style="margin:0"></span></div>
-        <div class="soul-etat" id="soul-etat">Aucun run pour l'instant.</div>
-        <div class="rangee">
-          <button id="b-run">Nouveau run…</button>
-          <button class="second" id="b-rate" title="La rencontre de la carte où vous êtes est ratée (Pokémon enfui ou K.O. sans capture), si le mod ne l'a pas notée seul">Rencontre ratée ici</button>
-          <button class="second" id="b-continuer" title="Après une fin de run, poursuivre quand même">Continuer le run</button>
-          <button class="second" id="b-retirer" title="Retire les Pokémon, dresseurs, objets… tirés au hasard du dossier d'Azahar">Revenir au jeu normal</button>
-        </div>
-        <div class="form-run cache" id="form-run">
-          <fieldset>
-            <legend>Règles</legend>
-            <label><input type="checkbox" id="r-doublons" checked> Clause doublons : une espèce que vous avez déjà ne compte pas comme rencontre du lieu</label>
-            <label><input type="checkbox" id="r-dons" checked> Starter, dons, œufs et fossiles dans un lien « Don » à part (sinon ils comptent pour le lieu)</label>
-          </fieldset>
-          <fieldset>
-            <legend>Pokémon sauvages</legend>
-            <label><input type="radio" name="alea" value="" checked> Ceux du jeu</label>
-            <label><input type="radio" name="alea" value="identique"> Tirés au hasard, les mêmes pour vous deux (même entre X et Y)</label>
-            <label><input type="radio" name="alea" value="chacun"> Tirés au hasard, différents pour chacun</label>
-          </fieldset>
-          <fieldset id="f-alea" disabled>
-            <legend>Randomiseur</legend>
-            <div class="col2">
-              <div>
-                <label><input type="radio" name="especes" value="" checked> Toutes les espèces</label>
-                <label><input type="radio" name="especes" value="base"> Formes de base seulement</label>
-                <label><input type="radio" name="especes" value="stade"> Même stade d'évolution que l'original</label>
-                <label><input type="checkbox" id="r-legendes"> Légendaires possibles</label>
-                <label><input type="checkbox" id="r-dresseurs"> Pokémon des dresseurs</label>
-                <label><input type="checkbox" id="r-starters"> Starters, dons et Pokémon fixes</label>
-              </div>
-              <div>
-                <label><input type="checkbox" id="r-ct"> Attaque de chaque CT</label>
-                <label><input type="radio" name="apprenants" value="" checked> CT apprenables : celles du jeu</label>
-                <label><input type="radio" name="apprenants" value="apprenants"> CT apprenables : tirées au hasard</label>
-                <label><input type="radio" name="apprenants" value="apprenants-famille"> CT apprenables : tirées, gardées en évoluant</label>
-                <label><input type="checkbox" id="r-objets"> Objets au sol et cachés mélangés</label>
-              </div>
-            </div>
-          </fieldset>
-          <div class="resume" id="resume"></div>
-          <p class="note">Votre ami doit être connecté : il reçoit les mêmes réglages. Avec le hasard, fermez le jeu dans Azahar et relancez-le quand le journal le demande. Faites une copie de votre sauvegarde avant.</p>
-          <div class="rangee"><button id="b-creer">Créer le run avec mon ami</button><button class="second" id="b-annuler">Annuler</button></div>
-        </div>
-      </div>
-      <p class="note">Échanges et combats : dans Azahar, l'organisateur fait Multiplayer › Create Room (type Unlisted) ; l'ami fait Multiplayer › Direct Connect to Room avec l'adresse indiquée dans le journal. Pseudos Azahar différents, 4 caractères au moins.</p>
+      <div class="rangee" id="a-recents" style="margin-top:10px"></div>
+      <div class="etat" id="a-jeu-e"></div>
+      <div class="rangee cache" id="a-copie-r" style="margin-top:12px"><button id="a-copie">Écrire une copie corrigée</button></div>
+      <div class="barre cache" id="a-barre"><div></div></div>
+    </div>
+    <div class="etape" data-e="fin">
+      <h2>C'est prêt !</h2>
+      <p>Lancez votre partie dans Azahar, puis créez une partie ou rejoignez celle de votre ami.</p>
+    </div>
+    <div class="suite">
+      <button class="lien-btn" id="a-retour">Retour</button>
+      <button class="rouge gros" id="a-suivant">Suivant</button>
     </div>
   </section>
-</div>
+
+  <!-- Tableau de bord -->
+  <div id="bord" class="cache">
+    <div class="puces" id="puces"></div>
+
+    <section class="carte" id="jouer">
+      <div id="avant">
+        <div class="choix">
+          <div>
+            <h2 style="margin:0">Créer une partie</h2>
+            <span class="doux">Vous recevez un lien à envoyer.</span>
+            <button class="rouge gros" id="b-heberger">Créer</button>
+          </div>
+          <div>
+            <h2 style="margin:0">Rejoindre</h2>
+            <input id="lien-recu" placeholder="Lien reçu">
+            <button class="gros" id="b-rejoindre">Rejoindre</button>
+          </div>
+        </div>
+      </div>
+      <div id="pendant" class="cache">
+        <div class="lien cache" id="lien-boite"><code id="lien"></code>
+          <button class="icone" id="b-copier" title="Copier le lien">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg>
+          </button>
+        </div>
+        <div class="etat-partie doux" id="etat-partie"></div>
+        <div class="rangee">
+          <input id="message" placeholder="Message pour votre ami">
+          <button class="icone" id="b-envoyer" title="Envoyer">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M4 12l16-8-6 16-2.5-6.5z"/></svg>
+          </button>
+          <button id="b-arreter">Quitter</button>
+        </div>
+        <button class="lien-btn" id="b-journal">Journal</button>
+        <div id="journal" class="cache"></div>
+      </div>
+    </section>
+
+    <section class="carte cache" id="soul">
+      <div class="titre"><h2>Soul Link</h2><span class="doux" id="soul-regles"></span></div>
+      <div class="liens" id="soul-etat"></div>
+      <div class="rangee" style="margin-top:12px">
+        <button class="rouge" id="b-run">Nouveau run</button>
+        <button id="b-rate" title="Pokémon enfui ou K.O. sans capture, si ce n'est pas déjà noté">Rencontre ratée</button>
+        <button id="b-continuer" class="cache">Continuer le run</button>
+        <button class="lien-btn" id="b-retirer" title="Retire les fichiers tirés au hasard">Jeu normal</button>
+      </div>
+      <div id="form-run" class="cache" style="margin-top:16px;border-top:2.5px dashed var(--gris);padding-top:6px">
+        <div class="ligne-form"><span>Pokémon sauvages</span>
+          <div class="seg" id="seg-alea"><button data-v="">Du jeu</button><button data-v="identique">Au hasard, les mêmes</button><button data-v="chacun">Au hasard, chacun</button></div>
+        </div>
+        <div class="ligne-form" id="l-especes"><span>Espèces</span>
+          <div class="seg" id="seg-especes"><button data-v="">Toutes</button><button data-v="base">Bases</button><button data-v="stade">Même stade</button></div>
+        </div>
+        <div class="ligne-form" id="l-hasard"><span>Au hasard aussi</span>
+          <div class="chips" id="chips-alea">
+            <button data-k="dresseurs">Dresseurs</button><button data-k="starters">Starters et dons</button>
+            <button data-k="objets">Objets</button><button data-k="ct">Attaques des CT</button>
+            <button data-k="apprenants">CT apprenables</button><button data-k="famille">… suivant l'évolution</button>
+            <button data-k="legendes">Légendaires</button>
+          </div>
+        </div>
+        <div class="ligne-form"><span>Règles</span>
+          <div class="chips" id="chips-regles"><button data-k="doublons">Clause doublons</button><button data-k="dons">Dons à part</button></div>
+        </div>
+        <div class="resume" id="resume"></div>
+        <div class="rangee" style="margin-top:14px">
+          <button class="rouge" id="b-creer">Créer avec mon ami</button>
+          <button class="lien-btn" id="b-annuler">Annuler</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
 <div id="toast"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
 const go = () => window.go.main.App;
-let etat = null, mode = "hote", choisirEnCours = false;
+let etat = null, soul = null, assistant = false, etape = 0, confirmer = false, choisirEnCours = false;
+const ETAPES = ["pseudo", "azahar", "plugin", "jeu", "fin"];
+const run = { alea: "", especes: "", dresseurs: false, starters: false, objets: false, ct: false, apprenants: false, famille: false, legendes: false, doublons: true, dons: true };
 
-function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("vu"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("vu"), 3800); }
-function pastille(id, cls) { $(id).className = "pastille " + (cls || ""); }
-async function appel(fn, ...args) {
-  try { return await go()[fn](...args); } catch (e) { toast(String(e)); throw e; }
+function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("vu"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("vu"), 3500); }
+async function appel(fn, ...args) { try { return await go()[fn](...args); } catch (e) { toast(String(e)); throw e; } }
+const regOk = (e) => e.rpc && e.plugins;
+const jeuOk = (e) => !!e.jeu && !e.jeuProbleme;
+const nomJeu = (e) => (e.jeuNom || "").replace(/\.(3ds|cci|cxi)$/i, "");
+
+function etapeOk(e, k) {
+  switch (k) {
+    case "pseudo": return $("a-pseudo").value.trim() !== "";
+    case "azahar": return e.azaharTrouve && regOk(e);
+    case "plugin": return e.pluginAJour;
+    case "jeu": return jeuOk(e);
+  }
+  return true;
+}
+
+function afficherAssistant(e) {
+  const k = ETAPES[etape];
+  document.querySelectorAll(".etape").forEach(d => d.classList.toggle("cache", d.dataset.e !== k));
+  $("points").innerHTML = ETAPES.map((_, i) => `<i class="${i < etape ? "fait" : i === etape ? "ici" : ""}"></i>`).join("");
+  $("a-retour").style.visibility = etape > 0 ? "visible" : "hidden";
+  $("a-suivant").textContent = k === "fin" ? "Commencer" : "Suivant";
+  $("a-suivant").disabled = !etapeOk(e, k);
+  // Azahar
+  $("a-az-t").textContent = !e.azaharTrouve ? "Azahar introuvable. Installez-le, lancez-le une fois, puis fermez-le." : "L'émulateur où vous jouez.";
+  $("a-reg").parentElement.classList.toggle("cache", !e.azaharTrouve || regOk(e));
+  $("a-reg").disabled = e.azaharOuvert;
+  $("a-az-e").innerHTML = !e.azaharTrouve ? "" : regOk(e) ? '<span class="ok">✓ Réglé</span>'
+    : e.azaharOuvert ? '<span class="ko">Fermez Azahar d\'abord</span>' : "";
+  // Plugin
+  $("a-plug").parentElement.classList.toggle("cache", e.pluginAJour || !e.pluginDispo);
+  $("a-plug").textContent = e.pluginInstalle ? "Mettre à jour" : "Installer";
+  $("a-plug-e").innerHTML = e.pluginAJour ? '<span class="ok">✓ Installé</span>' : !e.pluginDispo ? '<span class="ko">Absent du kit</span>' : "";
+  // Jeu
+  if (document.activeElement !== $("a-langue")) $("a-langue").value = e.langue || "fr";
+  $("a-jeu-e").innerHTML = !e.jeu ? "" : e.jeuProbleme ? `<span class="ko">${esc(e.jeuProbleme)}</span>` : `<span class="ok">✓ ${esc(nomJeu(e))}</span>`;
+  $("a-copie-r").classList.toggle("cache", !e.jeuReparable);
+  $("a-copie").disabled = e.copieEnCours;
+  const rec = $("a-recents"); rec.innerHTML = "";
+  if (!jeuOk(e)) (e.jeuxRecents || []).filter(p => p !== e.jeu).slice(0, 2).forEach(p => {
+    const b = document.createElement("button"); b.textContent = p.split(/[\\/]/).pop().replace(/\.(3ds|cci|cxi)$/i, "");
+    b.title = "Ouvert récemment dans Azahar"; b.onclick = () => utiliser(p); rec.appendChild(b);
+  });
+}
+
+function puce(ok, texte, action) {
+  const s = document.createElement("span"); s.className = "puce" + (ok ? "" : " ko");
+  s.innerHTML = `<span class="rond">${ok ? "✓" : "!"}</span>${esc(texte)}`;
+  if (!ok && action) { s.title = "Corriger"; s.onclick = action; }
+  return s;
+}
+
+function afficherBord(e) {
+  const p = $("puces"); p.innerHTML = "";
+  p.appendChild(puce(e.azaharTrouve && regOk(e), !e.azaharTrouve ? "Azahar introuvable" : regOk(e) ? "Azahar" : "Azahar à régler", () => ouvrirAssistant(1)));
+  p.appendChild(puce(e.pluginAJour, e.pluginAJour ? "Plugin" : "Plugin à mettre à jour", async () => { try { await appel("InstallerPlugin"); toast("Plugin installé."); } catch (x) {} rafraichir(); }));
+  p.appendChild(puce(jeuOk(e), jeuOk(e) ? nomJeu(e) : "Jeu à choisir", () => ouvrirAssistant(3)));
+  if (e.pseudo) p.appendChild(puce(true, e.pseudo, null));
+  $("avant").classList.toggle("cache", e.enCours);
+  $("pendant").classList.toggle("cache", !e.enCours);
+  $("soul").classList.toggle("cache", !e.enCours);
+  if (e.enCours) {
+    $("lien-boite").classList.toggle("cache", !e.lien); $("lien").textContent = e.lien || "";
+    $("etat-partie").textContent = e.mode === "hote" ? (e.lien ? "Envoyez ce lien à votre ami." : "Création du lien…") : "Connecté.";
+    afficherSoul(e.soul);
+  }
 }
 
 function afficher(e) {
   etat = e;
-  $("version").textContent = "version " + e.version;
-  // 1. Azahar
-  pastille("p-az", e.azaharTrouve ? "ok" : "err");
-  $("t-az").textContent = e.azaharTrouve ? (e.azaharOuvert ? "ouvert" : "fermé") : e.azaharErreur;
-  const regOk = e.rpc && e.plugins;
-  pastille("p-reg", !e.azaharTrouve ? "" : regOk ? "ok" : e.rpc ? "non" : "err");
-  $("t-reg").textContent = !e.azaharTrouve ? "—" : regOk ? "serveur RPC et plugins cochés"
-    : (e.azaharOuvert ? "à cocher : fermez d'abord Azahar" : "à cocher : serveur RPC" + (e.plugins ? "" : " et plugins"));
-  $("b-reg").classList.toggle("cache", !e.azaharTrouve || regOk);
-  $("b-reg").disabled = e.azaharOuvert;
-  pastille("p-plug", !e.azaharTrouve ? "" : e.pluginAJour ? "ok" : "non");
-  $("t-plug").textContent = !e.azaharTrouve ? "—" : !e.pluginDispo ? "absent du kit"
-    : e.pluginAJour ? "installé (écran d'équipe de l'ami, menu A)" : e.pluginInstalle ? "à mettre à jour" : "à installer";
-  $("b-plug").textContent = e.pluginInstalle ? "Mettre à jour" : "Installer";
-  $("b-plug").classList.toggle("cache", !e.azaharTrouve || !e.pluginDispo || e.pluginAJour);
-  // 2. Jeu
-  if (document.activeElement !== $("langue")) $("langue").value = e.langue || "fr";
-  pastille("p-jeu", !e.jeu ? "" : e.jeuProbleme ? (e.jeuReparable ? "non" : "err") : "ok");
-  $("t-jeu").textContent = e.jeu ? e.jeuNom : "Aucun jeu choisi";
-  $("jeu-pb").classList.toggle("cache", !e.jeuProbleme);
-  $("jeu-pb").className = "boite " + (e.jeuReparable ? "attention" : "erreur") + (e.jeuProbleme ? "" : " cache");
-  $("jeu-pb-t").textContent = e.jeuProbleme ? e.jeuProbleme.charAt(0).toUpperCase() + e.jeuProbleme.slice(1) : "";
-  $("b-copie").parentElement.classList.toggle("cache", !e.jeuReparable);
-  $("b-copie").disabled = e.copieEnCours;
-  const rec = $("recents"); rec.innerHTML = "";
-  (e.jeuxRecents || []).filter(p => p !== e.jeu).slice(0, 3).forEach(p => {
-    const b = document.createElement("button"); b.className = "second"; b.style.marginTop = "8px";
-    b.textContent = "Utiliser " + p.split(/[\\/]/).pop() + " (ouvert récemment)";
-    b.onclick = () => utiliser(p); rec.appendChild(b);
-  });
-  // 3. Partie
-  if (!$("pseudo").value && e.pseudo) $("pseudo").value = e.pseudo;
-  $("avant").classList.toggle("cache", e.enCours);
-  $("pendant").classList.toggle("cache", !e.enCours);
-  if (e.enCours) {
-    montrerLien(e.lien);
-    if (e.soul !== undefined) afficherSoul(e.soul);
-    $("etat-partie").textContent = e.mode === "hote"
-      ? (e.lien ? "Envoyez ce lien à votre ami. La partie continue tant que cette fenêtre reste ouverte." : "Création du lien (jusqu'à une minute)…")
-      : "Connecté par le lien reçu. La partie continue tant que cette fenêtre reste ouverte.";
-  }
+  $("version").textContent = e.version;
+  if (!e.pret && !assistant) { assistant = true; etape = 0; if (e.pseudo) $("a-pseudo").value = e.pseudo; }
+  $("assistant").classList.toggle("cache", !assistant);
+  $("bord").classList.toggle("cache", assistant);
+  $("b-reglages").classList.toggle("cache", assistant || e.enCours);
+  if (assistant) afficherAssistant(e); else afficherBord(e);
 }
 
-let soul = null, confirmer = false;
-function choix(name) { const e = document.querySelector('input[name="' + name + '"]:checked'); return e ? e.value : ""; }
+function ouvrirAssistant(n) { if (etat && etat.enCours) { toast("Quittez la partie d'abord."); return; } assistant = true; etape = n; if (etat) afficher(etat); }
+function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
+
+// Soul Link
 function optionsRun() {
-  return { doublons: $("r-doublons").checked, donsAPart: $("r-dons").checked, aleatoire: choix("alea"),
-    especes: choix("especes"), legendes: $("r-legendes").checked, dresseurs: $("r-dresseurs").checked,
-    starters: $("r-starters").checked, ct: $("r-ct").checked, apprenants: choix("apprenants"), objets: $("r-objets").checked };
+  return { doublons: run.doublons, donsAPart: run.dons, aleatoire: run.alea, especes: run.especes, legendes: run.legendes,
+    dresseurs: run.dresseurs, starters: run.starters, ct: run.ct, objets: run.objets,
+    apprenants: run.apprenants ? (run.famille ? "apprenants-famille" : "apprenants") : "" };
 }
 function majForm() {
-  const o = optionsRun();
-  $("f-alea").disabled = !o.aleatoire;
+  document.querySelectorAll("#seg-alea button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.alea));
+  document.querySelectorAll("#seg-especes button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.especes));
+  document.querySelectorAll("#chips-alea button, #chips-regles button").forEach(b => b.classList.toggle("actif", !!run[b.dataset.k]));
+  document.querySelector('#chips-alea [data-k="famille"]').disabled = !run.apprenants;
+  $("l-especes").classList.toggle("cache", !run.alea);
+  $("l-hasard").classList.toggle("cache", !run.alea);
   const r = [];
-  r.push(o.doublons ? "clause doublons" : "sans clause doublons");
-  r.push(o.donsAPart ? "dons à part" : "dons comptés au lieu");
-  if (!o.aleatoire) r.push("Pokémon du jeu");
-  else {
-    r.push(o.aleatoire === "identique" ? "Pokémon sauvages au hasard, les mêmes pour vous deux" : "Pokémon sauvages au hasard, différents pour chacun");
-    r.push({ "": "toutes espèces", base: "formes de base", stade: "même stade" }[o.especes]);
-    if (o.legendes) r.push("légendaires"); else r.push("sans légendaires");
-    if (o.dresseurs) r.push("dresseurs");
-    if (o.starters) r.push("starters et dons");
-    if (o.ct) r.push("attaques des CT");
-    if (o.apprenants === "apprenants") r.push("CT apprenables au hasard");
-    if (o.apprenants === "apprenants-famille") r.push("CT apprenables au hasard, gardées en évoluant");
-    if (o.objets) r.push("objets mélangés");
+  r.push(!run.alea ? "Pokémon du jeu" : run.alea === "identique" ? "Pokémon au hasard, les mêmes pour vous deux" : "Pokémon au hasard, différents pour chacun");
+  if (run.alea) {
+    if (run.especes) r.push(run.especes === "base" ? "formes de base" : "même stade");
+    if (run.dresseurs) r.push("dresseurs"); if (run.starters) r.push("starters et dons"); if (run.objets) r.push("objets");
+    if (run.ct) r.push("attaques des CT"); if (run.apprenants) r.push(run.famille ? "CT apprenables (suivant l'évolution)" : "CT apprenables");
+    if (run.legendes) r.push("légendaires");
   }
-  $("resume").textContent = "Run : " + r.join(", ") + ".";
-  confirmer = false;
-  $("b-creer").textContent = "Créer le run avec mon ami";
+  if (run.doublons) r.push("clause doublons"); if (run.dons) r.push("dons à part");
+  $("resume").textContent = r.join(" · ");
+  confirmer = false; $("b-creer").textContent = "Créer avec mon ami";
 }
 function afficherSoul(s) {
   soul = s;
   const actif = !!(s && s.actif);
-  $("soul-regles").textContent = actif ? (s.regles || "") : "";
+  $("soul-regles").textContent = actif && s.aleatoire ? "aléatoire" : "";
   const box = $("soul-etat"); box.innerHTML = "";
-  if (!actif) box.textContent = "Aucun run pour l'instant. « Nouveau run… » pour en créer un avec votre ami : captures, K.O. et rencontres ratées sont ensuite notés tout seuls.";
-  else (s.lignes || []).forEach(l => {
-    const d = document.createElement("div"); d.textContent = l;
-    if (/^(BLOQUE|AU PC)/.test(l)) d.className = "alerte";
-    else if (/rompu|RUN TERMINE/.test(l) && !/^Run /.test(l)) d.className = "rompu";
-    else if (/en attente/.test(l) && !/^Run /.test(l)) d.className = "attente";
+  if (!actif) { box.innerHTML = '<span class="vide">Pas encore de run.</span>'; }
+  else (s.lignes || []).slice(1).forEach(l => {
+    const d = document.createElement("div");
+    let cls = "";
+    if (/^(BLOQUE|AU PC)/.test(l)) cls = "alerte";
+    else if (/RUN TERMINE/.test(l)) cls = "alerte";
+    else if (/: rompu/.test(l)) cls = "rompu";
+    else if (/: en attente/.test(l)) cls = "attente";
+    d.className = cls;
+    d.innerHTML = '<span class="pt"></span>' + esc(l.replace(/^BLOQUE :/, "Bloqué :").replace(/^AU PC :/, "Au PC :").replace(/^RUN TERMINE/, "Run terminé")
+      .replace(/ : (vivant|rompu|en attente) \| /, " · ").replace(/ \| /g, " · ").replace(/ rate\b/g, " raté"));
     box.appendChild(d);
   });
   $("b-rate").disabled = !actif;
-  $("b-continuer").disabled = !(actif && s.termine);
-  $("b-run").textContent = actif ? "Nouveau run…" : "Créer un run…";
+  $("b-continuer").classList.toggle("cache", !(actif && s.termine));
 }
-function montrerLien(l) { $("lien-boite").classList.toggle("cache", !l); $("lien").textContent = l || ""; }
 
 function ajouterJournal(l) {
   const j = $("journal"); const bas = j.scrollTop + j.clientHeight >= j.scrollHeight - 8;
   j.textContent += (j.textContent ? "\n" : "") + l;
   if (bas) j.scrollTop = j.scrollHeight;
 }
-
 async function rafraichir() { try { afficher(await go().Etat()); } catch (e) {} }
+async function utiliser(p) { toast("Lecture du jeu…"); try { await appel("UtiliserJeu", p, $("a-langue").value); } catch (e) {} rafraichir(); }
 
-async function utiliser(p) {
-  toast("Lecture du jeu…");
-  try { await appel("UtiliserJeu", p, $("langue").value); toast("Jeu retenu."); } catch (e) {}
-  rafraichir();
-}
-
-$("b-reg").onclick = async () => { try { await appel("CocherReglages"); toast("Réglages cochés : vous pouvez rouvrir Azahar."); } catch (e) {} rafraichir(); };
-$("b-plug").onclick = async () => { try { await appel("InstallerPlugin"); toast("Plugin installé : il se charge au prochain lancement du jeu."); } catch (e) {} rafraichir(); };
-$("b-choisir").onclick = async () => {
-  if (choisirEnCours) return; choisirEnCours = true;
-  try { await appel("ChoisirJeu", $("langue").value); } catch (e) {}
-  choisirEnCours = false; rafraichir();
-};
-$("langue").onchange = () => { if (etat && etat.jeu) utiliser(etat.jeu); };
-$("b-copie").onclick = async () => {
-  try { await appel("CopieCorrigee"); $("copie-barre").classList.remove("cache"); } catch (e) {}
+// Assistant
+$("a-pseudo").addEventListener("input", () => etat && afficher(etat));
+$("a-pseudo").addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !$("a-suivant").disabled) $("a-suivant").click(); });
+$("a-retour").onclick = () => { if (etape > 0) { etape--; afficher(etat); } };
+$("a-suivant").onclick = async () => {
+  const k = ETAPES[etape];
+  if (k === "pseudo") { try { await appel("ChoisirPseudo", $("a-pseudo").value); } catch (e) { return; } }
+  if (k === "fin") { await appel("TerminerConfig", true); assistant = false; return rafraichir(); }
+  etape++;
+  while (etape < ETAPES.length - 1 && etat && etapeOk(etat, ETAPES[etape]) && etat.pret) etape++; // reprise : sauter ce qui est déjà bon
   rafraichir();
 };
-$("o-hote").onclick = () => { mode = "hote"; $("o-hote").classList.add("actif"); $("o-invite").classList.remove("actif"); $("v-hote").classList.remove("cache"); $("v-invite").classList.add("cache"); };
-$("o-invite").onclick = () => { mode = "invite"; $("o-invite").classList.add("actif"); $("o-hote").classList.remove("actif"); $("v-invite").classList.remove("cache"); $("v-hote").classList.add("cache"); };
-$("b-heberger").onclick = async () => { $("journal").textContent = ""; try { await appel("Heberger", $("pseudo").value); } catch (e) {} rafraichir(); };
-$("b-rejoindre").onclick = async () => { $("journal").textContent = ""; try { await appel("Rejoindre", $("lien-recu").value, $("pseudo").value); } catch (e) {} rafraichir(); };
-$("b-copier").onclick = async () => { try { await appel("CopierLien"); toast("Lien copié : collez-le à votre ami."); } catch (e) {} };
+$("a-reg").onclick = async () => { try { await appel("CocherReglages"); } catch (e) {} rafraichir(); };
+$("a-plug").onclick = async () => { try { await appel("InstallerPlugin"); } catch (e) {} rafraichir(); };
+$("a-choisir").onclick = async () => { if (choisirEnCours) return; choisirEnCours = true; try { await appel("ChoisirJeu", $("a-langue").value); } catch (e) {} choisirEnCours = false; rafraichir(); };
+$("a-langue").onchange = () => { if (etat && etat.jeu) utiliser(etat.jeu); };
+$("a-copie").onclick = async () => { try { await appel("CopieCorrigee"); $("a-barre").classList.remove("cache"); } catch (e) {} rafraichir(); };
+$("b-reglages").onclick = () => ouvrirAssistant(0);
+
+// Partie
+$("b-heberger").onclick = async () => { $("journal").textContent = ""; try { await appel("Heberger", etat.pseudo); } catch (e) {} rafraichir(); };
+$("b-rejoindre").onclick = async () => { $("journal").textContent = ""; try { await appel("Rejoindre", $("lien-recu").value, etat.pseudo); } catch (e) {} rafraichir(); };
+$("b-copier").onclick = async () => { try { await appel("CopierLien"); toast("Lien copié"); } catch (e) {} };
 async function envoyer() { const m = $("message"); if (!m.value.trim()) return; try { await appel("Envoyer", m.value); m.value = ""; } catch (e) {} }
 $("b-envoyer").onclick = envoyer;
 $("message").addEventListener("keydown", (ev) => { if (ev.key === "Enter") envoyer(); });
 $("b-arreter").onclick = async () => { $("b-arreter").disabled = true; try { await appel("Arreter"); } catch (e) {} $("b-arreter").disabled = false; rafraichir(); };
+$("b-journal").onclick = () => { $("journal").classList.toggle("cache"); $("journal").scrollTop = $("journal").scrollHeight; };
 
-document.querySelectorAll("#form-run input").forEach(i => i.addEventListener("change", majForm));
+// Soul Link
+document.querySelectorAll("#seg-alea button").forEach(b => b.onclick = () => { run.alea = b.dataset.v; majForm(); });
+document.querySelectorAll("#seg-especes button").forEach(b => b.onclick = () => { run.especes = b.dataset.v; majForm(); });
+document.querySelectorAll("#chips-alea button, #chips-regles button").forEach(b => b.onclick = () => {
+  run[b.dataset.k] = !run[b.dataset.k]; if (b.dataset.k === "apprenants" && !run.apprenants) run.famille = false; majForm();
+});
 $("b-run").onclick = () => { $("form-run").classList.toggle("cache"); majForm(); };
-$("b-annuler").onclick = () => { $("form-run").classList.add("cache"); };
+$("b-annuler").onclick = () => $("form-run").classList.add("cache");
 $("b-creer").onclick = async () => {
-  if (soul && soul.actif && !confirmer) { confirmer = true; $("b-creer").textContent = "Confirmer : remplacer le run en cours"; return; }
-  try { await appel("NouveauRun", optionsRun()); $("form-run").classList.add("cache"); toast("Run créé : votre ami le reçoit aussi."); } catch (e) {}
+  if (soul && soul.actif && !confirmer) { confirmer = true; $("b-creer").textContent = "Remplacer le run en cours ?"; return; }
+  try { await appel("NouveauRun", optionsRun()); $("form-run").classList.add("cache"); toast("Run créé"); } catch (e) {}
   majForm();
 };
-$("b-rate").onclick = async () => { try { await appel("RencontreRatee"); } catch (e) {} };
+$("b-rate").onclick = async () => { try { await appel("RencontreRatee"); toast("Rencontre ratée notée"); } catch (e) {} };
 $("b-continuer").onclick = async () => { try { await appel("ContinuerRun"); } catch (e) {} };
-$("b-retirer").onclick = async () => {
-  try { const t = await appel("RetirerAleatoire"); toast(t || "Jeu normal : relancez le jeu dans Azahar."); } catch (e) {}
-};
+$("b-retirer").onclick = async () => { try { const t = await appel("RetirerAleatoire"); toast(t || "Jeu normal : relancez le jeu."); } catch (e) {} };
+
 function brancher() {
   if (!window.runtime || !window.go) { setTimeout(brancher, 50); return; }
   window.runtime.EventsOn("journal", ajouterJournal);
   window.runtime.EventsOn("soullink", (j) => { try { afficherSoul(JSON.parse(j)); } catch (e) {} });
-  window.runtime.EventsOn("lien", (l) => { montrerLien(l); rafraichir(); });
-  window.runtime.EventsOn("fin", (err) => { toast(err ? "Partie arrêtée : " + err : "Partie arrêtée."); rafraichir(); });
-  window.runtime.EventsOn("copie", (pc) => { $("copie-barre").classList.remove("cache"); $("copie-barre").firstElementChild.style.width = pc + "%"; });
+  window.runtime.EventsOn("lien", () => rafraichir());
+  window.runtime.EventsOn("fin", (err) => { toast(err ? "Partie arrêtée : " + err : "Partie arrêtée"); rafraichir(); });
+  window.runtime.EventsOn("copie", (pc) => { $("a-barre").classList.remove("cache"); $("a-barre").firstElementChild.style.width = pc + "%"; });
   window.runtime.EventsOn("copie-fin", (err, nom) => {
-    $("copie-barre").classList.add("cache");
-    toast(err ? "Copie impossible : " + err : "Copie écrite : ouvrez désormais « " + nom + " » dans Azahar.");
+    $("a-barre").classList.add("cache");
+    toast(err ? "Copie impossible : " + err : "Copie écrite : ouvrez « " + nom + " » dans Azahar");
     rafraichir();
   });
-  rafraichir().then(async () => { if (etat && etat.enCours) { (etat.journal || []).forEach(ajouterJournal); } });
-  setInterval(() => { if (!etat || !etat.enCours) rafraichir(); }, 3000);
+  rafraichir().then(() => { if (etat && etat.enCours) (etat.journal || []).forEach(ajouterJournal); });
+  setInterval(() => { if (!etat || !etat.enCours || assistant) rafraichir(); }, 2500);
 }
+majForm();
 brancher();
 </script>
 </body>
