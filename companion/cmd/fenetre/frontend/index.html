@@ -264,6 +264,12 @@ svg { width: 20px; height: 20px; }
           <div class="seg" id="seg-especes"><button data-v="">Toutes</button><button data-v="base">Bases</button><button data-v="stade">Même stade</button></div>
           <div class="chips" id="chips-legendes" style="flex:none"><button data-k="legendes">Légendaires<i class="info" data-info="Peuvent aussi être tirés."></i></button></div>
         </div>
+        <div class="ligne-form" id="l-fixes"><span>Légendaires fixes<i class="info" data-info="Mewtwo, Zygarde, les oiseaux… Parmi les légendaires : remplacés par d'autres légendaires."></i></span>
+          <div class="seg" id="seg-fixes"><button data-v="">Au hasard</button><button data-v="legendaires">Parmi les légendaires</button><button data-v="inchanges">Inchangés</button></div>
+        </div>
+        <div class="ligne-form" id="l-megas"><span>Méga<i class="info" data-info="Pokémon des dresseurs qui méga-évoluent. Méga contre méga : un autre Pokémon qui méga-évolue, avec sa gemme."></i></span>
+          <div class="seg" id="seg-megas"><button data-v="">Au hasard</button><button data-v="echange">Méga contre méga</button><button data-v="gardees">Inchangées</button></div>
+        </div>
         <div class="ligne-form"><span>Règles</span>
           <div class="chips" id="chips-regles">
             <button data-k="doublons">Clause doublons<i class="info" data-info="Une espèce déjà attrapée ne compte pas comme rencontre."></i></button>
@@ -293,7 +299,7 @@ let arretConfirme = false; // « Arrêter » demande un second clic
 const icones = {}, demandees = new Set(); // icônes des Pokémon, lues dans le jeu du joueur
 let etat = null, soul = null, assistant = false, etape = 0, choisirEnCours = false;
 const ETAPES = ["pseudo", "azahar", "plugin", "jeu", "fin"];
-const run = { alea: "", sauvages: true, especes: "", dresseurs: false, starters: false, objets: false, ct: false, apprenants: false, talents: false, attaques: false, famille: false, legendes: false, doublons: true, dons: true };
+const run = { alea: "", sauvages: true, especes: "", dresseurs: false, starters: false, objets: false, ct: false, apprenants: false, talents: false, attaques: false, famille: false, fixes: "", megas: "", legendes: false, doublons: true, dons: true };
 
 function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("vu"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("vu"), 3500); }
 async function appel(fn, ...args) { try { return await go()[fn](...args); } catch (e) { toast(String(e)); throw e; } }
@@ -403,16 +409,20 @@ function optionsRun() {
   return { doublons: run.doublons, donsAPart: run.dons, aleatoire: run.alea, sauvages: run.sauvages, especes: run.especes, legendes: run.legendes,
     dresseurs: run.dresseurs, starters: run.starters, ct: run.ct, objets: run.objets,
     apprenants: run.apprenants ? (run.famille ? "apprenants-famille" : "apprenants") : "",
-    talents: run.talents ? (run.famille ? "talents-famille" : "talents") : "", attaques: run.attaques };
+    talents: run.talents ? (run.famille ? "talents-famille" : "talents") : "", attaques: run.attaques, fixes: run.fixes, megas: run.megas };
 }
 function majForm() {
   document.querySelectorAll("#seg-alea button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.alea));
   document.querySelectorAll("#seg-especes button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.especes));
+  document.querySelectorAll("#seg-fixes button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.fixes));
+  document.querySelectorAll("#seg-megas button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.megas));
   document.querySelectorAll("#chips-alea button, #chips-regles button, #chips-legendes button").forEach(b => b.classList.toggle("actif", !!run[b.dataset.k]));
   document.querySelector('#chips-alea [data-k="famille"]').disabled = !run.apprenants && !run.talents;
   const pokes = run.sauvages || run.dresseurs || run.starters;
   $("l-hasard").classList.toggle("cache", !run.alea);
   $("l-especes").classList.toggle("cache", !run.alea || !pokes);
+  $("l-fixes").classList.toggle("cache", !run.alea || !run.starters);
+  $("l-megas").classList.toggle("cache", !run.alea || !run.dresseurs);
   const tire = [];
   if (run.alea) {
     if (run.sauvages) tire.push("sauvages"); if (run.dresseurs) tire.push("dresseurs"); if (run.starters) tire.push("starters et gifts");
@@ -427,6 +437,8 @@ function majForm() {
     r.push((run.alea === "identique" ? "Au hasard, pareil pour les deux : " : "Au hasard, chacun le sien : ") + tire.join(", "));
     if (pokes && run.especes) r.push(run.especes === "base" ? "formes de base" : "même stade");
     if (pokes && run.legendes) r.push("légendaires");
+    if (run.starters && run.fixes) r.push(run.fixes === "inchanges" ? "légendaires fixes inchangés" : "légendaires fixes parmi les légendaires");
+    if (run.dresseurs && run.megas) r.push(run.megas === "gardees" ? "méga inchangées" : "méga contre méga");
   }
   if (run.doublons) r.push("clause doublons"); if (run.dons) r.push("gifts à part");
   $("resume").textContent = r.join(" · ");
@@ -517,6 +529,8 @@ $("b-journal").onclick = () => { $("journal").classList.toggle("cache"); $("jour
 // Soul Link
 document.querySelectorAll("#seg-alea button").forEach(b => b.onclick = () => { run.alea = b.dataset.v; majForm(); });
 document.querySelectorAll("#seg-especes button").forEach(b => b.onclick = () => { run.especes = b.dataset.v; majForm(); });
+document.querySelectorAll("#seg-fixes button").forEach(b => b.onclick = () => { run.fixes = b.dataset.v; majForm(); });
+document.querySelectorAll("#seg-megas button").forEach(b => b.onclick = () => { run.megas = b.dataset.v; majForm(); });
 document.querySelectorAll("#chips-alea button, #chips-regles button, #chips-legendes button").forEach(b => b.onclick = () => {
   run[b.dataset.k] = !run[b.dataset.k]; if (!run.apprenants && !run.talents) run.famille = false; majForm();
 });

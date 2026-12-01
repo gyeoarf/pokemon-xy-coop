@@ -18,7 +18,9 @@ import (
 // de Kalos puis de Kanto) sont pris parmi les formes de base qui évoluent deux fois quand cette liste est
 // donnée. Xerneas et Yveltal (716, 717), liés à l'histoire, ne changent pas sauf avec l'option
 // « histoire » (pas encore essayée en jeu : la scène montre encore leur modèle). Niveaux, objets et
-// chromatique gardés ; forme 0.
+// chromatique gardés ; forme 0. Les légendaires fixes (oiseaux, Mewtwo, Zygarde…) suivent l'option Fixed :
+// tirés comme les autres (par défaut), inchangés (« inchanges ») ou tirés parmi les légendaires
+// (« legendaires »).
 const (
 	FieldCRO  = "DllField.cro"
 	SelectCRO = "DllPoke3Select.cro"
@@ -41,11 +43,14 @@ type giftPicker struct {
 // pos : place du don dans les tables (clé du tirage, plutôt que l'espèce d'origine : X et Y ne
 // diffèrent que par quelques espèces, aux mêmes places).
 func (g *giftPicker) get(orig uint16, pool []uint16, pos int) uint16 {
-	if storyLegend[orig] && !g.story {
+	if storyLegend[orig] && !g.story || legendary[orig] && g.pl.o.Fixed == "inchanges" {
 		return orig
 	}
 	if v, ok := g.got[orig]; ok {
 		return v
+	}
+	if len(pool) == 0 && legendary[orig] && g.pl.o.Fixed == "legendaires" {
+		pool = g.pl.legends
 	}
 	if len(pool) == 0 {
 		pool = g.pl.forOrig(orig)

@@ -22,9 +22,11 @@ async function page(b, st) {
   // 1) dresseurs seuls, sans Soul Link en cours : un seul clic suffit
   let p = await page(b, {...base, soul:{actif:false}});
   await p.click('#b-run'); await p.click('#seg-alea [data-v=identique]'); await p.click('[data-k=sauvages]'); await p.click('[data-k=dresseurs]');
+  assert(await p.isVisible('#l-megas') && !(await p.isVisible('#l-fixes')), "méga visible avec les dresseurs, légendaires fixes cachés sans starters");
+  await p.click('#seg-megas [data-v=echange]');
   await p.click('#b-creer'); await p.waitForTimeout(100);
   let a = await p.evaluate(() => appels);
-  assert(a.length === 1 && a[0].aleatoire === "identique" && a[0].sauvages === false && a[0].dresseurs === true, "dresseurs seuls envoyés : " + JSON.stringify(a[0]));
+  assert(a.length === 1 && a[0].aleatoire === "identique" && a[0].sauvages === false && a[0].dresseurs === true && a[0].megas === "echange", "dresseurs seuls envoyés : " + JSON.stringify(a[0]));
   // clic sur le « i » d'une case : ne la coche pas
   await p.click('#b-run'); const avant = await p.evaluate(() => run.objets);
   await p.click('[data-k=objets] .info'); assert(avant === await p.evaluate(() => run.objets), "le « i » ne coche pas la case");

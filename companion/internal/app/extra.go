@@ -183,7 +183,7 @@ func helpText() string {
 		"/equipe : équipe de l'ami ; /soullink : registre Soul Link ;\n" +
 		"/soullink nouveau : nouveau run avec l'ami (clause doublons et dons à part ; « /soullink nouveau sans-doublons dons-au-lieu » pour les retirer ;\n" +
 		"  « aleatoire » : Pokémon sauvages tirés au hasard, les mêmes pour les deux ; « aleatoire-chacun » : différents pour chacun ;\n" +
-		"  avec « base » (formes de base seulement), « stade » (même stade d'évolution), « legendaires » (légendaires possibles), « dresseurs », « starters » (starters, dons et Pokémon fixes), « ct » (contenu des CT), « objets » (objets au sol et cachés mélangés), « apprenants » (qui peut apprendre chaque CT) ou « apprenants-famille » (pareil, gardé par les évolutions), « talents » ou « talents-famille », « attaques » (attaques apprises par niveau) ; « sans-sauvages » garde les Pokémon sauvages du jeu) ;\n" +
+		"  avec « base » (formes de base seulement), « stade » (même stade d'évolution), « legendaires » (légendaires possibles), « dresseurs », « starters » (starters, dons et Pokémon fixes), « ct » (contenu des CT), « objets » (objets au sol et cachés mélangés), « apprenants » (qui peut apprendre chaque CT) ou « apprenants-famille » (pareil, gardé par les évolutions), « talents » ou « talents-famille », « attaques » (attaques apprises par niveau), « fixes-inchanges » ou « fixes-legendaires » (légendaires fixes, avec starters), « megas-gardees » ou « megas-echange » (Pokémon de dresseur qui méga-évoluent) ; « sans-sauvages » garde les Pokémon sauvages du jeu) ;\n" +
 		"/soullink rate : rencontre ratée sur la carte où vous êtes ; /soullink continuer : poursuivre un run terminé ; /aide : cette aide"
 }
 
@@ -233,11 +233,11 @@ func (p *Player) newSoulLinkRun(opts []string) string {
 			d.Seed = newSeed()
 		case "aleatoire-chacun", "aléatoire-chacun", "random-chacun":
 			d.Seed, d.SeedEach = newSeed(), true
-		case "base", "stade", "legendaires", "légendaires", "dresseurs", "starters", "dons", "ct", "objets", "apprenants", "apprenants-famille", "histoire", "talents", "talents-famille", "attaques", "sans-sauvages":
+		case "base", "stade", "legendaires", "légendaires", "dresseurs", "starters", "dons", "ct", "objets", "apprenants", "apprenants-famille", "histoire", "talents", "talents-famille", "attaques", "fixes-inchanges", "fixes-legendaires", "megas-gardees", "megas-echange", "sans-sauvages":
 			ro, _ := randomizer.ParseOptions(d.RandOpts + " " + o)
 			d.RandOpts = ro.String()
 		default:
-			return "Option inconnue : " + o + " (sans-doublons, dons-au-lieu, aleatoire, aleatoire-chacun, base, stade, legendaires, dresseurs, starters, ct, objets, apprenants, apprenants-famille, talents, talents-famille, attaques, sans-sauvages)"
+			return "Option inconnue : " + o + " (sans-doublons, dons-au-lieu, aleatoire, aleatoire-chacun, base, stade, legendaires, dresseurs, starters, ct, objets, apprenants, apprenants-famille, talents, talents-famille, attaques, fixes-inchanges, fixes-legendaires, megas-gardees, megas-echange, sans-sauvages)"
 		}
 	}
 	p.client.Emit(soullink.KindRun, d)

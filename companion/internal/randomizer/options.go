@@ -23,6 +23,8 @@ type Options struct {
 	Story       bool   // Xerneas et Yveltal tirés aussi (avec Gifts ; pas encore essayé en jeu)
 	Abilities   string // "" talents inchangés, "talents" tirés, "talents-famille" tirés, gardés par les évolutions
 	Moves       bool   // attaques apprises par niveau tirées
+	Fixed       string // légendaires fixes (avec Gifts) : "" tirés comme les autres, "inchanges", "legendaires" parmi les légendaires
+	Mega        string // Pokémon de dresseur qui méga-évolue : "" tiré comme les autres, "gardees", "echange" contre un autre
 }
 
 // ParseOptions lit « base », « stade », « legendaires » (séparés par des virgules ou des espaces).
@@ -54,8 +56,12 @@ func ParseOptions(s string) (Options, error) {
 			o.Abilities = w
 		case "attaques":
 			o.Moves = true
+		case "fixes-inchanges", "fixes-legendaires":
+			o.Fixed = strings.TrimPrefix(w, "fixes-")
+		case "megas-gardees", "megas-echange":
+			o.Mega = strings.TrimPrefix(w, "megas-")
 		default:
-			return o, fmt.Errorf("option du randomiseur inconnue : %s (base, stade, legendaires, dresseurs, starters, histoire, ct, objets, apprenants, apprenants-famille, talents, talents-famille, attaques, sans-sauvages)", w)
+			return o, fmt.Errorf("option du randomiseur inconnue : %s (base, stade, legendaires, dresseurs, starters, histoire, ct, objets, apprenants, apprenants-famille, talents, talents-famille, attaques, fixes-inchanges, fixes-legendaires, megas-gardees, megas-echange, sans-sauvages)", w)
 		}
 	}
 	return o, nil
@@ -93,6 +99,12 @@ func (o Options) String() string {
 	}
 	if o.Moves {
 		w = append(w, "attaques")
+	}
+	if o.Fixed != "" {
+		w = append(w, "fixes-"+o.Fixed)
+	}
+	if o.Mega != "" {
+		w = append(w, "megas-"+o.Mega)
 	}
 	if o.NoWild {
 		w = append(w, "sans-sauvages")
@@ -144,6 +156,18 @@ func (o Options) Describe() string {
 	}
 	if o.Moves {
 		w = append(w, "attaques apprises tirées")
+	}
+	switch o.Fixed {
+	case "inchanges":
+		w = append(w, "légendaires fixes inchangés")
+	case "legendaires":
+		w = append(w, "légendaires fixes tirés parmi les légendaires")
+	}
+	switch o.Mega {
+	case "gardees":
+		w = append(w, "méga des dresseurs gardées")
+	case "echange":
+		w = append(w, "méga des dresseurs échangées")
 	}
 	return strings.Join(w, ", ")
 }
@@ -220,6 +244,7 @@ func evoPre(evo []byte) (map[uint16]uint16, error) {
 // pools : espèces possibles pour chaque espèce d'origine (triées, donc identiques chez tous).
 type pools struct {
 	all     []uint16
+	legends []uint16 // tous les légendaires et fabuleux, triés
 	stages  map[uint16]int
 	o       Options
 	byStage map[int][]uint16
@@ -231,6 +256,9 @@ func newPools(o Options, stages map[uint16]int) (*pools, error) {
 	}
 	p := &pools{stages: stages, o: o, byStage: map[int][]uint16{}}
 	for s := uint16(1); s <= maxSpecies; s++ {
+		if legendary[s] {
+			p.legends = append(p.legends, s)
+		}
 		if legendary[s] && !o.Legendaries {
 			continue
 		}

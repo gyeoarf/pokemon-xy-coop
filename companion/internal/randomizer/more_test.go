@@ -228,3 +228,86 @@ func TestTMPatch(t *testing.T) {
 		t.Fatal("code sans table accepté")
 	}
 }
+
+func TestGiftsFixedLegendaries(t *testing.T) {
+	field := make([]byte, giftOff+giftN*giftSize+16)
+	copy(field[0x80:], "CRO0")
+	for i := 0; i < giftN; i++ {
+		binary.LittleEndian.PutUint16(field[giftOff+i*giftSize:], uint16(600+i))
+	}
+	statics := []uint16{143, 150, 718, 144}
+	for i, sp := range statics {
+		binary.LittleEndian.PutUint16(field[staticOff+i*staticSize:], sp)
+	}
+	sel := make([]byte, 0x400)
+	binary.LittleEndian.PutUint32(sel[0xB8:], 0x40)
+	for k := 0; k < 6; k++ {
+		binary.LittleEndian.PutUint16(sel[0x50+k*0x54:], uint16(600+k))
+	}
+	static := func(f []byte, i int) uint16 { return binary.LittleEndian.Uint16(f[staticOff+i*staticSize:]) }
+	for _, c := range []struct {
+		opts  string
+		check func(i int, v uint16) bool
+	}{
+		{"starters", func(i int, v uint16) bool { return !legendary[v] && v != statics[i] }},
+		{"starters,fixes-inchanges", func(i int, v uint16) bool { return i == 0 && v != 143 || i > 0 && v == statics[i] }},
+		{"starters,fixes-legendaires", func(i int, v uint16) bool { return i == 0 && !legendary[v] || i > 0 && legendary[v] }},
+	} {
+		o, err := ParseOptions(c.opts)
+		if err != nil || o.String() != c.opts {
+			t.Fatalf("%q : %v %q", c.opts, err, o.String())
+		}
+		f, _, _, err := RandomizeGifts(field, sel, 4, o, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range statics {
+			if v := static(f, i); !c.check(i, v) {
+				t.Fatalf("%s : fixe %d (%d) devenu %d", c.opts, i, statics[i], v)
+			}
+		}
+	}
+}
+
+func TestTrainersMega(t *testing.T) {
+	td, tp := make([][]byte, 785), make([][]byte, 785)
+	for i := range td {
+		td[i] = make([]byte, 20)
+	}
+	// Dresseur 188 : format 3, Lucario tenant la Lucarite, puis un Pokémon ordinaire.
+	td[188][0], td[188][3] = 3, 2
+	for k, it := range []uint16{673, 99} {
+		m := make([]byte, 18)
+		binary.LittleEndian.PutUint16(m[2:], 32)
+		binary.LittleEndian.PutUint16(m[4:], []uint16{448, 20}[k])
+		binary.LittleEndian.PutUint16(m[8:], it)
+		tp[188] = append(tp[188], m...)
+	}
+	poke := func(o Options, k int) (sp, item uint16) {
+		_, b, _, err := RandomizeTrainers(garcOf(td), garcOf(tp), 11, o, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, _ := romread.Garc(b)
+		m := g[188][10*k:]
+		return binary.LittleEndian.Uint16(m[4:]), binary.LittleEndian.Uint16(m[8:])
+	}
+	if sp, it := poke(Options{Mega: "gardees"}, 0); sp != 448 || it != 673 {
+		t.Fatalf("méga gardée : %d %d", sp, it)
+	}
+	if sp, _ := poke(Options{Mega: "gardees"}, 1); sp == 20 {
+		t.Fatal("Pokémon ordinaire non tiré")
+	}
+	for seed := 0; seed < 20; seed++ {
+		o := Options{Mega: "echange"}
+		_, b, _, _ := RandomizeTrainers(garcOf(td), garcOf(tp), uint64(seed), o, nil)
+		g, _ := romread.Garc(b)
+		sp, it := binary.LittleEndian.Uint16(g[188][4:]), binary.LittleEndian.Uint16(g[188][8:])
+		if !slices.Contains(megaStones[sp], it) || legendary[sp] {
+			t.Fatalf("échange : %d avec l'objet %d", sp, it)
+		}
+	}
+	if sp, it := poke(Options{}, 0); megaStones[sp] != nil && slices.Contains(megaStones[sp], it) && sp == 448 {
+		t.Fatal("par défaut, le Pokémon méga est tiré comme les autres")
+	}
+}

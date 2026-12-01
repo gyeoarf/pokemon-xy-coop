@@ -566,6 +566,8 @@ type RunOptions struct {
 	Objets     bool   `json:"objets"`     // objets au sol et cachés
 	Talents    string `json:"talents"`    // "", "talents" ou "talents-famille"
 	Attaques   bool   `json:"attaques"`   // attaques apprises par niveau
+	Fixes      string `json:"fixes"`      // légendaires fixes : "" au hasard, "inchanges", "legendaires"
+	Megas      string `json:"megas"`      // méga des dresseurs : "" au hasard, "gardees", "echange"
 }
 
 // commandeRun : la commande « /soullink nouveau … » équivalente (options du randomiseur seulement avec
@@ -611,6 +613,12 @@ func commandeRun(o RunOptions) string {
 	}
 	if o.Attaques {
 		w = append(w, "attaques")
+	}
+	if o.Starters && (o.Fixes == "inchanges" || o.Fixes == "legendaires") {
+		w = append(w, "fixes-"+o.Fixes)
+	}
+	if o.Dresseurs && (o.Megas == "gardees" || o.Megas == "echange") {
+		w = append(w, "megas-"+o.Megas)
 	}
 	return strings.Join(w, " ")
 }

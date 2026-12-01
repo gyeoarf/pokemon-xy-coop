@@ -56,6 +56,10 @@ Options à ajouter après aleatoire (dans n'importe quel ordre) :
   talents            talents tirés (talent caché compris ; un Pokémon à un seul talent en garde un seul)
   talents-famille    pareil, mais une évolution garde les talents de sa forme de base
   attaques           attaques apprises par niveau tirées, aux mêmes niveaux (la première fait des dégâts)
+  fixes-inchanges    avec starters : légendaires fixes (Mewtwo, Zygarde, oiseaux…) laissés tels quels
+  fixes-legendaires  avec starters : légendaires fixes remplacés par d'autres légendaires
+  megas-gardees      avec dresseurs : les Pokémon qui méga-évoluent (Cornélia, Dianthéa…) restent eux-mêmes
+  megas-echange      avec dresseurs : remplacés par un autre Pokémon qui méga-évolue, avec sa gemme
   objets             objets au sol et cachés mélangés (CT et objets rares à leur place)
   sans-sauvages      Pokémon sauvages du jeu (seuls les autres choix sont tirés)
   sans-doublons      retire la clause doublons ; dons-au-lieu : les dons comptent pour le lieu
