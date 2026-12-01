@@ -129,8 +129,9 @@ func convertedFits(loaded []uint16, cost map[uint16]int, want uint16, budget int
 const releaseDelay = 2 * time.Second
 
 // settleDelay : après un changement de carte, le joueur doit avoir la main depuis ce délai avant tout
-// appel au jeu (création, chargement de modèle).
-const settleDelay = time.Second
+// appel au jeu (création, chargement de modèle). 1 s au départ (gel d'Illumis, 01/12), 0,5 s depuis
+// que la tournée du Mac n'a montré aucun appel refusé ni gel : la vraie garde est Calm.
+const settleDelay = 500 * time.Millisecond
 
 // modelRAM : ce dont la gestion des modèles convertis a besoin du jeu (azrpc.Client).
 type modelRAM interface {

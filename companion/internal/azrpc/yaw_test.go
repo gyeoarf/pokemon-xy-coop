@@ -18,3 +18,25 @@ func TestYawFromEuler(t *testing.T) {
 		}
 	}
 }
+
+// Extérieur d'Illumis (rail) : la position vient de la matrice de l'acteur ; ailleurs, de l'emplacement.
+func TestWorldPos(t *testing.T) {
+	a := make([]byte, 0x11C)
+	put := func(off int, v float32) { putF(a[off-0x4C:], v) }
+	slot := [3]float32{477, 3, 387}
+	if p, rail := worldPos(slot, a); rail || p != slot {
+		t.Fatal("matrice vide prise")
+	}
+	put(0x9C, 478)
+	put(0xAC, 3)
+	put(0xBC, 386)
+	if p, rail := worldPos(slot, a); rail || p != slot {
+		t.Fatal("hors rail, l'emplacement doit rester la référence")
+	}
+	put(0x9C, 1696.9)
+	put(0xAC, 12)
+	put(0xBC, 2307.5)
+	if p, rail := worldPos([3]float32{0, 0, 18}, a); !rail || p != [3]float32{1696.9, 12, 2307.5} {
+		t.Fatalf("rail : %v %v", p, rail)
+	}
+}

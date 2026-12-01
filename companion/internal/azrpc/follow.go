@@ -3,6 +3,7 @@ package azrpc
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -55,7 +56,9 @@ func (c *Client) SpawnFollower(player Slot, zone, model uint16, entry []byte) (S
 		return g, err
 	}
 	if added {
-		time.Sleep(1500 * time.Millisecond) // chargement du modèle (vu sur le Mac : ~1,5 s)
+		if err := c.waitResident(model); err != nil {
+			return g, err
+		}
 	}
 	addr, err := c.spawn(player, zone, model, FollowerID, 0)
 	if err != nil {
@@ -244,8 +247,34 @@ func (c *Client) SpawnFollowerAt(player Slot, zone, model uint16, entry []byte, 
 	if err := c.LoadModelAt(idx, entry); err != nil {
 		return Slot{}, err
 	}
-	time.Sleep(1500 * time.Millisecond)
+	if err := c.waitResident(model); err != nil {
+		return Slot{}, err
+	}
 	return c.SpawnFollower(player, zone, model, entry)
+}
+
+// ModelLoadTimeout : temps laissé au jeu pour charger un modèle demandé (vu sur le Mac : ~1,5 s).
+var ModelLoadTimeout = 4 * time.Second
+
+// waitResident attend que le jeu ait fini de charger le modèle (fiche du gestionnaire de ressources à
+// l'état 3), au lieu d'une attente fixe de 1,5 s : le suiveur apparaît dès que c'est possible. Jamais
+// de création avant : un modèle absent fige le jeu. Le gestionnaire est relu toutes les 100 ms.
+func (c *Client) waitResident(model uint16) error {
+	deadline := time.Now().Add(ModelLoadTimeout)
+	for {
+		time.Sleep(100 * time.Millisecond)
+		res, err := c.ResidentModels()
+		if err != nil {
+			return err
+		}
+		if res[model] {
+			time.Sleep(100 * time.Millisecond) // une image de marge après le chargement
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("modèle %04X pas chargé par le jeu en %v", model, ModelLoadTimeout)
+		}
+	}
 }
 
 // ActorGone : le personnage de cet emplacement n'a plus d'acteur (pointeur à +0x97C nul), signe que le

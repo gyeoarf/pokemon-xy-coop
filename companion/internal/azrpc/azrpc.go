@@ -143,6 +143,7 @@ type PlayerState struct {
 	Pos  [3]float32
 	Yaw  float32 // radians : 0 = bas, pi/2 = droite, pi = haut
 	Anim uint16  // 2 arrêt, 4 marche, 5 course
+	Rail bool    // position de l'emplacement sur un rail (extérieur d'Illumis) : Pos vient de l'acteur
 }
 
 func u32(b []byte) uint32 { return binary.LittleEndian.Uint32(b) }
@@ -233,10 +234,28 @@ func (c *Client) Player(player Slot) (PlayerState, error) {
 		st.Pos[i] = f32(d[4*i:])
 	}
 	st.Anim = uint16(a[2])
+	st.Pos, st.Rail = worldPos(st.Pos, a)
 	// Rotation en angles d'Euler (x, y, z) en +0x160. Tourné vers le haut, le jeu écrit (pi, 0, pi)
 	// et non (0, pi, 0) : le lacet seul vaudrait 0, comme vers le bas. On ramène ce cas à pi - y.
 	st.Yaw = yawFromEuler(f32(a[0x160-0x4C:]), f32(a[0x164-0x4C:]))
 	return st, nil
+}
+
+// worldPos : à l'extérieur d'Illumis (zone 67, mode « rail »), l'emplacement +0xEC donne une
+// coordonnée sur le rail (0, 0, 18) et non la position dans le monde. La vraie position est la
+// translation de la matrice 3×4 de l'acteur (+0x90) : x en +0x9C, y en +0xAC, z en +0xBC (relevé du Mac,
+// 01/12 ; ailleurs x et z y valent exactement l'emplacement pendant la marche). a : acteur depuis +0x4C.
+// La position de l'emplacement reste la référence partout ailleurs (vérifiée) ; celle de l'acteur
+// n'est prise que si elle en est loin (plus de 40, deux cases), donc sur un rail.
+func worldPos(slot [3]float32, a []byte) ([3]float32, bool) {
+	m := [3]float32{f32(a[0x9C-0x4C:]), f32(a[0xAC-0x4C:]), f32(a[0xBC-0x4C:])}
+	if m == ([3]float32{}) || math.IsNaN(float64(m[0])) || math.IsNaN(float64(m[2])) {
+		return slot, false
+	}
+	if math.Abs(float64(m[0]-slot[0])) > 40 || math.Abs(float64(m[2]-slot[2])) > 40 {
+		return m, true
+	}
+	return slot, false
 }
 
 // yawFromEuler : lacet du héros d'après ses angles d'Euler x et y (vérifié en jeu le 30/11 : vers le haut
