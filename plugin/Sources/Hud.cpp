@@ -167,6 +167,18 @@ namespace Hud
         }
     }
 
+    // En combat ? Mot du genre de combat (relevé du Mac le 30/11, X et Y 1.0, adresse fixe) : 0x3D1 hors
+    // combat, 0x100 sauvage, 0x102 dresseur ; les autres genres (horde…) sont supposés en 0x1xx. Lu
+    // directement dans le jeu : marche aussi sans le compagnon.
+    static bool InBattle(void)
+    {
+        constexpr u32 kModeAddr = 0x08D03400;
+        if (!Process::CheckAddress(kModeAddr, MEMPERM_READ))
+            return false;
+        u16 v = *(volatile u16 *)kModeAddr;
+        return (v & 0xFF00) == 0x100;
+    }
+
     static void DrawTop(const Screen &s, const LocalLink::Snapshot &st)
     {
         // L'état ne reste pas affiché : il apparaît quand il change, puis s'efface (un petit témoin
@@ -176,13 +188,27 @@ namespace Hud
         uint64_t now = NowMs();
         std::string state = !st.connected ? std::string("Coop : compagnon absent")
                           : !st.top.empty() ? st.top : std::string("Coop : en ligne");
+        // Pas de ligne d'état ni de témoin pendant un combat : ils recouvraient la barre de PV de
+        // l'adversaire (haut à droite). Un état changé pendant le combat s'affiche à la fin.
+        static bool wasBattle = false, changedInBattle = false;
+        bool battle = InBattle();
         if (state != lastState)
         {
             lastState = state;
             stateSince = now;
+            changedInBattle = battle;
         }
+        if (wasBattle && !battle && changedInBattle)
+        {
+            stateSince = now;
+            changedInBattle = false;
+        }
+        wasBattle = battle;
         bool fresh = now - stateSince < 6000;
-        if (!st.connected)
+        if (battle)
+        {
+        }
+        else if (!st.connected)
         {
             if (fresh)
                 StatusLine(s, state.c_str(), false);
