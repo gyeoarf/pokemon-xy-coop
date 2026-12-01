@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"time"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 )
 
 // Pokémon qui suit caché par le joueur (l'organisateur, 01/12 : « il faut juste une option pour cacher son
@@ -56,6 +58,10 @@ func (p *Player) setFollower(hidden bool) string {
 	if p.br != nil {
 		p.br.Send(followLine(hidden))
 	}
+	if p.client != nil { // l'ami le cache ou le montre aussi derrière notre personnage
+		shown := !hidden
+		p.client.SendState(proto.State{Follow: &shown})
+	}
 	if p.Window {
 		v := "0"
 		if hidden {
@@ -105,4 +111,28 @@ func (p *Player) soulRefused(ecHex string) {
 	}
 	p.Log.Printf("Soul Link : soin refusé pour %s (%08X)", name, ec)
 	p.notify(name + " ne peut pas etre soigne (Soul Link)")
+}
+
+// sendGhostFol : Pokémon qui suit l'ami (sa tête d'équipe valide), pour le pilote ; « GHOSTFOL 0 0 »
+// s'il n'en a pas ou l'a caché. force : renvoyé même sans changement (pilote relancé).
+func (p *Player) sendGhostFol(force bool) {
+	if p.br == nil {
+		return
+	}
+	p.mu.Lock()
+	line := "GHOSTFOL 0 0"
+	if !p.friendFolHidden {
+		for _, m := range p.friendMons {
+			if !m.Egg && m.HP > 0 && m.Species != 0 {
+				line = "GHOSTFOL " + strconv.Itoa(int(m.Species)) + " " + strconv.Itoa(int(m.Form))
+				break
+			}
+		}
+	}
+	changed := line != p.ghostFol
+	p.ghostFol = line
+	p.mu.Unlock()
+	if changed || force {
+		p.br.Send(line)
+	}
 }

@@ -41,8 +41,13 @@ COOP_SUIVEURS_CONVERTIS=0 ; pour couper le Pokémon qui suit : COOP_SUIVEUR=0.
 
 Cacher son Pokémon qui suit, à tout moment et sans relancer : dans le jeu, menu Coop (touche Select) >
 « Pokemon qui suit : cacher / montrer » ; ou dans la fenêtre Coop XY, un clic sur la pastille
-« Pokémon qui suit ». Le réglage est gardé pour les parties suivantes. Seul votre jeu le montre :
-l'ami ne voit pas votre Pokémon qui suit.
+« Pokémon qui suit ». Le réglage est gardé pour les parties suivantes.
+
+Le Pokémon qui suit votre ami marche aussi derrière son personnage, chez vous, quand vous êtes sur la
+même carte : même espèce et même forme que sa tête d'équipe, caché quand il surfe ou monte un Pokémon,
+et quand il a caché le sien. Ses modèles viennent de VOTRE jeu (même préparation que le vôtre). Sur une
+carte déjà chargée de modèles, il peut ne pas apparaître avant le prochain changement de zone : le
+journal de coop le dit.
 
 Les mêmes réglages en commandes, dans la zone de discussion (secours) :
   /soullink nouveau                              Soul Link normal

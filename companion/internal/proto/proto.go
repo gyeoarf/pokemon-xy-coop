@@ -93,6 +93,8 @@ type State struct {
 	Look *Look `json:"look,omitempty"`
 	// 0.9.9 : vitesse du jeu du joueur (1 = 100 %), pour régler l'animation de son fantôme chez l'ami.
 	Speed float64 `json:"speed,omitempty"`
+	// 01/12 : Pokémon qui suit montré (vrai) ou caché par le joueur ; absent = inconnu (montré).
+	Follow *bool `json:"follow,omitempty"`
 	// Pour mesurer la latence de bout en bout (bench).
 	SentNs int64 `json:"sent_ns,omitempty"`
 }

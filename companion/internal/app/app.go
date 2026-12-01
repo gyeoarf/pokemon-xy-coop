@@ -93,6 +93,8 @@ type Player struct {
 	myTeam, friendMons   []proto.TeamMon
 	iconsSent            map[string]bool // icônes déjà envoyées au plugin dans cette session
 	near                 bool
+	friendFolHidden      bool   // l'ami a caché son Pokémon qui suit
+	ghostFol             string // dernière ligne GHOSTFOL envoyée au pilote
 	chat                 chatHistory
 	helpOnce             sync.Once
 	rtt                  time.Duration
@@ -467,6 +469,12 @@ func (p *Player) Run(ctx context.Context) error {
 				p.br.Send(fmt.Sprintf("GHOSTSPEED %.2f", s.Speed))
 			}
 		}
+		if s.Follow != nil {
+			p.mu.Lock()
+			p.friendFolHidden = !*s.Follow
+			p.mu.Unlock()
+			p.sendGhostFol(false)
+		}
 		if s.NoTeam && s.Team == nil {
 			s.Team = []proto.TeamMon{}
 		}
@@ -486,6 +494,7 @@ func (p *Player) Run(ctx context.Context) error {
 					p.br.Send(l)
 				}
 				p.status()
+				p.sendGhostFol(false)
 				go p.soulLinkUpdate(false) // règle des paires : le partenaire est peut-être parti ou revenu
 			}
 		}
@@ -590,6 +599,8 @@ func (p *Player) resendMine() {
 		st := teamState(team)
 		st.Look = look
 		st.Speed = speed
+		shown := !FollowerHidden(p.Dir)
+		st.Follow = &shown
 		p.client.SendState(st)
 	}
 }
@@ -602,6 +613,7 @@ func (p *Player) replayToLocal() {
 	friend := p.friend
 	p.mu.Unlock()
 	p.br.Send(followLine(FollowerHidden(p.Dir))) // pilote (re)lancé : réglage du joueur
+	p.sendGhostFol(true)
 	p.sl.mu.Lock()
 	guard := p.sl.guard
 	p.sl.mu.Unlock()

@@ -578,3 +578,35 @@ func TestFollowerToggle(t *testing.T) {
 		t.Fatal("montré de nouveau : réglage resté caché")
 	}
 }
+
+// Pokémon qui suit de l'ami : sa tête d'équipe valide va au pilote (GHOSTFOL), et plus rien quand
+// l'ami cache le sien.
+func TestFriendFollower(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	quiet := log.New(io.Discard, "", 0)
+	hj, err := journal.Open(filepath.Join(t.TempDir(), "hub.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hj.Close()
+	haddr, err := hub.New("hub", hj, quiet).Listen(ctx, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Player{Name: "Lea", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
+	b := &Player{Name: "Tom", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
+	go a.Run(ctx)
+	go b.Run(ctx)
+	pa, pb := dialPlugin(t, a.BridgeAddr), dialPlugin(t, b.BridgeAddr)
+	for !a.connected() || !b.connected() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	// Tête d'équipe K.O. : c'est le suivant qui suit (forme comprise).
+	pa.send(`TEAMJ [{"sp":650,"lv":5,"hp":0,"hpmax":20,"name":"Marisson","ec":11,"met":8},{"sp":666,"form":3,"lv":5,"hp":9,"hpmax":9,"name":"Prismillon","ec":12,"met":8}]`)
+	i := pb.wait(t, 0, "GHOSTFOL 666 3", 5*time.Second)
+	pa.send("FOLLOWTOGGLE") // Léa cache le sien : chez Tom aussi
+	i = pb.wait(t, i+1, "GHOSTFOL 0 0", 5*time.Second)
+	a.command("suiveur montrer")
+	pb.wait(t, i+1, "GHOSTFOL 666 3", 5*time.Second)
+}

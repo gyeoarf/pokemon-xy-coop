@@ -173,6 +173,7 @@ func run(ctx context.Context, o Options) error {
 	var block map[uint32]bool      // Soul Link (SLBLOCK) : Pokémon à garder à 0 PV, expérimental
 	restore := map[uint32]uint16{} // Soul Link (SLRESTORE) : PV à rendre (paires strictes)
 	folOff := false                // FOLLOW 0 : le joueur a caché son Pokémon qui suit (menu Coop ou fenêtre)
+	var friendFol azrpc.Mon        // GHOSTFOL : Pokémon qui suit l'ami (espèce 0 = aucun ou caché par l'ami)
 	var conn net.Conn
 	// sendOK envoie une ligne au compagnon ; faux si le lien n'est pas encore établi.
 	sendOK := func(s string) bool {
@@ -236,6 +237,16 @@ func run(ctx context.Context, o Options) error {
 						}
 					}
 					mu.Unlock()
+					continue
+				}
+				if len(f) >= 3 && f[0] == "GHOSTFOL" { // GHOSTFOL <espèce> <forme> : Pokémon qui suit l'ami (0 = aucun)
+					sp, err1 := strconv.ParseUint(f[1], 10, 16)
+					fo, err2 := strconv.ParseUint(f[2], 10, 8)
+					if err1 == nil && err2 == nil {
+						mu.Lock()
+						friendFol = azrpc.Mon{Species: uint16(sp), Form: uint8(fo), HP: 1}
+						mu.Unlock()
+					}
 					continue
 				}
 				if len(f) == 2 && f[0] == "FOLLOW" { // FOLLOW 0|1 : Pokémon qui suit caché ou montré par le joueur
@@ -337,6 +348,12 @@ func run(ctx context.Context, o Options) error {
 	animSeen := map[uint16]bool{} // animations inconnues du héros déjà notées dans le journal
 	railSaid := ""                // zone et mode rail déjà écrits dans le journal (une fois par carte)
 	folOffSaid := false
+	var ffol azrpc.Slot // Pokémon qui suit l'ami, derrière son fantôme
+	var haveFFol, ffolHidden bool
+	var ffolModel, ffolAnim, ffolWant uint16
+	var ffolTrail trail
+	var ffolTry, ffolAnimTry time.Time
+	var ffolFails int
 	var folRail bool       // suiveur créé dans une rue à rails (placé par fiches de rail)
 	var folRails railTrail // chemin du héros sur les rails
 	folFails := 0
@@ -477,6 +494,7 @@ func run(ctx context.Context, o Options) error {
 			// Nouvelle carte : nouvel essai tout de suite (sans attendre 5 s depuis l'essai de l'ancienne
 			// carte : derrière une porte franchie toutes les 3-5 s, il n'était presque jamais recréé).
 			haveFol, folTrail, folFails, folAnim, folHidden, folTry = false, trail{}, 0, 0, false, time.Time{}
+			haveFFol, ffolTrail, ffolFails, ffolAnim, ffolHidden, ffolTry = false, trail{}, 0, 0, false, time.Time{}
 			railSaid = ""
 			if o.FieldModels != nil && !gateRefused {
 				if err := wr.InstallGate(); err == nil {
@@ -589,7 +607,7 @@ func run(ctx context.Context, o Options) error {
 				folWant, folFails, memWhy = want, 0, ""
 			}
 			if !haveFol && !relPending && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
-				time.Since(mapSince) > 200*time.Millisecond && time.Since(folTry) > 5*time.Second && !hideAnims[st.Anim] && wr.Calm(player) == nil {
+				time.Since(mapSince) > 200*time.Millisecond && time.Since(folTry) > 5*time.Second && time.Since(ffolTry) > time.Second && !hideAnims[st.Anim] && wr.Calm(player) == nil {
 				folTry = time.Now()
 				fits, at := true, -1
 				if _, c := o.FollowerCost[want]; c {
@@ -853,6 +871,7 @@ func run(ctx context.Context, o Options) error {
 			mu.Unlock()
 			// L'ami n'apparaît que s'il est sur la même carte ; sinon on laisse le PNJ tranquille.
 			visible := show && zone == st.Zone
+			fpos, fyaw, fanim := pos, yaw, anim // pour son Pokémon qui suit (pos change s'il est rangé)
 			// NEAR : le joueur est à l'arrêt, sur la case voisine de l'ami et tourné vers lui.
 			// Sert au plugin pour ouvrir son menu sur A (on ne passe jamais par le dialogue du jeu).
 			near := false
@@ -927,6 +946,110 @@ func run(ctx context.Context, o Options) error {
 			} else if visible && !(st.Rail && useRailFiches) {
 				if err := wr.MoveGhost(ghost, pos, yaw); err == nil {
 					ghostWrites++
+				}
+			}
+
+			// Pokémon qui suit l'ami (l'organisateur, 01/12 : « il faut que si ») : derrière son
+			// personnage, avec l'espèce et la forme de sa tête d'équipe, caché dans les mêmes cas que le
+			// nôtre (Surf, vélo, montures) et quand l'ami a caché le sien. Mêmes garde-fous de mémoire :
+			// un modèle qui ne tient plus sur la carte n'est pas chargé, et c'est écrit dans le journal.
+			if o.FieldModels != nil && !gateRefused {
+				mu.Lock()
+				fm := friendFol
+				mu.Unlock()
+				want := uint16(0)
+				if fm.Species != 0 {
+					want = followerModel([]azrpc.Mon{fm}, o.FollowerForms)
+				}
+				if want != ffolWant {
+					ffolWant, ffolFails = want, 0
+					switch {
+					case fm.Species == 0:
+						lg.Printf("Pokémon qui suit l'ami : aucun (pas de Pokémon valide, ou caché par l'ami)")
+					case want == 0 || o.FieldModels[want] == nil:
+						lg.Printf("Pokémon qui suit l'ami : espèce %d sans modèle dans votre jeu (préparez les modèles dans la fenêtre Coop)", fm.Species)
+					default:
+						lg.Printf("Pokémon qui suit l'ami : espèce %d (modèle %04X)", fm.Species, want)
+					}
+				}
+				onFiches := st.Rail && useRailFiches // l'ami est alors posé par fiches de rail : pas de suiveur
+				if haveFFol && (want != ffolModel || !rd.Alive(ffol)) {
+					if rd.Alive(ffol) {
+						wr.DestroyGhost(ffol)
+					}
+					haveFFol, ffolAnim = false, 0
+				}
+				if !haveFFol && created && visible && !onFiches && want != 0 && o.FieldModels[want] != nil && ffolFails < 3 &&
+					!hideAnims[fanim] && time.Since(mapSince) > 700*time.Millisecond && time.Since(ffolTry) > 5*time.Second &&
+					time.Since(folTry) > time.Second && wr.Calm(player) == nil {
+					// Jamais dans la même seconde que le nôtre (un chargement à la fois).
+					ffolTry = time.Now()
+					fits, at := true, -1
+					if _, c := o.FollowerCost[want]; c {
+						budget := o.FollowerBudget
+						if budget <= 0 {
+							budget = FollowerBudget
+						}
+						var used int
+						var err error
+						at, fits, used, err = prepareConverted(wr, o.FollowerCost, want, budget, false, lg.Printf)
+						if err != nil {
+							fits = false
+							lg.Printf("Pokémon qui suit l'ami : table des modèles illisible : %v", err)
+						} else if !fits {
+							ffolFails = 3 // pas de nouvel essai sur cette carte
+							lg.Printf("Pokémon qui suit l'ami : modèle %04X pas chargé : plus assez de mémoire sur cette carte (%d Ko déjà pris par les modèles convertis, limite %d Ko) ; il reviendra après un changement de zone", want, used>>10, budget>>10)
+						}
+					}
+					if fits {
+						var f azrpc.Slot
+						var err error
+						if at >= 0 {
+							f, err = wr.SpawnFollowerAt(player, st.Zone, want, o.FieldModels[want], at)
+						} else {
+							f, err = wr.SpawnFollower(player, st.Zone, want, o.FieldModels[want])
+						}
+						switch {
+						case errors.Is(err, azrpc.ErrNotCalm):
+						case errors.Is(err, azrpc.ErrNotRun):
+							havePlayer = false
+						case err != nil:
+							ffolFails++
+							lg.Printf("Pokémon qui suit l'ami impossible ici : %v", err)
+						default:
+							ffol, haveFFol, ffolModel, ffolTrail, ffolHidden = f, true, want, trail{}, false
+							lg.Printf("Pokémon qui suit l'ami créé (modèle %04X)", want)
+						}
+					}
+				}
+				if haveFFol {
+					if !visible || onFiches || hideAnims[fanim] {
+						// Ami parti, sur sa monture ou à la nage : rangé sous le sol, sans bruit.
+						if !ffolHidden {
+							wr.PlaceGhost(ffol, hiddenPos(st.Pos), 0)
+							ffolHidden = true
+						}
+					} else {
+						if ffolHidden {
+							ffolHidden, ffolTrail = false, trail{}
+						}
+						ffolTrail.push(fpos, fyaw)
+						if p, y, ok := ffolTrail.behind(); ok {
+							wr.PlaceGhost(ffol, p, y)
+						}
+						a := uint16(2)
+						if fanim == 4 || fanim == 5 {
+							a = fanim
+						} else if runAnims[fanim] {
+							a = 5
+						}
+						if a != ffolAnim && time.Since(ffolAnimTry) > time.Second {
+							ffolAnimTry = time.Now()
+							if err := wr.SetAnim(ffol, a); err == nil {
+								ffolAnim = a
+							}
+						}
+					}
 				}
 			}
 		}

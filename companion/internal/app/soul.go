@@ -25,13 +25,13 @@ type soulState struct {
 	block     string          // dernière ligne SLBLOCK envoyée au pilote
 	guard     string          // dernière ligne SLGUARD envoyée au plugin (détours du jeu, COOP_SOULLINK_CROCHETS=1)
 	refusedAt map[uint32]time.Time
-	over      *bool           // run terminé déjà annoncé (nil = pas encore initialisé)
-	bt        *slBattle       // combat en cours (BATTLE du pilote)
-	btEnd     time.Time       // fin du dernier combat
-	lastCatch time.Time       // dernière capture notée (équipe ou PC)
-	randSeed  string          // graine et options du randomiseur déjà demandées
-	window    string          // dernier état envoyé à la fenêtre
-	resumed   bool            // run d'une session précédente repris par le joueur (fenêtre)
+	over      *bool     // run terminé déjà annoncé (nil = pas encore initialisé)
+	bt        *slBattle // combat en cours (BATTLE du pilote)
+	btEnd     time.Time // fin du dernier combat
+	lastCatch time.Time // dernière capture notée (équipe ou PC)
+	randSeed  string    // graine et options du randomiseur déjà demandées
+	window    string    // dernier état envoyé à la fenêtre
+	resumed   bool      // run d'une session précédente repris par le joueur (fenêtre)
 	// Règle des paires : depuis quand chaque Pokémon est séparé de son partenaire, séparations déjà
 	// annoncées, Pokémon à tenir à 0 PV (strict, après le délai de grâce).
 	apartSince  map[uint32]time.Time
