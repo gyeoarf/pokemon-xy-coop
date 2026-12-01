@@ -16,7 +16,8 @@ import (
 // Une espèce d'origine est toujours remplacée par la même (les deux fichiers restent d'accord), et deux
 // espèces d'origine différentes jamais par la même (pas deux fossiles identiques). Les six starters (ceux
 // de Kalos puis de Kanto) sont pris parmi les formes de base qui évoluent deux fois quand cette liste est
-// donnée. Xerneas et Yveltal (716, 717), liés à l'histoire, ne changent pas. Niveaux, objets et
+// donnée. Xerneas et Yveltal (716, 717), liés à l'histoire, ne changent pas sauf avec l'option
+// « histoire » (pas encore essayée en jeu : la scène montre encore leur modèle). Niveaux, objets et
 // chromatique gardés ; forme 0.
 const (
 	FieldCRO  = "DllField.cro"
@@ -30,16 +31,17 @@ var storyLegend = map[uint16]bool{716: true, 717: true}
 
 // giftPicker : tirage sans doublon, dans l'ordre où les espèces d'origine sont vues.
 type giftPicker struct {
-	pl   *pools
-	seed uint64
-	got  map[uint16]uint16
-	used map[uint16]bool
+	pl    *pools
+	seed  uint64
+	story bool // Xerneas et Yveltal tirés aussi
+	got   map[uint16]uint16
+	used  map[uint16]bool
 }
 
 // pos : place du don dans les tables (clé du tirage, plutôt que l'espèce d'origine : X et Y ne
 // diffèrent que par quelques espèces, aux mêmes places).
 func (g *giftPicker) get(orig uint16, pool []uint16, pos int) uint16 {
-	if storyLegend[orig] {
+	if storyLegend[orig] && !g.story {
 		return orig
 	}
 	if v, ok := g.got[orig]; ok {
@@ -69,7 +71,7 @@ func RandomizeGifts(field, sel []byte, seed uint64, o Options, stages map[uint16
 			sp = append(sp, s)
 		}
 	}
-	g := &giftPicker{pl: pl, seed: seed, got: map[uint16]uint16{}, used: map[uint16]bool{}}
+	g := &giftPicker{pl: pl, seed: seed, story: o.Story, got: map[uint16]uint16{}, used: map[uint16]bool{}}
 	if len(field) < giftOff+giftN*giftSize || string(field[0x80:0x84]) != "CRO0" {
 		return nil, nil, 0, errors.New("DllField.cro inattendu")
 	}

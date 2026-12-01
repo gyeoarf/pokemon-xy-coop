@@ -117,6 +117,32 @@ func TestGiftsSameForXAndY(t *testing.T) {
 	}
 }
 
+func TestGiftsStoryOption(t *testing.T) {
+	field := make([]byte, giftOff+giftN*giftSize+16)
+	copy(field[0x80:], "CRO0")
+	for i := 0; i < giftN; i++ {
+		binary.LittleEndian.PutUint16(field[giftOff+i*giftSize:], uint16(600+i))
+	}
+	binary.LittleEndian.PutUint16(field[staticOff:], 716)
+	sel := make([]byte, 0x400)
+	binary.LittleEndian.PutUint32(sel[0xB8:], 0x40)
+	for k := 0; k < 6; k++ {
+		binary.LittleEndian.PutUint16(sel[0x50+k*0x54:], uint16(600+k))
+	}
+	f, _, _, err := RandomizeGifts(field, sel, 3, Options{}, nil, nil)
+	if err != nil || binary.LittleEndian.Uint16(f[staticOff:]) != 716 {
+		t.Fatalf("sans option, Xerneas doit rester : %v", err)
+	}
+	o, _ := ParseOptions("starters,histoire")
+	f, _, _, _ = RandomizeGifts(field, sel, 3, o, nil, nil)
+	if v := binary.LittleEndian.Uint16(f[staticOff:]); v == 716 || legendary[v] {
+		t.Fatalf("option histoire : Xerneas devenu %d", v)
+	}
+	if o.String() != "starters,histoire" {
+		t.Fatalf("options : %s", o.String())
+	}
+}
+
 func TestGifts(t *testing.T) {
 	field := make([]byte, giftOff+giftN*giftSize+16)
 	copy(field[0x80:], "CRO0")
