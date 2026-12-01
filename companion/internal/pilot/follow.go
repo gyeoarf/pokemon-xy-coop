@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -374,4 +375,28 @@ func railModeName() string {
 		return "derriere"
 	}
 	return railMode
+}
+
+// buildRev : commit du dépôt dont ce programme a été construit (« ? » si inconnu), pour savoir dans un
+// journal quel code tournait.
+func buildRev() string {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "?"
+	}
+	rev, mod := "?", ""
+	for _, s := range bi.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+			if len(rev) > 7 {
+				rev = rev[:7]
+			}
+		case "vcs.modified":
+			if s.Value == "true" {
+				mod = " modifié"
+			}
+		}
+	}
+	return rev + mod
 }

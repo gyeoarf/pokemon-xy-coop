@@ -146,6 +146,7 @@ type PlayerState struct {
 	Rail bool    // position de l'emplacement sur un rail (extérieur d'Illumis) : Pos vient de l'acteur
 	// RailData : fiches de rail de l'emplacement du héros ([+0x64, +0x114), voir RailOf), nil hors rail.
 	RailData []byte
+	RailID   uint32 // u32 brut en +0xEC (identifiant du rail sur un rail), pour le diagnostic
 }
 
 func u32(b []byte) uint32 { return binary.LittleEndian.Uint32(b) }
@@ -240,6 +241,7 @@ func (c *Client) Player(player Slot) (PlayerState, error) {
 	// Position seulement : le mode rail se décide sur les fiches (RailOf), pas sur un écart de positions
 	// qui peut aussi venir d'un passage de porte.
 	st.Pos, _ = worldPos(st.Pos, a)
+	st.RailID = u32(sb[0xEC-RailStart:])
 	if r := RailOf(sb[:RailEnd-RailStart]); r != nil {
 		// Sur un rail : la position dans le monde est en +0x114 (calculée par le jeu, égale à la
 		// translation de la matrice de l'acteur ; relevé du Mac le 01/12).

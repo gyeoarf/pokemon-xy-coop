@@ -162,7 +162,7 @@ func run(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	lg.Printf("jeu %016X trouvé dans Azahar", tid)
+	lg.Printf("jeu %016X trouvé dans Azahar (pilote %s)", tid, buildRev())
 
 	var mu sync.Mutex
 	var buf []sample
@@ -328,7 +328,7 @@ func run(ctx context.Context, o Options) error {
 	var folHidden bool            // caché pendant le Surf, le vélo ou une monture
 	var folLand time.Time         // retour à pied (fin du Surf…) : il ressort après landDelay
 	animSeen := map[uint16]bool{} // animations inconnues du héros déjà notées dans le journal
-	railSaid := false             // rues d'Illumis déjà signalées dans le journal (une fois par carte)
+	railSaid := ""                // zone et mode rail déjà écrits dans le journal (une fois par carte)
 	var folRail bool              // suiveur créé dans une rue à rails (placé par fiches de rail)
 	var folRails railTrail        // chemin du héros sur les rails
 	folFails := 0
@@ -469,7 +469,7 @@ func run(ctx context.Context, o Options) error {
 			// Nouvelle carte : nouvel essai tout de suite (sans attendre 5 s depuis l'essai de l'ancienne
 			// carte : derrière une porte franchie toutes les 3-5 s, il n'était presque jamais recréé).
 			haveFol, folTrail, folFails, folAnim, folHidden, folTry = false, trail{}, 0, 0, false, time.Time{}
-			railSaid = false
+			railSaid = ""
 			if o.FieldModels != nil && !gateRefused {
 				if err := wr.InstallGate(); err == nil {
 					for _, s := range sl {
@@ -619,10 +619,15 @@ func run(ctx context.Context, o Options) error {
 					}
 				}
 			}
-			if st.Rail && !railSaid {
+			if k := fmt.Sprint(st.Zone, st.Rail); k != railSaid {
 				// Rues d'Illumis (rail) : suiveur et ami placés par fiches de rail (essai S1 du Mac, 01/12).
-				railSaid = true
-				lg.Printf("rues d'Illumis : personnages placés sur les rails du jeu (suiveur : %s)", railModeName())
+				// Écrit à chaque zone, avec la valeur lue, pour le diagnostic.
+				railSaid = k
+				if st.Rail {
+					lg.Printf("zone %d : rues à rails, personnages placés sur les rails du jeu (rail %08X, suiveur : %s)", st.Zone, st.RailID, railModeName())
+				} else {
+					lg.Printf("zone %d : pas de rail (+0xEC = %08X)", st.Zone, st.RailID)
+				}
 			}
 			if haveFol && folRail != st.Rail && wr.Calm(player) == nil {
 				// Passage entre rue à rails et sol ordinaire sans changement de carte : recréé dans le
