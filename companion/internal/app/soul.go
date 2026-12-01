@@ -9,6 +9,7 @@ import (
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gametext"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/randomizer"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/soullink"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
@@ -590,7 +591,11 @@ func (p *Player) applyRandom(seed uint64, opts string) {
 		p.Log.Printf("Randomiseur : %v", err)
 		p.showChat("Randomiseur impossible : "+err.Error(), true)
 	case changed:
-		p.Log.Printf("Randomiseur : rencontres sauvages tirées pour ce run et posées pour Azahar")
-		p.showChat("Pokemon sauvages aleatoires prets : fermez le jeu dans Azahar et relancez-le", true)
+		what := "rencontres sauvages tirées"
+		if o, err := randomizer.ParseOptions(opts); err == nil && o.NoWild {
+			what = "tirage posé (" + o.Describe() + ")"
+		}
+		p.Log.Printf("Randomiseur : %s pour ce run, prêt pour Azahar", what)
+		p.showChat("Tirage aleatoire pret : fermez le jeu dans Azahar et relancez-le", true)
 	}
 }

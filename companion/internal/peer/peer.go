@@ -4,6 +4,7 @@ package peer
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -125,7 +126,16 @@ func (c *Client) Emit(kind string, data any) proto.Event {
 	return ev
 }
 
-// Run se connecte et se reconnecte jusqu'à l'annulation de ctx.
+// RejectedError : l'hôte a refusé la connexion.
+type RejectedError struct{ proto.Reject }
+
+func (e *RejectedError) Error() string { return "refusé : " + e.Message }
+
+// Final : refus qui ne changera pas en réessayant (versions différentes).
+func (e *RejectedError) Final() bool { return e.Code == "version" || e.Code == "app" }
+
+// Run se connecte et se reconnecte jusqu'à l'annulation de ctx, ou jusqu'à un refus définitif de l'hôte
+// (versions différentes : réessayer ne changerait rien).
 func (c *Client) Run(ctx context.Context) {
 	backoff := time.Second
 	for ctx.Err() == nil {
@@ -136,6 +146,10 @@ func (c *Client) Run(ctx context.Context) {
 		}
 		if c.CB.OnDisconnected != nil {
 			c.CB.OnDisconnected(err)
+		}
+		var rej *RejectedError
+		if errors.As(err, &rej) && rej.Final() {
+			return
 		}
 		if time.Since(start) > 30*time.Second {
 			backoff = time.Second
@@ -218,7 +232,7 @@ func (c *Client) session(ctx context.Context) error {
 			if c.CB.OnReject != nil {
 				c.CB.OnReject(r)
 			}
-			return fmt.Errorf("refusé : %s", r.Message)
+			return &RejectedError{r}
 		case proto.TPong:
 			var p proto.Pong
 			json.Unmarshal(env.Body, &p)

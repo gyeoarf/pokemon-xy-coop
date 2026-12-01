@@ -135,3 +135,28 @@ func TestAppVersionMismatchIsRejected(t *testing.T) {
 		ws.CloseNow()
 	}
 }
+
+// Un compagnon refusé pour une autre version s'arrête au lieu de réessayer en boucle.
+func TestRunStopsOnFinalReject(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	quiet := log.New(io.Discard, "", 0)
+	hj, _ := journal.Open("")
+	h := hub.New("host", hj, quiet)
+	h.App = "coop/0.9.20"
+	addr, _ := h.Listen(ctx, "127.0.0.1:0")
+	j, _ := journal.Open("")
+	var rejects atomic.Int32
+	c := &Client{URL: "ws://" + addr + "/ws", Journal: j, Log: quiet, Hello: proto.Hello{App: "coop/0.9.19", PeerID: "Z", Name: "Z"}}
+	c.CB.OnReject = func(proto.Reject) { rejects.Add(1) }
+	done := make(chan struct{})
+	go func() { c.Run(ctx); close(done) }()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatal("Run réessaie encore après un refus de version")
+	}
+	if rejects.Load() != 1 {
+		t.Fatalf("%d refus", rejects.Load())
+	}
+}

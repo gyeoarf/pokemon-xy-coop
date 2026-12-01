@@ -1,0 +1,47 @@
+// Essais de la page de la fenêtre Coop X/Y, sans Wails (fonctions Go simulées) : node ui-test.js
+// (Playwright requis). Vérifie le formulaire du Soul Link, la seconde confirmation, les icônes et le refus.
+const { chromium } = require('playwright');
+const assert = (c, m) => { if (!c) { console.log('ÉCHEC', m); process.exitCode = 1; } else console.log('ok', m); };
+const base = {version:"0.9.20",azaharTrouve:true,rpc:true,plugins:true,pluginInstalle:true,pluginDispo:true,pluginAJour:true,jeu:"/x/X.3ds",jeuNom:"X.3ds",langue:"fr",pseudo:"T",pret:true,enCours:true,mode:"invite",journal:[],jeuxRecents:[]};
+const soul = {actif:true,ami:"Léa",paires:[{lieu:"Route 2",moi:"A",ami:"B",moiEsp:1,amiEsp:4,etat:"ok"}]};
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+async function page(b, st) {
+  const p = await b.newPage({ viewport: { width: 760, height: 720 } });
+  await p.addInitScript(([st, png]) => {
+    window.appels = [];
+    window.runtime = { EventsOn(n, f) { (window.ev = window.ev || {})[n] = f; } };
+    const A = { Etat: async () => st, NouveauRun: async (o) => { appels.push(o); }, Icones: async (l) => Object.fromEntries(l.map(x => [x, png])) };
+    window.go = { main: { App: A } };
+  }, [st, PNG]);
+  p.on('pageerror', e => { console.log('ERREUR JS', e.message); process.exitCode = 1; });
+  await p.goto('file://' + (process.argv[2] || require("path").join(__dirname, "../frontend/index.html"))); await p.waitForTimeout(300);
+  return p;
+}
+(async () => {
+  const b = await chromium.launch();
+  // 1) dresseurs seuls, sans Soul Link en cours : un seul clic suffit
+  let p = await page(b, {...base, soul:{actif:false}});
+  await p.click('#b-run'); await p.click('#seg-alea [data-v=identique]'); await p.click('[data-k=sauvages]'); await p.click('[data-k=dresseurs]');
+  await p.click('#b-creer'); await p.waitForTimeout(100);
+  let a = await p.evaluate(() => appels);
+  assert(a.length === 1 && a[0].aleatoire === "identique" && a[0].sauvages === false && a[0].dresseurs === true, "dresseurs seuls envoyés : " + JSON.stringify(a[0]));
+  // clic sur le « i » d'une case : ne la coche pas
+  await p.click('#b-run'); const avant = await p.evaluate(() => run.objets);
+  await p.click('[data-k=objets] .info'); assert(avant === await p.evaluate(() => run.objets), "le « i » ne coche pas la case");
+  await p.close();
+  // 2) Recommencer : seconde confirmation
+  p = await page(b, {...base, soul});
+  await p.waitForTimeout(200);
+  assert(await p.isVisible('img.ico'), "icônes affichées (Icones appelé)");
+  await p.click('#b-run'); await p.click('#b-creer');
+  assert(await p.isVisible('#confirme') && (await p.evaluate(() => appels.length)) === 0, "confirmation demandée, rien envoyé");
+  await p.click('#b-non'); assert(!(await p.isVisible('#form-run')) && (await p.evaluate(() => appels.length)) === 0, "« Non » ne change rien");
+  await p.click('#b-run'); await p.click('#b-creer'); await p.click('#b-oui'); await p.waitForTimeout(100);
+  assert((await p.evaluate(() => appels.length)) === 1, "« Oui, recommencer » envoie");
+  await p.close();
+  // 3) refus de l'hôte
+  p = await page(b, {...base, refus:true, alerte:"Pas la même version de Coop X/Y : l'hôte a 0.9.20, vous 0.9.19.", soul:{actif:false}});
+  assert(await p.isVisible('#alerte') && (await p.textContent('#etat-partie')) === "Connexion refusée." && !(await p.isVisible('#soul')), "refus : bandeau, « Connexion refusée », pas de Soul Link");
+  await p.close();
+  await b.close();
+})();
