@@ -134,13 +134,13 @@ func TestPrepareConverted(t *testing.T) {
 	g := &fakeRAM{table: []uint16{1, 0x1009, 0x1800}, resident: map[uint16]bool{1: true, 0x1009: true, 0x1800: true}}
 	nolog := func(string, ...any) {}
 	// 0x1801 voulu : 0x1800 est libéré, sa place (2) est réutilisée.
-	at, ok, _, err := prepareConverted(g, cost, 0x1801, 2<<20, nolog)
+	at, ok, _, err := prepareConverted(g, cost, 0x1801, 2<<20, true, nolog)
 	if err != nil || !ok || at != 2 || len(g.unloaded) != 1 || g.unloaded[0] != 0x1800 {
 		t.Fatalf("at=%d ok=%v unloaded=%v err=%v", at, ok, g.unloaded, err)
 	}
 	g.table[2], g.resident[0x1801] = 0x1801, true // LoadModelAt
 	// Le même encore : déjà chargé, rien à libérer.
-	if at, ok, _, _ := prepareConverted(g, cost, 0x1801, 2<<20, nolog); at != -1 || !ok || len(g.unloaded) != 1 {
+	if at, ok, _, _ := prepareConverted(g, cost, 0x1801, 2<<20, true, nolog); at != -1 || !ok || len(g.unloaded) != 1 {
 		t.Fatalf("déjà chargé : at=%d ok=%v", at, ok)
 	}
 	// Retour à un modèle du jeu : 0x1801 libéré, son entrée reste écrite.
@@ -155,20 +155,28 @@ func TestPrepareConverted(t *testing.T) {
 	}
 	// 0x1801 de nouveau : son entrée périmée est rechargée sur place (pas prise pour chargée).
 	g.table = append(g.table, 0x1802) // une autre entrée périmée après
-	if at, ok, used, _ := prepareConverted(g, cost, 0x1801, 2<<20, nolog); at != 2 || !ok || used != 0 {
+	if at, ok, used, _ := prepareConverted(g, cost, 0x1801, 2<<20, true, nolog); at != 2 || !ok || used != 0 {
 		t.Fatalf("entrée périmée : at=%d ok=%v used=%d", at, ok, used)
 	}
 	// Un nouveau modèle : première entrée périmée.
-	if at, _, _, _ := prepareConverted(g, cost, 0x1800, 2<<20, nolog); at != 2 {
+	if at, _, _, _ := prepareConverted(g, cost, 0x1800, 2<<20, true, nolog); at != 2 {
 		t.Fatalf("nouveau modèle : at=%d", at)
 	}
 	// Trop gros : refusé, rien chargé.
-	if _, ok, _, _ := prepareConverted(g, cost, 0x1803, 2<<20, nolog); ok {
+	if _, ok, _, _ := prepareConverted(g, cost, 0x1803, 2<<20, true, nolog); ok {
 		t.Fatal("modèle trop gros accepté")
+	}
+	// Sans libération : rien n'est déchargé, la mémoire compte tout ce qui est chargé.
+	g3 := &fakeRAM{table: []uint16{1, 0x1800, 0x1801}, resident: map[uint16]bool{1: true, 0x1800: true, 0x1801: true}}
+	if at, ok, used, _ := prepareConverted(g3, cost, 0x1802, 2<<20, false, nolog); ok || at != -1 || used != 1700<<10 || len(g3.unloaded) != 0 {
+		t.Fatalf("sans libération : at=%d ok=%v used=%d unloaded=%v", at, ok, used, g3.unloaded)
+	}
+	if _, ok, _, _ := prepareConverted(g3, cost, 0x1800, 2<<20, false, nolog); !ok {
+		t.Fatal("modèle déjà chargé refusé sans libération")
 	}
 	// Table sans entrée convertie : ajout.
 	g2 := &fakeRAM{table: []uint16{1}, resident: map[uint16]bool{1: true}}
-	if at, ok, _, _ := prepareConverted(g2, cost, 0x1802, 2<<20, nolog); at != -1 || !ok {
+	if at, ok, _, _ := prepareConverted(g2, cost, 0x1802, 2<<20, true, nolog); at != -1 || !ok {
 		t.Fatalf("ajout : at=%d ok=%v", at, ok)
 	}
 }

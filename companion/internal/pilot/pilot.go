@@ -45,6 +45,8 @@ type Options struct {
 	FollowerForms map[uint32]uint16
 	// FollowerCost : mémoire occupée par chaque modèle converti (garde-fou contre le gel du jeu).
 	FollowerCost map[uint16]int
+	// FollowerRelease : libérer le modèle converti précédent (essais seulement : le jeu peut geler après).
+	FollowerRelease bool
 	// FollowerBudget : mémoire permise aux modèles convertis (0 : FollowerBudget du paquet).
 	FollowerBudget int
 	Log            *log.Logger
@@ -456,7 +458,7 @@ func Run(ctx context.Context, o Options) error {
 					wr.DestroyGhost(fol)
 				}
 				haveFol, folAnim = false, 0
-				if _, c := o.FollowerCost[folModel]; c && want != folModel {
+				if _, c := o.FollowerCost[folModel]; c && want != folModel && o.FollowerRelease {
 					relPending, relSlot, relSince = true, fol, time.Now()
 				}
 			}
@@ -484,12 +486,12 @@ func Run(ctx context.Context, o Options) error {
 					}
 					var used int
 					var err error
-					at, fits, used, err = prepareConverted(wr, o.FollowerCost, want, budget, lg.Printf)
+					at, fits, used, err = prepareConverted(wr, o.FollowerCost, want, budget, o.FollowerRelease, lg.Printf)
 					if err != nil {
 						fits = false
 						lg.Printf("Pokémon qui suit : table des modèles illisible : %v", err)
 					} else if !fits {
-						why := fmt.Sprintf("modèle %04X pas chargé : plus assez de mémoire sur cette carte (%d Ko déjà pris)", want, used>>10)
+						why := fmt.Sprintf("modèle %04X pas chargé : plus assez de mémoire sur cette carte (%d Ko déjà pris) ; il reviendra après un changement de zone", want, used>>10)
 						if why != memWhy {
 							memWhy = why
 							lg.Printf("Pokémon qui suit : %s", why)

@@ -114,8 +114,10 @@ func convertedFits(loaded []uint16, cost map[uint16]int, want uint16, budget int
 	return used+size(want) <= budget, used
 }
 
-// Modèles convertis : coop libère ceux qu'il a chargés dès que le Pokémon de tête change (déchargement
-// relevé par le fil du Mac le 01/12). Une entrée de la table de la carte dont le modèle a été déchargé
+// Modèles convertis : coop peut libérer ceux qu'il a chargés quand le Pokémon de tête change (déchargement
+// relevé par le fil du Mac le 01/12). COUPÉ PAR DÉFAUT : même 2 s après la destruction de l'acteur, le
+// jeu garde parfois une référence au modèle libéré (lectures à l'adresse 0 depuis 0x3CF278, 0x16861C) et
+// gèle au combat suivant. Sans libération, seul le garde-fou mémoire s'applique. Une entrée de la table de la carte dont le modèle a été déchargé
 // y reste écrite (les fiches du jeu pointent sur la table : rien n'est déplacé) ; elle sert au modèle
 // suivant. « Chargé » se lit dans le gestionnaire de ressources, pas dans la table.
 
@@ -151,9 +153,12 @@ func releaseConverted(g modelRAM, cost map[uint16]int, keep uint16, logf func(st
 // prepareConverted, avant de charger le modèle converti want : décharge les autres modèles convertis,
 // vérifie la mémoire, et choisit la place : -1 si want est déjà chargé ou s'il faut ajouter une entrée,
 // sinon l'index d'une entrée de modèle converti déchargé (la sienne d'abord).
-func prepareConverted(g modelRAM, cost map[uint16]int, want uint16, budget int, logf func(string, ...any)) (int, bool, int, error) {
-	if err := releaseConverted(g, cost, want, logf); err != nil {
-		return -1, false, 0, err
+// Sans release, rien n'est déchargé : seule la mémoire est vérifiée.
+func prepareConverted(g modelRAM, cost map[uint16]int, want uint16, budget int, release bool, logf func(string, ...any)) (int, bool, int, error) {
+	if release {
+		if err := releaseConverted(g, cost, want, logf); err != nil {
+			return -1, false, 0, err
+		}
 	}
 	table, err := g.LoadedModels()
 	if err != nil {

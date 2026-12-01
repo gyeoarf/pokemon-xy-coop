@@ -282,7 +282,7 @@ func (o pilotOpts) start(ctx context.Context, bridge bool, link string) {
 				lg.Printf("Pokémon qui suit : %d formes converties prêtes", len(forms))
 			}
 		}
-		if err := pilot.Run(ctx, pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, FieldModels: models, FollowerForms: forms, FollowerCost: costs, FollowerBudget: budget, Log: lg}); err != nil && ctx.Err() == nil {
+		if err := pilot.Run(ctx, pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, FieldModels: models, FollowerForms: forms, FollowerCost: costs, FollowerBudget: budget, FollowerRelease: os.Getenv("COOP_SUIVEUR_LIBERER") == "1", Log: lg}); err != nil && ctx.Err() == nil {
 			lg.Printf("pilote arrêté : %v", err)
 		}
 	}()
