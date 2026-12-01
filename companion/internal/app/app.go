@@ -59,6 +59,7 @@ func peerIDIn(dir string) string {
 }
 
 type Player struct {
+	started    time.Time // lancement : un run Soul Link plus ancien attend d'être repris (fenêtre)
 	Name       string
 	URL        string
 	UseBridge  bool
@@ -167,6 +168,7 @@ func (p *Player) status() {
 }
 
 func (p *Player) Run(ctx context.Context) error {
+	p.started = time.Now()
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	dir := p.Dir
@@ -673,6 +675,10 @@ func (p *Player) command(c string) {
 		fmt.Println(p.soulLinkStatus())
 	case "soullink continuer", "sl continuer":
 		fmt.Println(p.soulContinue())
+	case "soullink reprendre", "sl reprendre":
+		fmt.Println(p.soulResume())
+	case "soullink arreter", "soullink arrêter", "sl arreter", "sl arrêter":
+		fmt.Println(p.soulStop())
 	case "soullink rate", "sl rate", "soullink raté", "sl raté":
 		fmt.Println(p.soulLinkMiss())
 	case "aide", "help", "?":

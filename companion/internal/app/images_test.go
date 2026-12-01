@@ -6,6 +6,9 @@ import (
 	"image/color"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/soullink"
 )
 
 func TestImageLines(t *testing.T) {
@@ -67,5 +70,21 @@ func TestWrapNote(t *testing.T) {
 	}
 	if got := wrapNote(strings.Repeat("mot ", 60), px); len(got) != 1 {
 		t.Fatal("trop long pour trois lignes : texte laissé entier (notification simple)")
+	}
+}
+
+func TestPausedOldRun(t *testing.T) {
+	p := &Player{Window: true, started: time.Now()}
+	old := &soullink.Run{ID: "r", Created: time.Now().Add(-time.Hour).UnixMilli()}
+	fresh := &soullink.Run{ID: "s", Created: time.Now().Add(time.Second).UnixMilli()}
+	if !p.paused(old) || p.paused(fresh) {
+		t.Fatal("un run d'avant le lancement attend d'être repris, pas un run neuf")
+	}
+	p.sl.resumed = true
+	if p.paused(old) {
+		t.Fatal("repris")
+	}
+	if (&Player{started: time.Now()}).paused(old) {
+		t.Fatal("sans la fenêtre, pas de pause (terminal)")
 	}
 }

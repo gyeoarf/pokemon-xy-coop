@@ -10,7 +10,7 @@ async function page(b, st) {
   await p.addInitScript(([st, png]) => {
     window.appels = [];
     window.runtime = { EventsOn(n, f) { (window.ev = window.ev || {})[n] = f; } };
-    const A = { Etat: async () => st, NouveauRun: async (o) => { appels.push(o); }, Icones: async (l) => Object.fromEntries(l.map(x => [x, png])) };
+    const A = { Etat: async () => st, NouveauRun: async (o) => { appels.push(o); }, ArreterRun: async () => { appels.push("arreter"); }, ReprendreRun: async () => { appels.push("reprendre"); }, Icones: async (l) => Object.fromEntries(l.map(x => [x, png])) };
     window.go = { main: { App: A } };
   }, [st, PNG]);
   p.on('pageerror', e => { console.log('ERREUR JS', e.message); process.exitCode = 1; });
@@ -39,7 +39,16 @@ async function page(b, st) {
   await p.click('#b-run'); await p.click('#b-creer'); await p.click('#b-oui'); await p.waitForTimeout(100);
   assert((await p.evaluate(() => appels.length)) === 1, "« Oui, recommencer » envoie");
   await p.close();
-  // 3) refus de l'hôte
+  // 3) vieux Soul Link en pause : Reprendre, Arrêter en deux clics
+  p = await page(b, {...base, soul: {...soul, pause: true, cree: "30/11 22:45"}});
+  assert(await p.isVisible('#soul-pause'), "Soul Link d'avant le lancement : en pause, à reprendre");
+  await p.click('#b-arreter-sl'); assert((await p.evaluate(() => appels.length)) === 0, "« Arrêter » demande un second clic");
+  await p.click('#b-arreter-sl'); await p.waitForTimeout(50);
+  assert((await p.evaluate(() => appels[0])) === "arreter", "second clic : arrêté");
+  await p.click('#b-reprendre'); await p.waitForTimeout(50);
+  assert((await p.evaluate(() => appels[1])) === "reprendre", "« Reprendre »");
+  await p.close();
+  // 4) refus de l'hôte
   p = await page(b, {...base, refus:true, alerte:"Pas la même version de Coop X/Y : l'hôte a 0.9.20, vous 0.9.19.", soul:{actif:false}});
   assert(await p.isVisible('#alerte') && (await p.textContent('#etat-partie')) === "Connexion refusée." && !(await p.isVisible('#soul')), "refus : bandeau, « Connexion refusée », pas de Soul Link");
   await p.close();

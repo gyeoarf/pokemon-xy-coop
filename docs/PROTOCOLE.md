@@ -199,6 +199,9 @@ Soul Link automatique (0.9.10, règles choisies par l'organisateur le 30/11) :
   mélange se fait dans chaque liste, entre objets de même taille compressée (scripts de taille identique),
   et la recompression doit redonner exactement le script d'origine. `COOP_OBJETS_ESSAI=identite` réécrit
   les scripts sans rien changer (contrôle).
+- Reprise (0.9.20, fenêtre seulement) : un run créé avant le lancement de coop est en pause (`pause`,
+  `cree` dans `@soullink`) : rien n'est noté ni bloqué (SLBLOCK vide) avant `/soullink reprendre` ;
+  `/soullink arreter` émet `sl_stop` (plus de run en cours, pour les deux joueurs).
 - Versions (0.9.20) : l'hôte refuse (reject « app ») un hello dont `app` diffère du sien ; la fenêtre
   reçoit `@refus <texte>` (bandeau, partie « refusée »). Plugin connecté avec un jeu autre que la 1.0
   (version de titre ≠ 0) : `@alerte <texte>` et notification en jeu. État Soul Link pour la fenêtre :

@@ -226,6 +226,10 @@ svg { width: 20px; height: 20px; }
           <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
         </button>
       </div>
+      <div class="confirme cache" id="soul-pause" style="margin:0 0 14px">
+        <p id="soul-pause-t"></p>
+        <div class="rangee"><button class="rouge" id="b-reprendre">Reprendre</button><button id="b-arreter-sl">Arrêter</button></div>
+      </div>
       <div class="bandeau cache" id="soul-fin"><span class="rond">!</span><span id="soul-fin-t"></span><button id="b-continuer">Continuer quand même</button></div>
       <div id="soul-etat"></div>
       <div class="hors cache" id="soul-hors"></div>
@@ -280,6 +284,7 @@ svg { width: 20px; height: 20px; }
 <script>
 const $ = (id) => document.getElementById(id);
 const go = () => window.go.main.App;
+let arretConfirme = false; // « Arrêter » demande un second clic
 const icones = {}, demandees = new Set(); // icônes des Pokémon, lues dans le jeu du joueur
 let etat = null, soul = null, assistant = false, etape = 0, choisirEnCours = false;
 const ETAPES = ["pseudo", "azahar", "plugin", "jeu", "fin"];
@@ -432,6 +437,11 @@ function afficherSoul(s) {
   $("soul-hors").classList.toggle("cache", !hors.length);
   $("soul-hors").innerHTML = hors.length ? "Ne combattent plus : " + esc(hors.join(", ")) +
     '<i class="info" data-info="Leur partenaire est tombé : ils sont mis à 0 PV dès que vous marchez."></i>' : "";
+  const pause = actif && !!s.pause;
+  $("soul-pause").classList.toggle("cache", !pause);
+  if (pause) $("soul-pause-t").innerHTML = `<b>Soul Link du ${esc(s.cree || s.nom || "")} en pause.</b> Rien n'est noté ni bloqué tant que vous ne le reprenez pas.`;
+  if (!pause) arretConfirme = false;
+  $("b-arreter-sl").textContent = arretConfirme ? "Oui, arrêter pour vous deux" : "Arrêter";
   $("soul-fin").classList.toggle("cache", !(actif && s.termine));
   $("soul-fin-t").textContent = actif && s.termine ? "Soul Link terminé : " + (s.fin || "une équipe est K.O.") : "";
   $("b-run").textContent = actif ? "Recommencer" : "Commencer un Soul Link";
@@ -509,6 +519,12 @@ document.addEventListener("mouseover", (ev) => {
 });
 document.addEventListener("click", (ev) => { if (ev.target.closest && ev.target.closest(".info")) ev.stopPropagation(); }, true);
 function afficherAlerte(t) { $("alerte").classList.toggle("cache", !t); $("alerte-t").textContent = t || ""; }
+$("b-reprendre").onclick = async () => { try { await appel("ReprendreRun"); toast("Soul Link repris"); } catch (e) {} };
+$("b-arreter-sl").onclick = async () => {
+  if (!arretConfirme) { arretConfirme = true; afficherSoul(soul); return; }
+  arretConfirme = false;
+  try { await appel("ArreterRun"); toast("Soul Link arrêté"); } catch (e) {}
+};
 $("b-continuer").onclick = async () => { try { await appel("ContinuerRun"); } catch (e) {} };
 $("b-retirer").onclick = async () => { try { const t = await appel("RetirerAleatoire"); toast(t || "Jeu normal : relancez le jeu."); } catch (e) {} };
 

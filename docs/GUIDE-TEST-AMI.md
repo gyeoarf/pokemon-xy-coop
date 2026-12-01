@@ -20,7 +20,9 @@ Pokémon sauvages, dresseurs, starters et gifts, objets, CT ; espèces ; règles
 survol explique chaque choix), puis « Commencer avec <ami> ». Les dresseurs peuvent être tirés sans
 toucher aux Pokémon sauvages (option « sans-sauvages » en commande). « Recommencer » remplace un Soul Link en cours, après une
 seconde confirmation. La carte montre les paires liées, lieu par lieu : votre Pokémon et celui de l'ami avec
-leur icône (lue dans votre jeu), en vie, en attente ou perdus et ceux qui ne combattent plus. Les rencontres ratées (fuite, K.O.) sont notées seules ;
+leur icône (lue dans votre jeu), en vie, en attente ou perdus et ceux qui ne combattent plus. Au lancement suivant, un Soul Link déjà commencé est en pause : rien n'est noté ni mis à 0 PV tant que
+vous n'avez pas cliqué « Reprendre » (ou « Arrêter », en deux clics, pour vous deux) : un vieux run
+d'essai oublié ne touche donc pas à votre équipe. Les rencontres ratées (fuite, K.O.) sont notées seules ;
 le bouton « ⋯ » garde deux secours : noter une rencontre ratée à la main, revenir au jeu normal.
 Les annonces s'affichent aussi en jeu, dans les fenêtres du jeu (jusqu'à trois lignes).
 

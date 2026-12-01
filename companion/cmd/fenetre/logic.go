@@ -519,6 +519,12 @@ func (a *App) NouveauRun(o RunOptions) error { return a.Envoyer(commandeRun(o)) 
 // RencontreRatee note une rencontre ratée sur la carte où vous êtes.
 func (a *App) RencontreRatee() error { return a.Envoyer("/soullink rate") }
 
+// ReprendreRun reprend le Soul Link d'une session précédente (en pause au lancement).
+func (a *App) ReprendreRun() error { return a.Envoyer("/soullink reprendre") }
+
+// ArreterRun arrête le Soul Link en cours (pour les deux joueurs).
+func (a *App) ArreterRun() error { return a.Envoyer("/soullink arreter") }
+
 // ContinuerRun poursuit un run terminé.
 func (a *App) ContinuerRun() error { return a.Envoyer("/soullink continuer") }
 

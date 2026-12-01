@@ -231,3 +231,23 @@ func TestSeedFor(t *testing.T) {
 		t.Fatal("une graine par joueur")
 	}
 }
+
+func TestStop(t *testing.T) {
+	g := &gen{}
+	evs := []proto.Event{g.ev("A", KindRun, RunData{Run: "r", Players: []string{"A", "B"}})}
+	if r := Build(evs); r.Last != "r" || r.Runs["r"].Created != evs[0].At {
+		t.Fatalf("run : %+v", r)
+	}
+	evs = append(evs, g.ev("C", KindStop, MonRef{Run: "r"}))
+	if Build(evs).Last != "r" {
+		t.Fatal("arrêté par un joueur hors du run")
+	}
+	evs = append(evs, g.ev("B", KindStop, MonRef{Run: "r"}))
+	if Build(evs).Last != "" {
+		t.Fatal("run pas arrêté")
+	}
+	evs = append(evs, g.ev("A", KindRun, RunData{Run: "s", Players: []string{"A", "B"}}))
+	if Build(evs).Last != "s" {
+		t.Fatal("nouveau run après un arrêt")
+	}
+}

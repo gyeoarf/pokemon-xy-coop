@@ -38,6 +38,7 @@ const (
 	KindApplied  = "sl_applied"  // MonRef : le jeu a rendu ce Pokémon inutilisable
 	KindWipe     = "sl_wipe"     // WipeData : plus aucun Pokémon valide dans l'équipe du joueur, fin du run
 	KindContinue = "sl_continue" // MonRef (EC 0) : le run continue malgré tout
+	KindStop     = "sl_stop"     // MonRef (EC 0) : run arrêté (plus aucun run en cours)
 )
 
 // GiftFlag : bit ajouté au lieu d'un lien « Don » (dons, œufs, fossiles reçus à ce lieu).
@@ -127,6 +128,7 @@ type Run struct {
 	Seed     uint64
 	SeedEach bool
 	RandOpts string
+	Created  int64             // heure de création (ms Unix, horloge du créateur)
 	Over     bool              // toute l'équipe d'un joueur est K.O. (et personne n'a choisi de continuer)
 	OverWhy  string            // qui a perdu son équipe
 	Wipes    int               // nombre de fois où une équipe entière est tombée
@@ -178,7 +180,7 @@ func (r *Registry) apply(ev proto.Event) {
 		}
 		r.Runs[d.Run] = &Run{ID: d.Run, Name: d.Name, Players: d.Players, Links: map[uint16]*Link{},
 			Seen: map[uint32]bool{}, Rejected: map[uint32]string{}, Why: map[uint32]string{}, Bonus: map[uint32]string{}, WipeKey: map[string]string{},
-			Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach, RandOpts: d.RandOpts}
+			Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach, RandOpts: d.RandOpts, Created: ev.At}
 		r.Last = d.Run
 		return
 	}
@@ -246,6 +248,10 @@ func (r *Registry) apply(ev proto.Event) {
 		}
 	case KindContinue:
 		run.Over = false
+	case KindStop:
+		if r.Last == run.ID {
+			r.Last = ""
+		}
 	case KindFaint, KindApplied:
 		var d MonRef
 		if json.Unmarshal(ev.Data, &d) != nil {

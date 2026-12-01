@@ -28,6 +28,47 @@ type soulState struct {
 	lastCatch time.Time       // dernière capture notée (équipe ou PC)
 	randSeed  string          // graine et options du randomiseur déjà demandées
 	window    string          // dernier état envoyé à la fenêtre
+	resumed   bool            // run d'une session précédente repris par le joueur (fenêtre)
+}
+
+// paused : avec la fenêtre, un run créé avant le lancement de coop attend d'être repris (« Reprendre »
+// ou « Arrêter ») : un vieux run oublié ne doit rien noter ni mettre à 0 PV en douce.
+func (p *Player) paused(run *soullink.Run) bool {
+	return p.Window && !p.sl.resumed && run != nil && !p.started.IsZero() && run.Created < p.started.UnixMilli()
+}
+
+// activeRun : run en cours, ou nil s'il n'y en a pas ou s'il attend d'être repris.
+func (p *Player) activeRun(reg *soullink.Registry) *soullink.Run {
+	run := reg.Runs[reg.Last]
+	if p.paused(run) {
+		return nil
+	}
+	return run
+}
+
+// soulResume : « Reprendre » le run d'une session précédente.
+func (p *Player) soulResume() string {
+	p.sl.mu.Lock()
+	p.sl.resumed = true
+	p.sl.mu.Unlock()
+	p.soulLinkUpdate(false)
+	return "Soul Link repris."
+}
+
+// soulStop : « Arrêter » le run en cours (pour les deux joueurs).
+func (p *Player) soulStop() string {
+	p.sl.mu.Lock()
+	reg := soullink.Build(p.client.Journal.All())
+	run := reg.Runs[reg.Last]
+	if run != nil {
+		p.client.Emit(soullink.KindStop, soullink.MonRef{Run: run.ID})
+	}
+	p.sl.mu.Unlock()
+	p.soulLinkUpdate(false)
+	if run == nil {
+		return "Aucun Soul Link en cours."
+	}
+	return "Soul Link arrêté."
 }
 
 // captureCheck : délai pour voir arriver le Pokémon d'un combat terminé par « capture » (équipe relue
@@ -59,7 +100,17 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 	p.mu.Unlock()
 	me := p.client.Hello.PeerID
 	reg := soullink.Build(p.client.Journal.All())
-	run := reg.Runs[reg.Last]
+	if old := reg.Runs[reg.Last]; old != nil && p.paused(old) {
+		// Run d'une session précédente : rien n'est noté ni bloqué tant que le joueur ne l'a pas repris.
+		p.sendSoulLines([]string{"Soul Link en pause : reprenez-le ou arretez-le dans la fenetre Coop"})
+		p.toWindow(old, me, team)
+		if p.SoulBlock && p.br != nil && p.sl.block != "SLBLOCK" {
+			p.sl.block = "SLBLOCK"
+			p.br.Send("SLBLOCK")
+		}
+		return
+	}
+	run := p.activeRun(reg)
 	if fromTeam && run != nil && team != nil {
 		outs := soullink.Observe(run, me, team)
 		gift := p.sl.bt == nil && time.Since(p.sl.btEnd) > giftWindow
@@ -81,7 +132,7 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 		}
 		if len(outs) > 0 {
 			reg = soullink.Build(p.client.Journal.All())
-			run = reg.Runs[reg.Last]
+			run = p.activeRun(reg)
 		}
 		for _, d := range caught {
 			if n := p.catchNote(run, d); n != "" {
@@ -127,7 +178,7 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 	if dead, key := soullink.NoValid(run, me, team); dead && !run.Over && key != run.WipeKey[me] && fromTeam {
 		p.client.Emit(soullink.KindWipe, soullink.WipeData{Run: run.ID, Key: key})
 		reg = soullink.Build(p.client.Journal.All())
-		run = reg.Runs[reg.Last]
+		run = p.activeRun(reg)
 	}
 	if p.sl.over == nil {
 		over := run.Over
@@ -164,7 +215,7 @@ func (p *Player) soulApplied(ecHex string) {
 	}
 	p.sl.mu.Lock()
 	reg := soullink.Build(p.client.Journal.All())
-	run := reg.Runs[reg.Last]
+	run := p.activeRun(reg)
 	if run != nil {
 		for _, l := range run.Links {
 			if m := l.Mons[p.client.Hello.PeerID]; m != nil && m.EC == ec && !m.Applied && l.State == soullink.Broken {
@@ -234,7 +285,9 @@ type WindowSoul struct {
 	Fin       string       `json:"fin,omitempty"` // « l'équipe de Léa est K.O. »
 	Ami       string       `json:"ami,omitempty"`
 	Paires    []WindowPair `json:"paires,omitempty"`
-	Hors      []string     `json:"hors,omitempty"` // mes Pokémon qui ne comptent plus (mis à 0 PV)
+	Hors      []string     `json:"hors,omitempty"`  // mes Pokémon qui ne comptent plus (mis à 0 PV)
+	Pause     bool         `json:"pause,omitempty"` // run d'une session précédente, à reprendre ou arrêter
+	Cree      string       `json:"cree,omitempty"`  // date de création (« 30/11 22:45 »)
 }
 
 // WindowPair : un lieu du run. Moi/Ami : nom du Pokémon, « raté » ou vide (pas encore de rencontre) ;
@@ -256,7 +309,10 @@ func (p *Player) toWindow(run *soullink.Run, me string, team []proto.TeamMon) {
 	w := WindowSoul{}
 	if run != nil {
 		w = WindowSoul{Actif: true, Nom: run.Name, Regles: strings.Trim(run.Options(), " []"), Aleatoire: run.Seed != 0,
-			Termine: run.Over}
+			Termine: run.Over, Pause: p.paused(run)}
+		if run.Created > 0 {
+			w.Cree = time.UnixMilli(run.Created).Format("02/01 15:04")
+		}
 		if run.Over {
 			w.Fin = "l'équipe de " + p.who(run.OverWhy, me) + " est K.O."
 			if run.OverWhy == me {
@@ -287,8 +343,10 @@ func (p *Player) toWindow(run *soullink.Run, me string, team []proto.TeamMon) {
 			}
 			w.Paires = append(w.Paires, wp)
 		}
-		for _, x := range soullink.Warnings(run, me, team) {
-			w.Hors = append(w.Hors, x.Name)
+		if !w.Pause { // en pause, rien n'est bloqué
+			for _, x := range soullink.Warnings(run, me, team) {
+				w.Hors = append(w.Hors, x.Name)
+			}
 		}
 	}
 	b, _ := json.Marshal(w)
@@ -322,7 +380,7 @@ func (p *Player) sendSoulLines(lines []string) {
 func (p *Player) soulLinkMiss() string {
 	p.sl.mu.Lock()
 	reg := soullink.Build(p.client.Journal.All())
-	run := reg.Runs[reg.Last]
+	run := p.activeRun(reg)
 	p.mu.Lock()
 	zone := p.myZone
 	p.mu.Unlock()
@@ -408,7 +466,7 @@ func (p *Player) soulBattleLocked(zone int, kind string, foes []string) string {
 		return ""
 	}
 	reg := soullink.Build(p.client.Journal.All())
-	run := reg.Runs[reg.Last]
+	run := p.activeRun(reg)
 	me := p.client.Hello.PeerID
 	if run == nil || run.Over {
 		return ""
@@ -458,7 +516,7 @@ func (p *Player) soulBattleEnd(outcome string) {
 	p.sl.bt = nil
 	p.sl.btEnd = time.Now()
 	reg := soullink.Build(p.client.Journal.All())
-	run := reg.Runs[reg.Last]
+	run := p.activeRun(reg)
 	me := p.client.Hello.PeerID
 	p.Log.Printf("Fin du combat : %s", outcome)
 	var msg string
@@ -499,7 +557,7 @@ func (p *Player) soulFaint(ecHex string) {
 	}
 	p.sl.mu.Lock()
 	reg := soullink.Build(p.client.Journal.All())
-	run := reg.Runs[reg.Last]
+	run := p.activeRun(reg)
 	me := p.client.Hello.PeerID
 	if run != nil {
 		for _, l := range run.Links {
@@ -517,7 +575,7 @@ func (p *Player) soulFaint(ecHex string) {
 func (p *Player) soulContinue() string {
 	p.sl.mu.Lock()
 	reg := soullink.Build(p.client.Journal.All())
-	run := reg.Runs[reg.Last]
+	run := p.activeRun(reg)
 	var msg string
 	switch {
 	case run == nil:
@@ -537,7 +595,7 @@ func (p *Player) soulContinue() string {
 func (p *Player) soulBox(mons []proto.TeamMon) {
 	p.sl.mu.Lock()
 	reg := soullink.Build(p.client.Journal.All())
-	run := reg.Runs[reg.Last]
+	run := p.activeRun(reg)
 	me := p.client.Hello.PeerID
 	var caught []soullink.CatchData
 	if run != nil {
@@ -556,7 +614,7 @@ func (p *Player) soulBox(mons []proto.TeamMon) {
 	}
 	if len(caught) > 0 {
 		reg = soullink.Build(p.client.Journal.All())
-		run = reg.Runs[reg.Last]
+		run = p.activeRun(reg)
 		for _, d := range caught {
 			if n := p.catchNote(run, d); n != "" {
 				p.notify(n + " (PC)")
@@ -572,7 +630,7 @@ func (p *Player) soulBox(mons []proto.TeamMon) {
 func (p *Player) soulCaptureCheck(end time.Time, runID string, loc uint16) {
 	p.sl.mu.Lock()
 	reg := soullink.Build(p.client.Journal.All())
-	run := reg.Runs[reg.Last]
+	run := p.activeRun(reg)
 	me := p.client.Hello.PeerID
 	if run != nil && run.ID == runID && p.sl.lastCatch.Before(end) && !run.Taken(me, loc) {
 		p.client.Emit(soullink.KindMiss, soullink.MissData{Run: run.ID, Loc: loc})
