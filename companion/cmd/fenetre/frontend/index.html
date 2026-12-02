@@ -411,6 +411,7 @@ function afficherEtatPartie(e) {
   let ami;
   if (e.refus) ami = ligneEtat("ko", "!", "Connexion refusée (raison ci-dessus).");
   else if (e.ami) ami = ligneEtat("", "✓", e.mode === "hote" ? e.ami + " est là." : "Connecté à " + e.ami + ".");
+  else if (e.perdu) ami = ligneEtat("ko", "!", "L'organisateur ne répond plus. S'il a relancé Coop XY, son lien a changé : demandez-lui le nouveau, cliquez « Quitter » et recollez-le.");
   else if (!e.connecte && dejaConnecte) ami = ligneEtat("attente", "…", "Connexion perdue, nouvelle tentative…");
   else if (e.mode === "hote") ami = e.lien ? ligneEtat("attente", "…", "Envoyez ce lien à votre ami, puis attendez-le ici.")
     : ligneEtat("attente", "…", "Création du lien (une minute environ)…");

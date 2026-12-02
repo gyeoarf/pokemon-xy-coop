@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azsetup"
 	"image"
@@ -447,8 +448,26 @@ func (p *Player) Run(ctx context.Context) error {
 	}
 
 	cb := &p.client.CB
-	lastLost := "" // dernier message de coupure affiché (appels depuis la seule goroutine du client)
+	lastLost := ""  // dernier message de coupure affiché (appels depuis la seule goroutine du client)
+	lastRefus := "" // dernier refus de l'hôte affiché
 	cb.OnConnected = func(w proto.Welcome) {
+		// Revenu après une coupure : ceux qui sont partis pendant ce temps n'ont pas pu nous le dire.
+		// Sans ça, un ami parti resterait l'ami affiché pour toujours et les autres ne seraient plus montrés.
+		here := map[string]bool{}
+		for _, pi := range w.Peers {
+			here[pi.PeerID] = true
+		}
+		p.mu.Lock()
+		var gone []proto.PeerInfo
+		for gid := range p.present {
+			if !here[gid] {
+				gone = append(gone, proto.PeerInfo{PeerID: gid, Name: p.names[gid]})
+			}
+		}
+		p.mu.Unlock()
+		for _, pi := range gone {
+			cb.OnPeerLeave(pi)
+		}
 		p.mu.Lock()
 		for _, pi := range w.Peers {
 			p.names[pi.PeerID] = pi.Name
@@ -460,7 +479,7 @@ func (p *Player) Run(ctx context.Context) error {
 			}
 		}
 		p.mu.Unlock()
-		lastLost = ""
+		lastLost, lastRefus = "", ""
 		p.Log.Printf("connecté (%d joueur(s) déjà là)", len(w.Peers)-1)
 		p.helpOnce.Do(func() { p.Log.Printf("Discussion : tapez un message puis Entrée. Emotes et commandes : /aide") })
 		p.status()
@@ -470,7 +489,9 @@ func (p *Player) Run(ctx context.Context) error {
 		// Phrase simple (pas l'erreur technique), une fois tant que rien ne change.
 		if msg := lostMessage(err); msg != lastLost {
 			lastLost = msg
-			p.Log.Printf("%s", msg)
+			if msg != "" {
+				p.Log.Printf("%s", msg)
+			}
 		}
 		if p.br != nil {
 			p.br.Send("GHOST -") // l'ami réapparaîtra dès la reconnexion
@@ -480,6 +501,11 @@ func (p *Player) Run(ctx context.Context) error {
 		p.status()
 	}
 	cb.OnReject = func(r proto.Reject) {
+		// Partie pleine, identité occupée : on réessaie toutes les 10 s, le refus n'est dit qu'une fois.
+		if r.Message == lastRefus {
+			return
+		}
+		lastRefus = r.Message
 		p.Log.Printf("REFUSÉ par l'hôte : %s", r.Message)
 		if p.Window {
 			p.Log.Printf("@refus %s", r.Message) // bandeau de la fenêtre, partie marquée « refusée »
@@ -493,7 +519,11 @@ func (p *Player) Run(ctx context.Context) error {
 			p.friend = pi.PeerID
 		}
 		p.mu.Unlock()
-		p.Log.Printf("%s a rejoint la partie (jeu %s)", pi.Name, pi.Game)
+		if pi.Game != "" {
+			p.Log.Printf("%s a rejoint la partie (jeu %s)", pi.Name, pi.Game)
+		} else {
+			p.Log.Printf("%s a rejoint la partie (jeu pas encore lancé)", pi.Name)
+		}
 		if p.br != nil {
 			p.notifyInfo(pi.Name + " a rejoint la partie")
 		}
@@ -884,8 +914,12 @@ func teamState(team []proto.TeamMon) proto.State {
 // lostMessage : ce que le joueur lit quand la partie est coupée. L'hôte (« l'organisateur ») qui quitte
 // ferme son tunnel : la connexion n'aboutit plus (« dial »).
 func lostMessage(err error) string {
+	var rej *peer.RejectedError
+	if errors.As(err, &rej) {
+		return "" // le refus a déjà été dit, avec sa raison
+	}
 	if err != nil && strings.Contains(err.Error(), "dial") {
-		return "L'organisateur a quitté la partie (ou sa connexion est coupée). Reconnexion automatique dès qu'il revient..."
+		return "L'organisateur a quitté la partie (ou sa connexion est coupée). Reconnexion automatique dès qu'il revient. S'il a relancé Coop XY, son lien a changé : demandez-lui le nouveau."
 	}
 	return "Connexion à la partie perdue. Reconnexion automatique..."
 }

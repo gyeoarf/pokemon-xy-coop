@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -21,11 +22,21 @@ import (
 
 const MaxPlayers = 4 // jusqu'à 4 joueurs (coop et Soul Link)
 
+// ReadTimeout : sans rien recevoir d'un joueur pendant ce temps (il envoie un ping par seconde),
+// sa connexion est tenue pour morte : Wi-Fi perdu, machine gelée, tunnel figé sans fermeture.
+var ReadTimeout = 15 * time.Second
+
+// aliveWindow : un joueur dont on a reçu quelque chose dans ce délai est bien vivant ; un second
+// compagnon qui arrive avec la même identité (et un autre lancement) ne doit pas le chasser.
+const aliveWindow = 3 * time.Second
+
 type conn struct {
-	ws   *websocket.Conn
-	info proto.PeerInfo
-	out  chan []byte // file d'envoi ; un état est jeté si la file est pleine
-	done chan struct{}
+	ws       *websocket.Conn
+	info     proto.PeerInfo
+	instance string
+	lastSeen atomic.Int64 // UnixNano du dernier message reçu
+	out      chan []byte  // file d'envoi ; un état est jeté si la file est pleine
+	done     chan struct{}
 }
 
 type Hub struct {
@@ -71,6 +82,12 @@ func (h *Hub) Listen(ctx context.Context, addr string) (string, error) {
 	go func() {
 		<-ctx.Done()
 		srv.Close()
+		// Les WebSocket sont détournées du serveur HTTP : Close ne les ferme pas.
+		h.mu.Lock()
+		for _, c := range h.conns {
+			c.ws.CloseNow() // sans attendre de réponse : on s'arrête
+		}
+		h.mu.Unlock()
 	}()
 	go srv.Serve(ln)
 	return ln.Addr().String(), nil
@@ -144,7 +161,8 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	c := &conn{ws: ws, info: proto.PeerInfo{PeerID: hello.PeerID, Name: hello.Name, Game: hello.Game},
-		out: make(chan []byte, 256), done: make(chan struct{})}
+		instance: hello.Instance, out: make(chan []byte, 256), done: make(chan struct{})}
+	c.lastSeen.Store(time.Now().UnixNano())
 
 	h.mu.Lock()
 	if old, ok := h.conns[hello.PeerID]; ok && old.info.Name != hello.Name {
@@ -157,8 +175,20 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 		h.Log.Printf("refusé : %s a la même identité que %s (dossier copié)", hello.Name, old.info.Name)
 		return
 	}
+	if old, ok := h.conns[hello.PeerID]; ok && old.instance != hello.Instance && hello.Instance != "" &&
+		time.Since(time.Unix(0, old.lastSeen.Load())) < aliveWindow {
+		// Même identité et même pseudo (le « Dresseur » par défaut), mais un autre compagnon alors que
+		// l'ancien est bien vivant : dossier copié. Le remplacer ferait se chasser les deux en boucle.
+		// Refus non définitif : si c'est en fait une relance rapide, l'ancienne connexion sera vite morte.
+		h.mu.Unlock()
+		ws.Write(ctx, websocket.MessageText, proto.MustEncode(proto.TReject, "", proto.Reject{Code: "same-id-busy",
+			Message: fmt.Sprintf("Un autre joueur (%s) a déjà la même identité que vous : votre dossier Coop X/Y a été copié depuis le sien. Supprimez le fichier peer_id.txt de votre dossier Coop X/Y, changez de pseudo, puis relancez.", old.info.Name)}))
+		ws.Close(websocket.StatusNormalClosure, "même identité")
+		h.Log.Printf("refusé : un second %s avec la même identité (dossier copié ?)", hello.Name)
+		return
+	}
 	if old, ok := h.conns[hello.PeerID]; ok {
-		// Même joueur qui revient (reconnexion) : on remplace l'ancienne connexion.
+		// Même joueur qui revient (reconnexion, ou relance après un plantage) : on remplace l'ancienne connexion.
 		old.ws.Close(websocket.StatusNormalClosure, "remplacé par une nouvelle connexion")
 		delete(h.conns, hello.PeerID)
 	}
@@ -181,19 +211,27 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 			err := ws.Write(wctx, websocket.MessageText, msg)
 			cancel()
 			if err != nil {
+				ws.CloseNow() // la lecture s'arrête aussi : le joueur est vu parti et se reconnectera
 				return
 			}
 		}
 	}()
+	// send : file d'envoi fiable, sans rester bloqué si l'écrivain s'est arrêté (connexion morte).
+	send := func(b []byte) {
+		select {
+		case c.out <- b:
+		case <-c.done:
+		}
+	}
 
 	welcome := struct {
 		proto.Welcome
 		Known map[string]uint64 `json:"known"`
 	}{proto.Welcome{Proto: proto.Version, Peers: peers, Host: h.HostPeerID}, h.Journal.Known()}
-	c.out <- proto.MustEncode(proto.TWelcome, "", welcome)
+	send(proto.MustEncode(proto.TWelcome, "", welcome))
 	// Resynchronisation : on renvoie au joueur ce qu'il n'a pas.
 	for _, ev := range h.Journal.Missing(hello.Known) {
-		c.out <- proto.MustEncode(proto.TEvent, ev.Origin, ev)
+		send(proto.MustEncode(proto.TEvent, ev.Origin, ev))
 	}
 	h.broadcast(proto.MustEncode(proto.TPeerJoin, hello.PeerID, c.info), hello.PeerID, true)
 
@@ -212,10 +250,17 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	for {
-		_, data, err := ws.Read(ctx)
+		rctx, rcancel := context.WithTimeout(ctx, ReadTimeout)
+		_, data, err := ws.Read(rctx)
+		timedOut := rctx.Err() == context.DeadlineExceeded
+		rcancel()
 		if err != nil {
+			if ctx.Err() == nil && timedOut {
+				h.Log.Printf("%s ne répond plus depuis %s : connexion fermée", hello.Name, ReadTimeout)
+			}
 			return
 		}
+		c.lastSeen.Store(time.Now().UnixNano())
 		env, err := proto.Decode(data)
 		if err != nil || env.V != proto.Version {
 			continue
@@ -244,7 +289,7 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 			var s proto.SyncReq
 			json.Unmarshal(env.Body, &s)
 			for _, ev := range h.Journal.Missing(s.Known) {
-				c.out <- proto.MustEncode(proto.TEvent, ev.Origin, ev)
+				send(proto.MustEncode(proto.TEvent, ev.Origin, ev))
 			}
 		default:
 			// type inconnu : ignoré (compatibilité ascendante)
