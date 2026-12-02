@@ -10,7 +10,7 @@ async function page(b, st) {
   await p.addInitScript(([st, png]) => {
     window.appels = [];
     window.runtime = { EventsOn(n, f) { (window.ev = window.ev || {})[n] = f; } };
-    const A = { Etat: async () => st, NouveauRun: async (o) => { appels.push(o); }, ArreterRun: async () => { appels.push("arreter"); }, ReprendreRun: async () => { appels.push("reprendre"); }, PreparerSuiveurs: async () => { appels.push("suiveurs"); }, BasculerSuiveur: async () => { appels.push("bascule"); return !st.suiveurCache; }, Icones: async (l) => Object.fromEntries(l.map(x => [x, png])), ExporterRun: async () => { appels.push("exporter"); return true; }, ImporterRun: async () => { appels.push("importer"); return true; } };
+    const A = { Etat: async () => st, NouveauRun: async (o) => { appels.push(o); }, ArreterRun: async () => { appels.push("arreter"); }, ReprendreRun: async () => { appels.push("reprendre"); }, PreparerSuiveurs: async () => { appels.push("suiveurs"); }, BasculerSuiveur: async () => { appels.push("bascule"); return !st.suiveurCache; }, Icones: async (l) => Object.fromEntries(l.map(x => [x, png])), ExporterRun: async () => { appels.push("exporter"); return true; }, ImporterRun: async () => { appels.push("importer"); return true; }, RelanceFaite: async () => { appels.push("relance"); } };
     window.go = { main: { App: A } };
   }, [st, PNG]);
   p.on('pageerror', e => { console.log('ERREUR JS', e.message); process.exitCode = 1; });
@@ -118,5 +118,14 @@ async function page(b, st) {
     assert(a.join() === "exporter,importer", "export et reprise appelés (run " + (sl.actif ? "en cours" : "arrêté") + ") : " + a.join());
     await p.close();
   }
+  // 9) bandeau « relancez le jeu » : visible, « C'est fait » le ferme
+  p = await page(b, {...base, relancer: "Tirage au hasard installé. Fermez le jeu dans Azahar et relancez-le."});
+  assert(await p.isVisible('#relance') && (await p.textContent('#relance-t')).includes("relancez-le"), "bandeau relancer visible");
+  await p.click('#b-relance'); await p.waitForTimeout(100);
+  assert((await p.evaluate(() => appels)).includes("relance"), "« C'est fait » appelé");
+  await p.close();
+  p = await page(b, {...base});
+  assert(!(await p.isVisible('#relance')), "pas de bandeau sans relance à faire");
+  await p.close();
   await b.close();
 })();

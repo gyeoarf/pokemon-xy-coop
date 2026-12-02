@@ -54,6 +54,9 @@ type App struct {
 	icons   *gameimg.Source // icônes des Pokémon, lues dans le jeu du joueur
 	iconRom string
 	refus   bool // l'hôte a refusé la connexion
+	// relancer : le jeu doit être relancé dans Azahar (tirage posé ou retiré) ; effacé au prochain
+	// lancement du jeu (plugin reconnecté) ou par « C'est fait ».
+	relancer string
 	// Partie en cours, lue dans les lignes de coop : réseau (« @etat ») et jeu trouvé ou non par le pilote.
 	debut   time.Time
 	reseau  etatReseau
@@ -101,7 +104,9 @@ type Etat struct {
 	Soul json.RawMessage `json:"soul"`
 	// Alerte : problème qui empêche de jouer ensemble (version différente, jeu mis à jour...).
 	Alerte string `json:"alerte,omitempty"`
-	Refus  bool   `json:"refus,omitempty"`
+	// Relancer : bandeau « relancez le jeu » qui reste tant que le jeu n'a pas été relancé.
+	Relancer string `json:"relancer,omitempty"`
+	Refus    bool   `json:"refus,omitempty"`
 	// Suiveurs : modèles des Pokémon qui suivent ("absent", "encours", "pret", "erreur" ; "" sans jeu).
 	Suiveurs    string `json:"suiveurs"`
 	SuiveursPct int    `json:"suiveursPct,omitempty"`
@@ -244,7 +249,7 @@ func (a *App) Etat() Etat {
 	e.Mode, e.Lien = a.mode, a.link
 	e.Journal = append([]string{}, a.journal...)
 	e.Soul = a.soul
-	e.Alerte, e.Refus = a.alerte, a.refus
+	e.Alerte, e.Refus, e.Relancer = a.alerte, a.refus, a.relancer
 	e.Connecte, e.Ami, e.JeuEtat, e.JeuMsg = a.reseau.Connecte, a.reseau.Ami, a.jeuEtat, a.jeuMsg
 	e.Injoignable = a.child != nil && a.mode == "invite" && !a.reseau.Connecte && !a.debut.IsZero() && time.Since(a.debut) > 25*time.Second && !a.refus
 	suivEnCours, suivPct, suivErreur := a.suivEnCours, a.suivPct, a.suivErreur
@@ -535,6 +540,22 @@ func (a *App) line(l string) {
 		}
 		return
 	}
+	if i := strings.Index(l, "@relancer "); i >= 0 {
+		a.mu.Lock()
+		a.relancer = strings.TrimSpace(l[i+len("@relancer "):])
+		a.mu.Unlock()
+		a.emit("etat")
+		return
+	}
+	if strings.Contains(l, "plugin connecté") { // jeu relancé : le tirage est chargé
+		a.mu.Lock()
+		was := a.relancer != ""
+		a.relancer = ""
+		a.mu.Unlock()
+		if was {
+			a.emit("etat")
+		}
+	}
 	if i := strings.Index(l, "@etat "); i >= 0 { // réseau : connecté, ami présent
 		var r etatReseau
 		if json.Unmarshal([]byte(l[i+len("@etat "):]), &r) == nil {
@@ -795,7 +816,19 @@ func (a *App) RetirerAleatoire() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%s", strings.TrimSpace(string(out)))
 	}
+	a.mu.Lock()
+	if a.child != nil {
+		a.relancer = "Jeu normal rétabli. Fermez le jeu dans Azahar (« Emulation > Stop ») et relancez-le."
+	}
+	a.mu.Unlock()
 	return strings.TrimSpace(string(out)), nil
+}
+
+// RelanceFaite efface le bandeau « relancez le jeu » (le joueur dit l'avoir fait).
+func (a *App) RelanceFaite() {
+	a.mu.Lock()
+	a.relancer = ""
+	a.mu.Unlock()
 }
 
 // ChoisirPseudo retient le pseudo (assistant de première configuration).

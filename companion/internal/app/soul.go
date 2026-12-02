@@ -830,8 +830,15 @@ func (p *Player) applyRandom(seed uint64, opts string, algo int) {
 		}
 		p.Log.Printf("Randomiseur : %s pour ce run, prêt pour Azahar", what)
 		p.showChat("Tirage aleatoire pret : fermez le jeu dans Azahar et relancez-le", true)
+		p.Log.Printf("@relancer %s", relancerTirage) // bandeau de la fenêtre, jusqu'au prochain lancement du jeu
 	}
 }
+
+// Bandeau « relancez le jeu » de la fenêtre : le dossier des mods n'est lu qu'au lancement du jeu.
+const (
+	relancerTirage = "Tirage au hasard installé. Fermez le jeu dans Azahar (« Emulation > Stop ») et relancez-le : sinon rien ne change."
+	relancerNormal = "Jeu normal rétabli. Fermez le jeu dans Azahar (« Emulation > Stop ») et relancez-le."
+)
 
 // randMu : pose et retrait du tirage l'un après l'autre (un arrêt suivi tout de suite d'un nouveau run).
 var randMu sync.Mutex
@@ -859,6 +866,7 @@ func (p *Player) removeRandom(reg *soullink.Registry, me string) {
 	} else if ok {
 		p.Log.Printf("Randomiseur : run arrêté, rencontres normales rétablies")
 		p.showChat("Jeu normal retabli (plus de tirage aleatoire) : fermez le jeu dans Azahar et relancez-le", true)
+		p.Log.Printf("@relancer %s", relancerNormal)
 	}
 }
 

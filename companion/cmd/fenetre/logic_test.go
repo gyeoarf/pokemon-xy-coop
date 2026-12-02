@@ -134,3 +134,31 @@ func TestEtatPartieLu(t *testing.T) {
 		t.Fatal("jeu fermé non vu")
 	}
 }
+
+// Bandeau « relancez le jeu » : reste jusqu'au prochain lancement du jeu (plugin reconnecté) ou « C'est fait ».
+func TestRelancerJusquAuLancement(t *testing.T) {
+	a := NewApp()
+	a.line("12:00:01 @relancer Tirage au hasard installé. Fermez le jeu dans Azahar et relancez-le.")
+	if !strings.HasPrefix(a.relancer, "Tirage au hasard installé") {
+		t.Fatalf("bandeau : %q", a.relancer)
+	}
+	a.line("12:00:02 plus de réponse du jeu dans Azahar")
+	a.line("12:00:03 jeu 0004000000055D00 trouvé dans Azahar (pilote abc)")
+	if a.relancer == "" {
+		t.Fatal("bandeau effacé avant le lancement du plugin")
+	}
+	a.line("12:00:04 plugin connecté : protocole 9, titre 0004000000055D00 (X), version 0")
+	if a.relancer != "" {
+		t.Fatal("bandeau resté après le relancement du jeu")
+	}
+	a.line("12:00:05 @relancer Jeu normal rétabli.")
+	a.RelanceFaite()
+	if a.relancer != "" {
+		t.Fatal("« C'est fait » sans effet")
+	}
+	for _, l := range a.journal {
+		if strings.Contains(l, "@relancer") {
+			t.Fatal("@relancer affiché dans le journal")
+		}
+	}
+}

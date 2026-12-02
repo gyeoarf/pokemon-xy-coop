@@ -191,6 +191,7 @@ svg { width: 20px; height: 20px; }
 
   <!-- Tableau de bord -->
   <div id="bord" class="cache">
+    <div class="bandeau cache" id="relance"><span class="rond">↻</span><span id="relance-t"></span><button id="b-relance">C'est fait</button></div>
     <div class="bandeau cache" id="alerte"><span class="rond">!</span><span id="alerte-t"></span></div>
     <div class="puces" id="puces"></div>
     <div class="barre cache" id="suiv-barre"><div></div></div>
@@ -388,6 +389,7 @@ function afficherBord(e) {
     afficherSoul(e.soul);
   }
   afficherAlerte(e.enCours ? e.alerte : "");
+  afficherRelance(e.relancer || "");
 }
 
 // Pendant la partie : où en est le jeu, où en est l'ami. Chaque ligne dit quoi faire si ça manque.
@@ -613,6 +615,8 @@ document.addEventListener("mouseover", (ev) => {
   b.style.top = (r.top - h - 8 < 8 ? r.bottom + 8 : r.top - h - 8) + "px";
 });
 document.addEventListener("click", (ev) => { if (ev.target.closest && ev.target.closest(".info")) ev.stopPropagation(); }, true);
+function afficherRelance(t) { $("relance").classList.toggle("cache", !t); $("relance-t").textContent = t || ""; }
+$("b-relance").onclick = async () => { try { await appel("RelanceFaite"); } catch (e) {} afficherRelance(""); rafraichir(); };
 function afficherAlerte(t) { $("alerte").classList.toggle("cache", !t); $("alerte-t").textContent = t || ""; }
 $("b-reprendre").onclick = async () => { try { await appel("ReprendreRun"); toast("Soul Link repris"); } catch (e) {} };
 $("b-arreter-sl").onclick = async () => {
