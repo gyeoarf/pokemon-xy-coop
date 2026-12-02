@@ -396,7 +396,7 @@ type WindowSoul struct {
 	Regles    string       `json:"regles,omitempty"`
 	Aleatoire bool         `json:"aleatoire,omitempty"`
 	Termine   bool         `json:"termine,omitempty"`
-	Fin       string       `json:"fin,omitempty"` // « l'équipe de Léa est K.O. »
+	Fin       string       `json:"fin,omitempty"`  // « l'équipe de Léa est K.O. »
 	Ami       string       `json:"ami,omitempty"`  // « Léa », ou « Léa et Zoé » à 3 ou 4
 	Amis      []string     `json:"amis,omitempty"` // à 3 ou 4 : chaque autre joueur, dans l'ordre des colonnes
 	Paires    []WindowPair `json:"paires,omitempty"`
