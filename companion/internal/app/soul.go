@@ -47,12 +47,12 @@ const apartGrace = 30 * time.Second
 // pairsUpdate : règle des paires (avertissement ou strict). Renvoie les Pokémon à tenir à 0 PV.
 func (p *Player) pairsUpdate(run *soullink.Run, me string, team []proto.TeamMon) (sep []soullink.Warning, block map[uint32]bool) {
 	p.mu.Lock()
-	friend := p.friendMons
+	teams := p.teamsLocked()
 	p.mu.Unlock()
 	if p.sl.apartSince == nil {
 		p.sl.apartSince, p.sl.apartWarned = map[uint32]time.Time{}, map[uint32]bool{}
 	}
-	sep = soullink.Separated(run, me, team, friend)
+	sep = soullink.Separated(run, me, team, teams)
 	now := map[uint32]bool{}
 	block = map[uint32]bool{}
 	for _, w := range sep {

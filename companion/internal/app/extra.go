@@ -208,18 +208,28 @@ func newSeed() uint64 {
 	return s
 }
 
-// newSoulLinkRun crée un run avec soi et l'ami. Options : sans-doublons, dons-au-lieu (par défaut,
-// clause doublons et dons dans un lien à part).
+// newSoulLinkRun crée un run avec soi et tous les joueurs présents (l'ami, et à 3 ou 4 les autres :
+// un lien se forme quand chacun a capturé au même lieu). Options : sans-doublons, dons-au-lieu (par
+// défaut, clause doublons et dons dans un lien à part).
 func (p *Player) newSoulLinkRun(opts []string) string {
 	p.mu.Lock()
 	friend := p.friend
+	players := []string{}
+	if friend != "" {
+		players = append(players, friend)
+	}
+	for _, id := range p.others() {
+		if id != friend {
+			players = append(players, id)
+		}
+	}
 	p.mu.Unlock()
 	if friend == "" {
 		return "Pas d'ami connecté : impossible de créer un run."
 	}
 	me := p.client.Hello.PeerID
 	id := fmt.Sprintf("%s-%d", me[:min(8, len(me))], time.Now().Unix())
-	d := soullink.RunData{Run: id, Name: time.Now().Format("02/01 15:04"), Players: []string{me, friend}, Dupes: true, GiftsApart: true}
+	d := soullink.RunData{Run: id, Name: time.Now().Format("02/01 15:04"), Players: append([]string{me}, players...), Dupes: true, GiftsApart: true}
 	for _, o := range opts {
 		switch o {
 		case "sans-doublons", "sans-doublon":

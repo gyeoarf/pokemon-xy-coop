@@ -308,11 +308,21 @@ func TestPairs(t *testing.T) {
 	if s := Separated(run, "A", mine, nil); s != nil {
 		t.Fatalf("équipe de l'ami inconnue : %v", s)
 	}
-	s := Separated(run, "A", mine, []proto.TeamMon{{EC: 9}})
+	if s := Separated(run, "A", mine, map[string][]proto.TeamMon{"B": nil}); s != nil {
+		t.Fatalf("équipe de l'ami inconnue : %v", s)
+	}
+	s := Separated(run, "A", mine, map[string][]proto.TeamMon{"B": {{EC: 9}}})
 	if len(s) != 1 || s[0].EC != 1 || s[0].Reason != "Marisson n'est pas dans l'équipe de l'ami" {
 		t.Fatalf("séparés : %+v", s)
 	}
-	if s := Separated(run, "A", mine, []proto.TeamMon{{EC: 2}}); len(s) != 0 {
+	if s := Separated(run, "A", mine, map[string][]proto.TeamMon{"B": {{EC: 2}}}); len(s) != 0 {
+		t.Fatalf("partenaire présent : %+v", s)
+	}
+	// Le partenaire est cherché dans l'équipe de SON dresseur, pas dans celle d'un autre joueur.
+	if s := Separated(run, "A", mine, map[string][]proto.TeamMon{"B": {{EC: 9}}, "C": {{EC: 2}}}); len(s) != 1 {
+		t.Fatalf("partenaire chez un autre joueur : %+v", s)
+	}
+	if s := Separated(run, "A", mine, map[string][]proto.TeamMon{"B": {{EC: 2}}, "C": {}}); len(s) != 0 {
 		t.Fatalf("partenaire présent : %+v", s)
 	}
 	// Tenu à 0 PV : pas un K.O. ; ses PV d'avant sont gardés.
@@ -351,5 +361,34 @@ func TestRunAlgo(t *testing.T) {
 	})
 	if reg.Runs["r"].Algo != 6 || reg.Runs["v"].Algo != 0 {
 		t.Fatalf("versions : %d %d", reg.Runs["r"].Algo, reg.Runs["v"].Algo)
+	}
+}
+
+// À trois : un lien ne se forme qu'avec la capture de chacun au même lieu ; un K.O. le rompt pour les
+// trois, et chacun doit écarter son Pokémon du lien.
+func TestThreePlayersRun(t *testing.T) {
+	var g gen
+	evs := []proto.Event{
+		g.ev("A", KindRun, RunData{Run: "r", Players: []string{"A", "B", "C"}}),
+		g.ev("A", KindCatch, CatchData{Run: "r", Loc: 10, EC: 1, Name: "Grenousse"}),
+		g.ev("B", KindCatch, CatchData{Run: "r", Loc: 10, EC: 2, Name: "Marisson"}),
+	}
+	if l := Build(evs).Runs["r"].Links[10]; l == nil || l.State != Waiting {
+		t.Fatalf("deux captures sur trois : le lien attend encore (%+v)", l)
+	}
+	evs = append(evs, g.ev("C", KindCatch, CatchData{Run: "r", Loc: 10, EC: 3, Name: "Feunnec"}))
+	if l := Build(evs).Runs["r"].Links[10]; l.State != Alive {
+		t.Fatalf("trois captures : lien formé attendu (%v)", l.State)
+	}
+	evs = append(evs, g.ev("B", KindFaint, MonRef{Run: "r", EC: 2}))
+	run := Build(evs).Runs["r"]
+	if run.Links[10].State != Broken {
+		t.Fatal("K.O. de B : lien rompu pour tous")
+	}
+	if w := Warnings(run, "A", []proto.TeamMon{{EC: 1, Name: "Grenousse", HP: 20}}); len(w) != 1 {
+		t.Fatalf("A doit écarter Grenousse : %+v", w)
+	}
+	if w := Warnings(run, "C", []proto.TeamMon{{EC: 3, Name: "Feunnec", HP: 20}}); len(w) != 1 {
+		t.Fatalf("C doit écarter Feunnec : %+v", w)
 	}
 }

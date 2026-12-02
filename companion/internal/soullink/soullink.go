@@ -549,13 +549,22 @@ func Observe(run *Run, me string, team []proto.TeamMon) []Out {
 // Separated : Pokémon de l'équipe de me dont le partenaire de lien n'est pas dans l'équipe de l'ami
 // (friend : équipe de l'ami, nil = inconnue, rien n'est signalé). Seulement les liens complets et
 // intacts ; les œufs, chromatiques et Pokémon reçus de l'ami ne comptent pas. Reason nomme le partenaire.
-func Separated(run *Run, me string, team, friend []proto.TeamMon) []Warning {
-	if run == nil || run.Pairs == "" || friend == nil {
+//
+// teams : équipe de chaque autre joueur du run (à 3 ou 4, chaque partenaire est cherché dans l'équipe
+// de son propre dresseur) ; une équipe absente ou nil est inconnue et ne sépare personne.
+func Separated(run *Run, me string, team []proto.TeamMon, teams map[string][]proto.TeamMon) []Warning {
+	if run == nil || run.Pairs == "" {
 		return nil
 	}
-	has := map[uint32]bool{}
-	for _, f := range friend {
-		has[f.EC] = true
+	has := map[string]map[uint32]bool{}
+	for pl, t := range teams {
+		if t == nil {
+			continue
+		}
+		has[pl] = map[uint32]bool{}
+		for _, f := range t {
+			has[pl][f.EC] = true
+		}
 	}
 	var out []Warning
 	for _, m := range team {
@@ -567,7 +576,7 @@ func Separated(run *Run, me string, team, friend []proto.TeamMon) []Warning {
 			continue
 		}
 		for pl, partner := range l.Mons {
-			if pl != me && !has[partner.EC] {
+			if pl != me && has[pl] != nil && !has[pl][partner.EC] {
 				out = append(out, Warning{EC: m.EC, Name: m.Name, Loc: l.Loc, Reason: partner.Name + " n'est pas dans l'équipe de l'ami"})
 			}
 		}

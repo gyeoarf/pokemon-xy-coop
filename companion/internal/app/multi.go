@@ -268,3 +268,21 @@ func ghostLine(s proto.State) string {
 	}
 	return line
 }
+
+// teamsLocked : équipe connue de chaque autre joueur (p.mu tenu) ; nil = pas encore reçue. L'ami
+// principal d'abord par friendMons (tenu à jour même s'il n'est plus dans present), puis les autres.
+func (p *Player) teamsLocked() map[string][]proto.TeamMon {
+	t := map[string][]proto.TeamMon{}
+	for id, ps := range p.present {
+		switch {
+		case ps.last.Team != nil:
+			t[id] = ps.last.Team
+		case ps.last.NoTeam:
+			t[id] = []proto.TeamMon{}
+		}
+	}
+	if p.friend != "" && p.friendMons != nil {
+		t[p.friend] = p.friendMons
+	}
+	return t
+}
