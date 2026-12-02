@@ -11,6 +11,15 @@ Deux joueurs, chacun sur son ordinateur
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
 
+EN CAS DE PROBLÈME (plantage, amis qui ne se voient plus)
+--------------------------------------------------------
+Envoyez à l'organisateur, sans relancer Azahar avant si possible :
+- le journal de Coop XY : journal-coop.txt (partie en cours) et journal-coop-avant.txt (partie
+  d'avant), dans %AppData%\pokemon-xy-coop (Windows) ou ~/Library/Application Support/pokemon-xy-coop
+  (Mac) ;
+- le journal d'Azahar : azahar_log.txt et azahar_log.old.txt, dans %AppData%\Azahar\log (Windows) ou
+  ~/Library/Application Support/Azahar/log (Mac).
+
 NOUVEAU DANS LE KIT 0.9.33
 --------------------------
 - Plus fluide : les messages du mod (ami arrivé ou parti, Soul Link, discussion) s'affichent dans la

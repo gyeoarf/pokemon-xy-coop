@@ -506,9 +506,19 @@ func (a *App) start(mode string, args []string, pseudo string) error {
 	a.debut, a.reseau, a.jeuEtat, a.jeuMsg = time.Now(), etatReseau{}, "", ""
 	a.done = make(chan struct{})
 	go func() {
+		jf := openJournalFile()
+		if jf != nil {
+			defer jf.Close()
+		}
+		written := 0
 		sc := bufio.NewScanner(r)
 		for sc.Scan() {
-			a.line(sc.Text())
+			l := sc.Text()
+			if jf != nil && written < journalFileMax && !strings.Contains(l, "@soullink ") {
+				n, _ := fmt.Fprintf(jf, "%s %s\n", time.Now().Format("15:04:05"), strings.TrimRight(l, "\r"))
+				written += n
+			}
+			a.line(l)
 		}
 	}()
 	go func(done chan struct{}) {
@@ -919,4 +929,23 @@ func (a *App) Icones(especes []int) map[int]string {
 		}
 	}
 	return out
+}
+
+// Journal de coop gardé dans un fichier du dossier de données (journal-coop.txt), pour pouvoir l'envoyer
+// après un problème : la fenêtre seule le perdait à la fermeture (plantage chez les amis le 02/12). La
+// partie précédente reste dans journal-coop-avant.txt (après un plantage, on relance avant d'envoyer).
+const journalFileMax = 20 << 20
+
+func journalFilePath() string { return filepath.Join(app.DataDir(), "journal-coop.txt") }
+
+func openJournalFile() *os.File {
+	p := journalFilePath()
+	if st, err := os.Stat(p); err == nil && st.Size() > 0 {
+		os.Rename(p, filepath.Join(filepath.Dir(p), "journal-coop-avant.txt"))
+	}
+	f, err := os.Create(p)
+	if err != nil {
+		return nil
+	}
+	return f
 }
