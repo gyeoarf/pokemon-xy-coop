@@ -699,22 +699,23 @@ func (a *App) Arreter() {
 
 // RunOptions : réglages d'un nouveau run choisis dans la fenêtre.
 type RunOptions struct {
-	Doublons   bool   `json:"doublons"`   // clause doublons
-	DonsAPart  bool   `json:"donsAPart"`  // dons dans un lien « Don » à part
-	Aleatoire  string `json:"aleatoire"`  // "", "identique" ou "chacun" (vaut pour tout ce qui est tiré)
-	Sauvages   bool   `json:"sauvages"`   // Pokémon sauvages tirés
-	Especes    string `json:"especes"`    // "", "base" ou "stade"
-	Legendes   bool   `json:"legendes"`   // légendaires possibles
-	Dresseurs  bool   `json:"dresseurs"`  // Pokémon des dresseurs
-	Starters   bool   `json:"starters"`   // starters, dons et Pokémon fixes
-	CT         bool   `json:"ct"`         // attaques des CT
-	Apprenants string `json:"apprenants"` // "", "apprenants" ou "apprenants-famille"
-	Objets     bool   `json:"objets"`     // objets au sol et cachés
-	Talents    string `json:"talents"`    // "", "talents" ou "talents-famille"
-	Attaques   bool   `json:"attaques"`   // attaques apprises par niveau
-	Fixes      string `json:"fixes"`      // légendaires fixes : "" au hasard, "inchanges", "legendaires"
-	Megas      string `json:"megas"`      // méga des dresseurs : "" au hasard, "gardees", "echange"
-	Paires     string `json:"paires"`     // règle des paires : "" libre, "avertissement", "strict"
+	Doublons       bool   `json:"doublons"`       // clause doublons
+	DonsAPart      bool   `json:"donsAPart"`      // dons dans un lien « Don » à part
+	Aleatoire      string `json:"aleatoire"`      // "", "identique" ou "chacun" (vaut pour tout ce qui est tiré)
+	Sauvages       bool   `json:"sauvages"`       // Pokémon sauvages tirés
+	Especes        string `json:"especes"`        // "", "base" ou "stade"
+	Legendes       bool   `json:"legendes"`       // légendaires possibles
+	Dresseurs      bool   `json:"dresseurs"`      // Pokémon des dresseurs
+	Starters       bool   `json:"starters"`       // starters, dons et Pokémon fixes
+	StartersHasard bool   `json:"startersHasard"` // starters complètement au hasard (sinon formes de base à trois stades)
+	CT             bool   `json:"ct"`             // attaques des CT
+	Apprenants     string `json:"apprenants"`     // "", "apprenants" ou "apprenants-famille"
+	Objets         bool   `json:"objets"`         // objets au sol et cachés
+	Talents        string `json:"talents"`        // "", "talents" ou "talents-famille"
+	Attaques       bool   `json:"attaques"`       // attaques apprises par niveau
+	Fixes          string `json:"fixes"`          // légendaires fixes : "" au hasard, "inchanges", "legendaires"
+	Megas          string `json:"megas"`          // méga des dresseurs : "" au hasard, "gardees", "echange"
+	Paires         string `json:"paires"`         // règle des paires : "" libre, "avertissement", "strict"
 }
 
 // commandeRun : la commande « /soullink nouveau … » équivalente (options du randomiseur seulement avec
@@ -766,6 +767,9 @@ func commandeRun(o RunOptions) string {
 	}
 	if o.Attaques {
 		w = append(w, "attaques")
+	}
+	if o.Starters && o.StartersHasard {
+		w = append(w, "starters-hasard")
 	}
 	if o.Starters && (o.Fixes == "inchanges" || o.Fixes == "legendaires") {
 		w = append(w, "fixes-"+o.Fixes)

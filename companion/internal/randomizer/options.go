@@ -16,6 +16,7 @@ type Options struct {
 	Legendaries bool   // légendaires et fabuleux possibles
 	Trainers    bool   // équipes des dresseurs
 	Gifts       bool   // starters, Pokémon offerts et Pokémon fixes
+	StarterAny  bool   // starters tirés comme les autres dons (« full random ») au lieu de formes de base à trois stades
 	TMs         bool   // contenu des CT
 	Items       bool   // objets au sol et cachés (mélangés)
 	Learners    string // "" CT apprenables inchangées, "apprenants" tirées, "apprenants-famille" tirées en suivant les évolutions
@@ -44,6 +45,8 @@ func ParseOptions(s string) (Options, error) {
 			o.Trainers = true
 		case "starters", "dons":
 			o.Gifts = true
+		case "starters-hasard":
+			o.Gifts, o.StarterAny = true, true
 		case "ct", "CT":
 			o.TMs = true
 		case "objets":
@@ -63,7 +66,7 @@ func ParseOptions(s string) (Options, error) {
 		case "megas-gardees", "megas-echange":
 			o.Mega = strings.TrimPrefix(w, "megas-")
 		default:
-			return o, fmt.Errorf("option du randomiseur inconnue : %s (base, stade, legendaires, dresseurs, starters, histoire, ct, objets, apprenants, apprenants-famille, talents, talents-famille, attaques, fixes-inchanges, fixes-legendaires, megas-gardees, megas-echange, sans-sauvages)", w)
+			return o, fmt.Errorf("option du randomiseur inconnue : %s (base, stade, legendaires, dresseurs, starters, starters-hasard, histoire, ct, objets, apprenants, apprenants-famille, talents, talents-famille, attaques, fixes-inchanges, fixes-legendaires, megas-gardees, megas-echange, sans-sauvages)", w)
 		}
 	}
 	return o, nil
@@ -83,6 +86,9 @@ func (o Options) String() string {
 	}
 	if o.Gifts {
 		w = append(w, "starters")
+	}
+	if o.StarterAny {
+		w = append(w, "starters-hasard")
 	}
 	if o.Story {
 		w = append(w, "histoire")
@@ -134,6 +140,9 @@ func (o Options) Describe() string {
 	}
 	if o.Gifts {
 		w = append(w, "starters et Pokémon offerts")
+	}
+	if o.StarterAny {
+		w = append(w, "starters complètement au hasard")
 	}
 	if o.Story {
 		w = append(w, "Xerneas et Yveltal compris")

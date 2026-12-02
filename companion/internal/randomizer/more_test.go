@@ -176,6 +176,27 @@ func TestGifts(t *testing.T) {
 			t.Fatalf("starter %d : %d n'est pas une forme de base à deux évolutions", i, v)
 		}
 	}
+	// starters-hasard : tirés comme les autres dons, plus seulement parmi les formes de base à trois stades.
+	fa, sa, _, err := RandomizeGifts(field, sel, 9, Options{Gifts: true, StarterAny: true}, nil, bases)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := 0
+	for k := 0; k < 6; k++ {
+		v := binary.LittleEndian.Uint16(fa[giftOff+k*giftSize:])
+		if v != binary.LittleEndian.Uint16(sa[0x50+k*0x54:]) || legendary[v] {
+			t.Fatalf("starters-hasard %d : %d", k, v)
+		}
+		if !slices.Contains(bases, v) {
+			out++
+		}
+	}
+	if out == 0 {
+		t.Fatal("starters-hasard : seulement des formes de base à trois stades")
+	}
+	if o, err := ParseOptions("starters-hasard"); err != nil || !o.Gifts || !o.StarterAny || o.String() != "starters,starters-hasard" {
+		t.Fatalf("option starters-hasard : %+v %v", o, err)
+	}
 	for k := 0; k < 6; k++ {
 		a, b := binary.LittleEndian.Uint16(f[giftOff+k*giftSize:]), binary.LittleEndian.Uint16(s[0x50+k*0x54:])
 		if a != b || a == gifts[k] && a != 0 && k == 0 && false {

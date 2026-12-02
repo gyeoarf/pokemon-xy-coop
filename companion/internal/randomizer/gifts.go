@@ -16,7 +16,8 @@ import (
 // Une espèce d'origine est toujours remplacée par la même (les deux fichiers restent d'accord), et deux
 // espèces d'origine différentes jamais par la même (pas deux fossiles identiques). Les six starters (ceux
 // de Kalos puis de Kanto) sont pris parmi les formes de base qui évoluent deux fois quand cette liste est
-// donnée. Xerneas et Yveltal (716, 717), liés à l'histoire, ne changent pas sauf avec l'option
+// donnée, sauf avec l'option « starters-hasard » (l'organisateur, 02/12 : « full random ou random avec
+// évo ») : tirés alors comme les autres dons (réglage du stade, légendaires seulement avec l'option). Xerneas et Yveltal (716, 717), liés à l'histoire, ne changent pas sauf avec l'option
 // « histoire » (pas encore essayée en jeu : la scène montre encore leur modèle). Niveaux, objets et
 // chromatique gardés ; forme 0. Les légendaires fixes (oiseaux, Mewtwo, Zygarde…) suivent l'option Fixed :
 // tirés comme les autres (par défaut), inchangés (« inchanges ») ou tirés parmi les légendaires
@@ -89,7 +90,7 @@ func RandomizeGifts(field, sel []byte, seed uint64, o Options, stages map[uint16
 			return nil, nil, 0, fmt.Errorf("don %d : espèce %d", i, orig)
 		}
 		var pool []uint16
-		if i < 6 {
+		if i < 6 && !o.StarterAny { // starters-hasard : tirés comme les autres dons
 			pool = sp
 		}
 		le.PutUint16(f[p:], g.get(orig, pool, i))

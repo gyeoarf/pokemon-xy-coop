@@ -11,8 +11,8 @@ func TestCommandeRun(t *testing.T) {
 	if c := commandeRun(RunOptions{Doublons: true, DonsAPart: true, Dresseurs: true}); c != "/soullink nouveau" {
 		t.Fatalf("sans aléatoire, options du randomiseur ignorées : %q", c)
 	}
-	c := commandeRun(RunOptions{Aleatoire: "chacun", Sauvages: true, Especes: "stade", Legendes: true, Dresseurs: true, Starters: true, CT: true, Objets: true, Apprenants: "apprenants-famille", Talents: "talents-famille", Attaques: true, Fixes: "legendaires", Megas: "echange"})
-	want := "/soullink nouveau sans-doublons dons-au-lieu aleatoire-chacun stade legendaires dresseurs starters ct objets apprenants-famille talents-famille attaques fixes-legendaires megas-echange"
+	c := commandeRun(RunOptions{Aleatoire: "chacun", Sauvages: true, Especes: "stade", Legendes: true, Dresseurs: true, Starters: true, StartersHasard: true, CT: true, Objets: true, Apprenants: "apprenants-famille", Talents: "talents-famille", Attaques: true, Fixes: "legendaires", Megas: "echange"})
+	want := "/soullink nouveau sans-doublons dons-au-lieu aleatoire-chacun stade legendaires dresseurs starters ct objets apprenants-famille talents-famille attaques starters-hasard fixes-legendaires megas-echange"
 	if c != want {
 		t.Fatalf("%q", c)
 	}

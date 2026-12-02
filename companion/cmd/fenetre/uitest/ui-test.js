@@ -22,7 +22,11 @@ async function page(b, st) {
   // 1) dresseurs seuls, sans Soul Link en cours : un seul clic suffit
   let p = await page(b, {...base, soul:{actif:false}});
   await p.click('#b-run'); await p.click('#seg-alea [data-v=identique]'); assert(await p.evaluate(() => run.sauvages && run.dresseurs && run.starters && run.objets && run.ct && run.apprenants && run.talents && run.attaques && !run.legendes), "tout coché par défaut sauf légendaires");
+  assert(await p.isVisible('#l-starters') && await p.evaluate(() => run.startersMode) === "", "starters avec évolutions par défaut");
+  await p.click('#seg-starters [data-v=hasard]');
+  assert(await p.evaluate(() => optionsRun().startersHasard) === true, "starters tout au hasard envoyé");
   for (const k of ["sauvages", "starters", "objets", "ct", "apprenants", "talents", "attaques"]) await p.click(`[data-k=${k}]`);
+  assert(!(await p.isVisible('#l-starters')) && await p.evaluate(() => optionsRun().startersHasard) === false, "choix des starters caché sans starters");
   assert(await p.isVisible('#l-megas') && !(await p.isVisible('#l-fixes')), "méga visible avec les dresseurs, légendaires fixes cachés sans starters");
   await p.click('#seg-megas [data-v=echange]');
   assert(await p.evaluate(() => run.paires) === "", "paires libres par défaut");

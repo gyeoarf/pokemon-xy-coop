@@ -278,6 +278,9 @@ svg { width: 20px; height: 20px; }
           <div class="seg" id="seg-especes"><button data-v="">Toutes</button><button data-v="base">Bases</button><button data-v="stade">Même stade</button></div>
           <div class="chips" id="chips-legendes" style="flex:none"><button data-k="legendes">Légendaires<i class="info" data-info="Peuvent aussi être tirés."></i></button></div>
         </div>
+        <div class="ligne-form" id="l-starters"><span>Starters<i class="info" data-info="Avec évolutions : une forme de base qui évolue deux fois, comme les vrais starters. Tout au hasard : n'importe quel Pokémon, selon le réglage des espèces."></i></span>
+          <div class="seg" id="seg-starters"><button data-v="">Avec évolutions</button><button data-v="hasard">Tout au hasard</button></div>
+        </div>
         <div class="ligne-form" id="l-fixes"><span>Légendaires fixes<i class="info" data-info="Mewtwo, Zygarde, les oiseaux… Parmi les légendaires : remplacés par d'autres légendaires."></i></span>
           <div class="seg" id="seg-fixes"><button data-v="">Au hasard</button><button data-v="legendaires">Parmi les légendaires</button><button data-v="inchanges">Inchangés</button></div>
         </div>
@@ -317,7 +320,7 @@ let stopConfirme = false, stopMinuteur = 0; // même chose pour « Arrêter ce S
 const icones = {}, demandees = new Set(); // icônes des Pokémon, lues dans le jeu du joueur
 let etat = null, soul = null, assistant = false, etape = 0, choisirEnCours = false;
 const ETAPES = ["pseudo", "azahar", "plugin", "jeu", "fin"];
-const run = { alea: "", sauvages: true, especes: "", dresseurs: true, starters: true, objets: true, ct: true, apprenants: true, talents: true, attaques: true, famille: false, fixes: "", megas: "", paires: "", legendes: false, doublons: true, dons: true };
+const run = { alea: "", sauvages: true, especes: "", dresseurs: true, starters: true, objets: true, ct: true, apprenants: true, talents: true, attaques: true, famille: false, fixes: "", megas: "", paires: "", startersMode: "", legendes: false, doublons: true, dons: true };
 
 function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("vu"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("vu"), 3500); }
 async function appel(fn, ...args) { try { return await go()[fn](...args); } catch (e) { toast(String(e)); throw e; } }
@@ -456,7 +459,7 @@ function esc(t) { return String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<":
 // Soul Link
 function optionsRun() {
   return { doublons: run.doublons, donsAPart: run.dons, aleatoire: run.alea, sauvages: run.sauvages, especes: run.especes, legendes: run.legendes,
-    dresseurs: run.dresseurs, starters: run.starters, ct: run.ct, objets: run.objets,
+    dresseurs: run.dresseurs, starters: run.starters, startersHasard: run.starters && run.startersMode === "hasard", ct: run.ct, objets: run.objets,
     apprenants: run.apprenants ? (run.famille ? "apprenants-famille" : "apprenants") : "",
     talents: run.talents ? (run.famille ? "talents-famille" : "talents") : "", attaques: run.attaques, fixes: run.fixes, megas: run.megas, paires: run.paires };
 }
@@ -465,6 +468,7 @@ function majForm() {
   document.querySelectorAll("#seg-especes button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.especes));
   document.querySelectorAll("#seg-fixes button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.fixes));
   document.querySelectorAll("#seg-megas button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.megas));
+  document.querySelectorAll("#seg-starters button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.startersMode));
   document.querySelectorAll("#seg-paires button").forEach(b => b.classList.toggle("actif", b.dataset.v === run.paires));
   document.querySelectorAll("#chips-alea button, #chips-regles button, #chips-legendes button").forEach(b => b.classList.toggle("actif", !!run[b.dataset.k]));
   document.querySelector('#chips-alea [data-k="famille"]').disabled = !run.apprenants && !run.talents;
@@ -472,6 +476,7 @@ function majForm() {
   $("l-hasard").classList.toggle("cache", !run.alea);
   $("l-especes").classList.toggle("cache", !run.alea || !pokes);
   $("l-fixes").classList.toggle("cache", !run.alea || !run.starters);
+  $("l-starters").classList.toggle("cache", !run.alea || !run.starters);
   $("l-megas").classList.toggle("cache", !run.alea || !run.dresseurs);
   const tire = [];
   if (run.alea) {
@@ -487,6 +492,7 @@ function majForm() {
     r.push((run.alea === "identique" ? "Au hasard, pareil pour les deux : " : "Au hasard, chacun le sien : ") + tire.join(", "));
     if (pokes && run.especes) r.push(run.especes === "base" ? "formes de base" : "même stade");
     if (pokes && run.legendes) r.push("légendaires");
+    if (run.starters) r.push(run.startersMode === "hasard" ? "starters tout au hasard" : "starters avec évolutions");
     if (run.starters && run.fixes) r.push(run.fixes === "inchanges" ? "légendaires fixes inchangés" : "légendaires fixes parmi les légendaires");
     if (run.dresseurs && run.megas) r.push(run.megas === "gardees" ? "méga inchangées" : "méga contre méga");
   }
@@ -600,6 +606,7 @@ document.querySelectorAll("#seg-alea button").forEach(b => b.onclick = () => { r
 document.querySelectorAll("#seg-especes button").forEach(b => b.onclick = () => { run.especes = b.dataset.v; majForm(); });
 document.querySelectorAll("#seg-fixes button").forEach(b => b.onclick = () => { run.fixes = b.dataset.v; majForm(); });
 document.querySelectorAll("#seg-megas button").forEach(b => b.onclick = () => { run.megas = b.dataset.v; majForm(); });
+document.querySelectorAll("#seg-starters button").forEach(b => b.onclick = () => { run.startersMode = b.dataset.v; majForm(); });
 document.querySelectorAll("#seg-paires button").forEach(b => b.onclick = () => { run.paires = b.dataset.v; majForm(); });
 document.querySelectorAll("#chips-alea button, #chips-regles button, #chips-legendes button").forEach(b => b.onclick = () => {
   run[b.dataset.k] = !run[b.dataset.k]; if (!run.apprenants && !run.talents) run.famille = false; majForm();
