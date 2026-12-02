@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version 0.9.32 (bêta). Pour commencer : LISEZMOI.txt, à côté de Coop XY (une page). Ce fichier-ci est l'aide détaillée.
+Version 0.9.33 (bêta). Pour commencer : LISEZMOI.txt, à côté de Coop XY (une page). Ce fichier-ci est l'aide détaillée.
 Vu dans le vrai jeu : les combats par le salon, le Soul Link automatique (captures, K.O. en combat,
 rencontre ratée, capture envoyée au PC, lien rompu annoncé, blocage à 0 PV gardé après sauvegarde),
 le randomiseur (Pokémon sauvages, dresseurs, starters, CT, objets), l'écran d'équipe de l'ami, et une
@@ -11,8 +11,22 @@ Deux joueurs, chacun sur son ordinateur
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
 
-NOUVEAU DANS LE KIT 0.9.32
+NOUVEAU DANS LE KIT 0.9.33
 --------------------------
+- Plus fluide : les messages du mod (ami arrivé ou parti, Soul Link, discussion) s'affichent dans la
+  fenêtre Coop XY, plus dans le jeu : tout dessin du mod à l'écran fait tomber le jeu à 20 images par
+  seconde dans Azahar. Pour les revoir en jeu : COOP_MESSAGES=jeu (Soul Link et discussion) ou tous.
+- Plus de personnage du jeu (vendeur, rivale…) qui prend la place de l'ami quand il arrive sur la
+  carte : s'il ne peut pas être affiché tout de suite, il apparaît un peu plus tard.
+- Pokémon qui suivent : le bouton de la fenêtre passe de « tous » à « le vôtre caché » puis « aucun »
+  (plus aucun Pokémon qui suit, ni le vôtre ni ceux des amis).
+- Soul Link : une rencontre avant votre toute première Poké Ball (avant le tuto de capture) ne compte
+  pas, le lieu reste libre. Plus de Poké Ball après en avoir eu : la rencontre compte quand même.
+- « Arrêter ce Soul Link » est dans « Plus », à confirmer d'un second clic.
+- Équipe de l'ami (menu A) : écran du haut refait avec les images du jeu, bouton retour du jeu en bas.
+
+NOUVEAU DANS LE KIT 0.9.32 (pas publié seul, compris dans 0.9.33)
+-----------------------------------------------------------------
 - Windows : plus d'invite de commandes (fenêtre noire) qui s'ouvre toute seule chaque seconde.
 - Un petit « i » à côté de « Régler pour moi » explique ce que fait le bouton.
 - Soul Link : seul l'organisateur le commence, le recommence ou le reprend d'un fichier, et choisit
