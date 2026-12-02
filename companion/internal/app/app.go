@@ -85,6 +85,9 @@ type Player struct {
 	noteMu             sync.Mutex // NOTE et NOTIFY envoyés ensemble
 	names              map[string]string
 	friend             string // peer_id de l'ami (le premier autre joueur)
+	// Autres joueurs présents (à 3 ou 4) : leur dernier état, pour prendre le relais de l'ami affiché
+	// s'il part. Leurs positions ne vont jamais au personnage de l'ami (il sautait de l'un à l'autre).
+	present map[string]*peerState
 	myZone, friendZone int    // zone courante de chacun, -1 = inconnue
 	friendTeam         string // équipe de l'ami, déjà mise en texte
 	lastWindowState    string // dernier « @etat » écrit pour la fenêtre
@@ -186,6 +189,7 @@ func (p *Player) Run(ctx context.Context) error {
 	}
 	defer j.Close()
 	p.names = map[string]string{}
+	p.present = map[string]*peerState{}
 	if n, err := zones.Load(filepath.Join(DataDir(), "zones.json")); err == nil {
 		p.Log.Printf("noms des lieux : %d zones lues dans zones.json", n)
 	} else {
@@ -388,6 +392,9 @@ func (p *Player) Run(ctx context.Context) error {
 		p.mu.Lock()
 		for _, pi := range w.Peers {
 			p.names[pi.PeerID] = pi.Name
+			if pi.PeerID != id {
+				p.addPresent(pi.PeerID)
+			}
 			if pi.PeerID != id && p.friend == "" {
 				p.friend = pi.PeerID
 			}
@@ -415,6 +422,7 @@ func (p *Player) Run(ctx context.Context) error {
 	cb.OnPeerJoin = func(pi proto.PeerInfo) {
 		p.mu.Lock()
 		p.names[pi.PeerID] = pi.Name
+		p.addPresent(pi.PeerID)
 		if p.friend == "" {
 			p.friend = pi.PeerID
 		}
@@ -429,20 +437,35 @@ func (p *Player) Run(ctx context.Context) error {
 	cb.OnPeerLeave = func(pi proto.PeerInfo) {
 		p.Log.Printf("%s a quitté la partie", pi.Name)
 		p.mu.Lock()
-		if p.friend == pi.PeerID {
+		delete(p.present, pi.PeerID)
+		wasFriend := p.friend == pi.PeerID
+		var next string
+		var nextState *peerState
+		if wasFriend {
 			p.friend = ""
 			p.friendZone = -1
 			p.friendTeam = ""
 			p.friendLook, p.friendMons = nil, nil
+			p.friendSpeed = 0
+			// À 3 ou 4 : un autre joueur encore là devient l'ami affiché.
+			next, nextState = p.nextFriend()
+			p.friend = next
 		}
 		p.mu.Unlock()
-		if p.br != nil {
+		if p.br != nil && wasFriend {
 			p.br.Send("MARK -")
 			p.br.Send("GHOST -")
-			p.notify(pi.Name + " est parti")
 			p.br.Send("FTEAM 0")
 		}
-		p.setNear(false)
+		if p.br != nil {
+			p.notify(pi.Name + " est parti")
+		}
+		if wasFriend {
+			p.setNear(false)
+			if nextState != nil && cb.OnState != nil {
+				cb.OnState(next, nextState.state()) // son apparence, son équipe et sa position, tout de suite
+			}
+		}
 		p.status()
 	}
 	var lastStatus time.Time
@@ -458,6 +481,18 @@ func (p *Player) Run(ctx context.Context) error {
 	cb.OnState = func(from string, s proto.State) {
 		if p.br == nil {
 			return
+		}
+		p.mu.Lock()
+		if ps := p.present[from]; ps != nil {
+			ps.merge(s)
+		}
+		main := p.friend == "" || p.friend == from
+		if p.friend == "" {
+			p.friend = from
+		}
+		p.mu.Unlock()
+		if !main {
+			return // un autre joueur (3 ou 4) : gardé pour plus tard, rien sur le personnage de l'ami
 		}
 		if s.Look != nil {
 			p.mu.Lock()

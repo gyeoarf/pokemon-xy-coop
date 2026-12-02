@@ -612,3 +612,72 @@ func TestFriendFollower(t *testing.T) {
 	a.command("suiveur montrer")
 	pb.wait(t, i+1, "GHOSTFOL 666 3", 5*time.Second)
 }
+
+// À trois : chez Tom, seul l'ami affiché (Léa, arrivée la première) pilote le personnage de l'ami ; les
+// positions de Zoé ne le font plus sauter. Léa partie, Zoé prend sa place avec son apparence et sa
+// dernière position.
+func TestThreePlayersOneFriendShown(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	quiet := log.New(io.Discard, "", 0)
+	if testing.Verbose() {
+		quiet = log.Default()
+	}
+	hj, err := journal.Open(filepath.Join(t.TempDir(), "hub.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hj.Close()
+	haddr, err := hub.New("hub", hj, quiet).Listen(ctx, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk := func(name string) *Player {
+		return &Player{Name: name, URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
+	}
+	a, b, c := mk("Lea"), mk("Tom"), mk("Zoe")
+	actx, acancel := context.WithCancel(ctx)
+	go a.Run(actx)
+	pa := dialPlugin(t, a.BridgeAddr)
+	for !a.connected() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	go b.Run(ctx)
+	pb := dialPlugin(t, b.BridgeAddr)
+	for !b.connected() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	go c.Run(ctx)
+	pc := dialPlugin(t, c.BridgeAddr)
+	for !c.connected() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	pb.wait(t, 0, "NOTIFY Zoe a rejoint", 5*time.Second)
+
+	pa.send("LOOK 1 1 -")
+	pc.send("LOOK 2 1 -")
+	pa.send("POS 12 100.00 0.00 200.00 0.0000 2")
+	pc.send("POS 12 900.00 0.00 900.00 0.0000 2")
+	pb.wait(t, 0, "GHOST 12 100.00", 5*time.Second)
+	pb.wait(t, 0, "GHOSTLOOK 1", 5*time.Second)
+	for k := 0; k < 5; k++ { // Zoé bouge encore : toujours rien chez Tom
+		pc.send(fmt.Sprintf("POS 12 9%d0.00 0.00 900.00 0.0000 4", k))
+		pa.send("POS 12 101.00 0.00 200.00 0.0000 4")
+		time.Sleep(50 * time.Millisecond)
+	}
+	pb.wait(t, 0, "GHOST 12 101.00", 5*time.Second)
+	for i := 0; i < pb.n(); i++ {
+		if l := pb.line(i); strings.HasPrefix(l, "GHOST 12 9") || strings.HasPrefix(l, "GHOSTLOOK 2") {
+			t.Fatalf("état de Zoé donné au personnage de Léa : %q", l)
+		}
+	}
+
+	// Léa s'en va : Zoé devient l'ami affiché chez Tom, avec sa dernière position et son apparence.
+	k := pb.n()
+	acancel()
+	pb.wait(t, k, "NOTIFY Lea est parti", 10*time.Second)
+	pb.wait(t, k, "GHOSTLOOK 2", 5*time.Second)
+	pb.wait(t, k, "GHOST 12 940.00", 5*time.Second)
+	pc.send("POS 12 950.00 0.00 900.00 0.0000 4")
+	pb.wait(t, k, "GHOST 12 950.00", 5*time.Second)
+}
