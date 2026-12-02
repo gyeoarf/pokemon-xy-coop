@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azsetup"
 	"image"
 	"log"
 	"os"
@@ -257,6 +258,14 @@ func (p *Player) Run(ctx context.Context) error {
 	p.mu.Unlock()
 
 	if p.UseBridge {
+		// Gels et plantages des amis du 02/12 : l'un avait Azahar 2127.1, le kit n'est vérifié qu'avec
+		// 2127.0.1. Prévenu dans la fenêtre (bandeau), sans rien bloquer.
+		if a, err := azsetup.Find(); err == nil {
+			if v := a.Version(); v != "" && v != azsetup.TestedVersion {
+				p.Log.Printf("Azahar %s : Coop X/Y est vérifié avec Azahar %s", v, azsetup.TestedVersion)
+				p.Log.Printf("@alerte Vous avez Azahar %s. Coop X/Y est vérifié avec Azahar %s : installez cette version pour éviter des gels.", v, azsetup.TestedVersion)
+			}
+		}
 		p.br = &bridge.Bridge{Log: p.Log}
 		p.br.OnHello = func(h bridge.PluginHello) {
 			p.mu.Lock()

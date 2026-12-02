@@ -261,7 +261,7 @@ func short(id string) string {
 
 func orUnknown(s string) string {
 	if s == "" {
-		return "?"
+		return "pas encore lancé"
 	}
 	return s
 }

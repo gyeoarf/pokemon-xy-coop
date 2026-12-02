@@ -19,6 +19,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proc"
@@ -226,4 +227,25 @@ func (a Azahar) UpdateInstalled(programID uint64) bool {
 	low := fmt.Sprintf("%08x", uint32(programID))
 	m, _ := filepath.Glob(filepath.Join(a.SDMC, "Nintendo 3DS", "*", "*", "title", "0004000e", low, "content", "*.app"))
 	return len(m) > 0
+}
+
+// TestedVersion : version d'Azahar avec laquelle le kit est vérifié.
+const TestedVersion = "2127.0.1"
+
+var versionRE = regexp.MustCompile(`Azahar Version: ([0-9][0-9.]*)`)
+
+// Version : version d'Azahar lue au début de son journal (« Azahar Version: 2127.0.1 | … », écrit à
+// chaque lancement) ; vide si le journal manque ou ne la donne pas.
+func (a Azahar) Version() string {
+	f, err := os.Open(filepath.Join(a.UserDir, "log", "azahar_log.txt"))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	b := make([]byte, 16<<10)
+	n, _ := io.ReadFull(f, b)
+	if m := versionRE.FindSubmatch(b[:n]); m != nil {
+		return string(m[1])
+	}
+	return ""
 }
