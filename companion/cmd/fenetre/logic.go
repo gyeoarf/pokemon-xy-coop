@@ -480,6 +480,9 @@ func (a *App) CopieCorrigee() error {
 
 var linkRE = regexp.MustCompile(`https://[a-z0-9-]+\.trycloudflare\.com`)
 
+// lienSansHTTPS : le lien recopié sans « https:// » (ou avec « http:// »).
+var lienSansHTTPS = regexp.MustCompile(`(?:^|[^a-z0-9.-])(?:http://)?([a-z0-9][a-z0-9-]*\.trycloudflare\.com)\b`)
+
 func (a *App) start(mode string, args []string, pseudo string) error {
 	pseudo = strings.TrimSpace(pseudo)
 	if pseudo == "" {
@@ -678,6 +681,9 @@ func nettoyerLien(lien string) (string, error) {
 		return "", errors.New("collez le lien reçu de l'organisateur")
 	case linkRE.MatchString(low):
 		return linkRE.FindString(low), nil
+	case lienSansHTTPS.MatchString(low): // « http:// » ou rien devant : c'est bien le lien de l'organisateur
+		m := lienSansHTTPS.FindStringSubmatch(low)
+		return "https://" + m[1], nil
 	case strings.Contains(low, "trycloud"):
 		return "", errors.New("lien incomplet : recopiez tout le lien envoyé par l'organisateur (il finit par .trycloudflare.com)")
 	case strings.ContainsAny(lien, " \t"):

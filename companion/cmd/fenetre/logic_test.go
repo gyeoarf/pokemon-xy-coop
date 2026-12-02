@@ -93,6 +93,10 @@ func TestNettoyerLien(t *testing.T) {
 		"https://abc-def.trycloudflare.com":                          "https://abc-def.trycloudflare.com",
 		"  voici le lien : https://Abc-Def.trycloudflare.com merci ": "https://abc-def.trycloudflare.com",
 		"192.168.1.20:47800":                                         "192.168.1.20:47800",
+		"abc-def.trycloudflare.com":                                  "https://abc-def.trycloudflare.com",
+		"http://abc-def.trycloudflare.com/":                          "https://abc-def.trycloudflare.com",
+		"lien : abc-def.trycloudflare.com.":                          "https://abc-def.trycloudflare.com",
+		"<https://abc-def.trycloudflare.com>":                        "https://abc-def.trycloudflare.com",
 	}
 	for in, want := range ok {
 		if got, err := nettoyerLien(in); err != nil || got != want {

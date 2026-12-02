@@ -519,7 +519,11 @@ func (p *Player) Run(ctx context.Context) error {
 			p.friend = pi.PeerID
 		}
 		p.mu.Unlock()
-		p.Log.Printf("%s a rejoint la partie (jeu %s)", pi.Name, pi.Game)
+		if pi.Game != "" {
+			p.Log.Printf("%s a rejoint la partie (jeu %s)", pi.Name, pi.Game)
+		} else {
+			p.Log.Printf("%s a rejoint la partie (jeu pas encore lancé)", pi.Name)
+		}
 		if p.br != nil {
 			p.notifyInfo(pi.Name + " a rejoint la partie")
 		}
