@@ -658,6 +658,13 @@ func run(ctx context.Context, o Options) error {
 				if fits { // sinon rien : pas de chargement qui risquerait de figer le jeu
 					var f azrpc.Slot
 					var err error
+					keep := uint32(0)
+					if haveFFol {
+						keep = ffol.Addr
+					}
+					if n := wr.DropStrayFollowers(keep); n > 0 {
+						lg.Printf("Pokémon qui suit : %d resté(s) en trop sur la carte, retiré(s)", n)
+					}
 					if at >= 0 {
 						f, err = wr.SpawnFollowerAt(player, st.Zone, want, o.FieldModels[want], at)
 					} else {
@@ -1031,6 +1038,13 @@ func run(ctx context.Context, o Options) error {
 					if fits {
 						var f azrpc.Slot
 						var err error
+						keep := uint32(0)
+						if haveFol {
+							keep = fol.Addr
+						}
+						if n := wr.DropStrayFollowers(keep); n > 0 {
+							lg.Printf("Pokémon qui suit l'ami : %d resté(s) en trop sur la carte, retiré(s)", n)
+						}
 						if at >= 0 {
 							f, err = wr.SpawnFollowerAt(player, st.Zone, want, o.FieldModels[want], at)
 						} else {

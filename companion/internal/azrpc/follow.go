@@ -294,3 +294,29 @@ func (c *Client) ActorGone(s Slot) (bool, error) {
 	}
 	return u32(p) == 0, nil
 }
+
+// DropStrayFollowers détruit les Pokémon qui suivent (identifiant FollowerID) restés sur la carte hors
+// de ceux à garder (adresses données ; 0 = aucun). Appelé juste avant d'en créer un : un suiveur
+// « montré de nouveau » pendant un chargement pouvait exister en double (relevé du Mac à Illumis le 02/12).
+func (c *Client) DropStrayFollowers(keep ...uint32) int {
+	sl, err := c.Slots()
+	if err != nil {
+		return 0
+	}
+	n := 0
+next:
+	for _, s := range sl {
+		if s.EventID != FollowerID {
+			continue
+		}
+		for _, k := range keep {
+			if k != 0 && s.Addr == k {
+				continue next
+			}
+		}
+		if c.DestroyGhost(s) == nil {
+			n++
+		}
+	}
+	return n
+}
