@@ -29,8 +29,9 @@ const (
 	// scratchOld (0x08D00650 + 0x30*24) n'est PAS libre : en zone 214 il tombe au milieu du script Pawn
 	// de la zone, relu au retour d'un menu ou d'un combat (gel du 01/12). scratchFar, vers la fin du
 	// tampon des données de zone, était vide dans les zones 214 et 259 (relevés du Mac, 02/12) : il est
-	// pris quand ses 0x90 octets sont à zéro sur la carte, sinon scratchOld. Dans les deux cas les
-	// octets d'origine sont gardés et remis juste après chaque appel.
+	// pris seulement quand ses 0x90 octets sont à zéro sur la carte (vrai dans les 6 lieux mesurés le
+	// 02/12) ; sinon aucune création sur cette carte (scratchOld tombait dans des données vivantes dans
+	// 5 lieux sur 6). Les octets d'origine sont gardés et remis juste après chaque appel.
 	scratchOld  = 0x08D00650 + 0x30*24
 	scratchFar  = 0x08D01E00
 	scratchSize = 0x90
@@ -185,7 +186,10 @@ func (c *Client) spawn(player Slot, zone, model, id uint16, look uint32) (uint32
 	le.PutUint16(e[0x28:], uint16(int16(f32(t))))
 	le.PutUint16(e[0x2A:], uint16(int16(f32(t[8:]))))
 	copy(e[0x2C:], p[4:8])
-	scratch := c.scratchBase()
+	scratch, err := c.scratchBase()
+	if err != nil {
+		return 0, err
+	}
 	saved, err := c.Read(scratch, 0x30)
 	if err != nil {
 		return 0, err
@@ -258,25 +262,28 @@ func (c *Client) PlaceGhost(s Slot, pos [3]float32, yaw float32) error {
 
 // scratchBase : place empruntée pour la prochaine création. Celle de l'apparence déjà posée si elle
 // l'est (l'entrée et l'apparence vont ensemble), sinon scratchFar s'il est vide sur cette carte.
-func (c *Client) scratchBase() uint32 {
+func (c *Client) scratchBase() (uint32, error) {
 	c.lookMu.Lock()
 	defer c.lookMu.Unlock()
 	if c.lookOld != nil {
-		return c.lookAt - 0x40
+		return c.lookAt - 0x40, nil
 	}
 	return c.pickScratch()
 }
 
-// pickScratch (lookMu tenu) : scratchFar si ses scratchSize octets sont tous à zéro, sinon scratchOld.
-func (c *Client) pickScratch() uint32 {
+// ErrNoScratch : la place empruntée pour créer un personnage est occupée sur cette carte.
+var ErrNoScratch = errors.New("pas de place sûre pour créer un personnage sur cette carte")
+
+// pickScratch (lookMu tenu) : scratchFar si ses scratchSize octets sont tous à zéro, sinon ErrNoScratch.
+func (c *Client) pickScratch() (uint32, error) {
 	b, err := c.Read(scratchFar, scratchSize)
 	if err != nil {
-		return scratchOld
+		return 0, err
 	}
 	for _, x := range b {
 		if x != 0 {
-			return scratchOld
+			return 0, ErrNoScratch
 		}
 	}
-	return scratchFar
+	return scratchFar, nil
 }

@@ -1,6 +1,7 @@
 package azrpc
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -101,8 +102,8 @@ func TestSpawnGhostOutfit(t *testing.T) {
 	}
 }
 
-// Place empruntée par la création : la lointaine si elle est vide sur la carte, sinon l'ancienne ; dans
-// les deux cas tout est rendu à l'identique (le faux jeu gèle au retour d'un menu sinon).
+// Place empruntée par la création : la lointaine si elle est vide sur la carte ; sinon aucune création
+// (l'ancienne place tombait dans des données vivantes). Tout est rendu à l'identique.
 func TestScratchPlaces(t *testing.T) {
 	for _, full := range []bool{false, true} {
 		f := &Fake{Zone: 12, ZoneFull: full}
@@ -118,9 +119,6 @@ func TestScratchPlaces(t *testing.T) {
 		if err := c.InstallGate(); err != nil {
 			t.Fatal(err)
 		}
-		if got, want := c.scratchBase(), map[bool]uint32{false: scratchFar, true: scratchOld}[full]; got != want {
-			t.Fatalf("zone pleine %v : place %08X, attendu %08X", full, got, want)
-		}
 		sl, _ := c.Slots()
 		var player Slot
 		for _, s := range sl {
@@ -128,8 +126,12 @@ func TestScratchPlaces(t *testing.T) {
 				player = s
 			}
 		}
-		if _, err := c.SpawnGhost(player, 12, player.Model); err != nil {
-			t.Fatalf("zone pleine %v : %v", full, err)
+		_, err = c.SpawnGhost(player, 12, player.Model)
+		if full && !errors.Is(err, ErrNoScratch) {
+			t.Fatalf("place occupée : %v, attendu un refus", err)
+		}
+		if !full && err != nil {
+			t.Fatal(err)
 		}
 		f.SetBusy(true)
 		f.SetBusy(false)

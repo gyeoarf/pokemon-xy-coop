@@ -61,7 +61,11 @@ func (c *Client) writeLook(look []byte) (uint32, error) {
 	c.lookMu.Lock()
 	defer c.lookMu.Unlock()
 	if c.lookOld == nil {
-		at := c.pickScratch() + 0x40
+		base, err := c.pickScratch()
+		if err != nil {
+			return 0, err
+		}
+		at := base + 0x40
 		old, err := c.Read(at, lookBlock)
 		if err != nil {
 			return 0, err
