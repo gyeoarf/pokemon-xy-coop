@@ -146,5 +146,29 @@ func followerTrial(rom string, args []string) error {
 	}{{"modele", res.Model}, {"textures", res.Tex}, {"fusion", res.Fusion}, {"paquet", res.Pack}, {"mm", res.MM}} {
 		fmt.Printf("%-9s %8d %x\n", s.n, len(s.b), sha256.Sum256(s.b))
 	}
+	// Répartition du poids (02/12 : quelques modèles convertis trop lourds pour tenir à deux sur une carte).
+	for _, s := range []struct {
+		n string
+		b []byte
+	}{{"modele", res.Model}, {"textures", res.Tex}, {"fusion", res.Fusion}} {
+		if sz, nrel, err := battlemodel.SectionSizes(s.b); err == nil {
+			fmt.Printf("%-9s contenu %d, chaînes %d, commandes %d, brut %d, relocations %d\n", s.n, sz[0], sz[1], sz[2], sz[3], nrel)
+		}
+	}
+	if list, err := battlemodel.TextureList(res.Tex, shrink); err != nil {
+		fmt.Println("textures illisibles :", err)
+	} else {
+		tot, kept := 0, 0
+		for i, x := range list {
+			after := x.Bytes
+			if x.Shrunk {
+				after = x.Bytes / (shrink * shrink)
+			}
+			tot += x.Bytes
+			kept += after
+			fmt.Printf("texture %2d : %-7s %4dx%-4d %8d octets -> %8d%s\n", i, battlemodel.FormatName(x.Format), x.W, x.H, x.Bytes, after, map[bool]string{true: " (réduite)", false: ""}[x.Shrunk])
+		}
+		fmt.Printf("textures : %d au total, %d après réduction\n", tot, kept)
+	}
 	return nil
 }

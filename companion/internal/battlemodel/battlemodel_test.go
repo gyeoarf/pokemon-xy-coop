@@ -264,3 +264,52 @@ func TestEntries(t *testing.T) {
 		t.Error("patron absent accepté")
 	}
 }
+
+// BCH de textures fabriqué : une RGBA8 64×64 (réduite) et une ETC1 32×32 (gardée telle quelle).
+func TestTextureList(t *testing.T) {
+	h := &bch{}
+	copy(h.ver[:], []byte{7, 0, 0, 0})
+	c := make([]byte, 0x80)
+	le.PutUint32(c[0x24:], 0x30) // table des textures
+	le.PutUint32(c[0x28:], 2)
+	var cmd []byte
+	put := func(v ...uint32) int {
+		o := len(cmd)
+		for _, x := range v {
+			cmd = le.AppendUint32(cmd, x)
+		}
+		return o
+	}
+	tex := []struct {
+		f    byte
+		w, h int
+		addr uint32
+	}{{0, 64, 64, 0}, {12, 32, 32, 64 * 64 * 4}}
+	for i, x := range tex {
+		rec := 0x40 + i*0x20
+		le.PutUint32(c[0x30+4*i:], uint32(rec))
+		o := put(uint32(x.w)<<16|uint32(x.h), 0x82, x.addr, 0x85)
+		for k := 0; k < 3; k++ {
+			le.PutUint32(c[rec+8*k:], uint32(o))
+			le.PutUint32(c[rec+8*k+4:], 4)
+		}
+		c[rec+24] = x.f
+	}
+	h.sec[secContents], h.sec[secCommands] = c, cmd
+	h.sec[secRaw] = make([]byte, 64*64*4+32*32/2)
+	b := h.build()
+	list, err := TextureList(b, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].Bytes != 16384 || !list[0].Shrunk || list[1].Bytes != 512 || list[1].Shrunk || FormatName(list[1].Format) != "ETC1" {
+		t.Fatalf("textures : %+v", list)
+	}
+	s, err := ShrinkTextures(b, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sz, _, _ := SectionSizes(s); sz[secRaw] != 16*16*4+512 { // RGBA8 réduite au quart de côté, ETC1 gardée
+		t.Fatalf("section brute après réduction : %d", sz[secRaw])
+	}
+}

@@ -377,3 +377,70 @@ func Scale(model []byte) (k float64, top float32, err error) {
 	k = math.Max(k, 8.0/float64(top))
 	return k, top, nil
 }
+
+// TexInfo : une texture d'un BCH de textures (diagnostic « coop suiveurs essai »).
+type TexInfo struct {
+	Format byte
+	W, H   int
+	Bytes  int  // taille dans la section brute
+	Shrunk bool // réduite par ShrinkTextures (RGBA8 seulement)
+}
+
+// FormatName : nom du format de texture PICA200.
+func FormatName(f byte) string {
+	names := []string{"RGBA8", "RGB8", "RGBA5551", "RGB565", "RGBA4", "LA8", "HiLo8", "L8", "A8", "LA4", "L4", "A4", "ETC1", "ETC1A4"}
+	if int(f) < len(names) {
+		return names[f]
+	}
+	return fmt.Sprintf("format %d", f)
+}
+
+// SectionSizes : tailles des sections (contenu, chaînes, commandes, brut) et nombre de relocations.
+func SectionSizes(b []byte) ([4]int, int, error) {
+	h, err := parseBCH(b)
+	if err != nil {
+		return [4]int{}, 0, err
+	}
+	return [4]int{len(h.sec[0]), len(h.sec[1]), len(h.sec[2]), len(h.sec[3])}, len(h.rel), nil
+}
+
+// TextureList décrit les textures d'un BCH de textures seul, telles que ShrinkTextures les verrait avec
+// la réduction f (lecture seule).
+func TextureList(b []byte, f int) ([]TexInfo, error) {
+	h, err := parseBCH(b)
+	if err != nil {
+		return nil, err
+	}
+	c, cmd := h.sec[secContents], h.sec[secCommands]
+	if len(c) < 0x30 {
+		return nil, errors.New("BCH de textures : contenu trop court")
+	}
+	ptab, n := int(le.Uint32(c[0x24:])), int(le.Uint32(c[0x28:]))
+	var out []TexInfo
+	for i := 0; i < n; i++ {
+		t, err := u32(c, ptab+4*i)
+		if err != nil {
+			return nil, err
+		}
+		if int(t)+25 > len(c) {
+			return nil, errors.New("BCH de textures : texture hors du contenu")
+		}
+		off, words := int(le.Uint32(c[int(t):])), int(le.Uint32(c[int(t)+4:]))
+		if off < 0 || words < 0 || off+4*words > len(cmd) {
+			return nil, errors.New("BCH de textures : commandes hors de la section")
+		}
+		x := TexInfo{Format: c[int(t)+24]}
+		for j := 1; j < words; j += 2 {
+			if le.Uint32(cmd[off+4*j:])&0xFFFF == 0x82 {
+				v := le.Uint32(cmd[off+4*(j-1):])
+				x.W, x.H = int(v>>16), int(v&0xFFFF)
+			}
+		}
+		if bits, ok := texBits[x.Format]; ok {
+			x.Bytes = x.W * x.H * bits / 8
+		}
+		x.Shrunk = x.Format == 0 && f > 1 && x.W/f >= 8 && x.H/f >= 8
+		out = append(out, x)
+	}
+	return out, nil
+}
