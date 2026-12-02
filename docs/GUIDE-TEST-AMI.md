@@ -15,6 +15,12 @@ NOUVEAU DANS LE KIT 0.9.32
 --------------------------
 - Windows : plus d'invite de commandes (fenêtre noire) qui s'ouvre toute seule chaque seconde.
 - Un petit « i » à côté de « Régler pour moi » explique ce que fait le bouton.
+- Soul Link : seul l'organisateur le commence, le recommence ou le reprend d'un fichier, et choisit
+  le hasard ; tout s'applique chez les amis. Chacun peut l'arrêter.
+- Hasard : tout est coché par défaut sauf les légendaires.
+- Après la pose (ou le retrait) d'un tirage au hasard, un bandeau « relancez le jeu » reste dans la
+  fenêtre de chaque joueur jusqu'à ce que le jeu soit relancé dans Azahar (Emulation > Stop, puis
+  relancer). Sans relance, le hasard ne s'applique pas.
 
 NOUVEAU DANS LE KIT 0.9.31
 --------------------------

@@ -162,3 +162,15 @@ func TestRelancerJusquAuLancement(t *testing.T) {
 		}
 	}
 }
+
+// Seul l'organisateur commence ou reprend un Soul Link.
+func TestSoulLinkReserveALOrganisateur(t *testing.T) {
+	a := NewApp()
+	a.mode = "invite"
+	if err := a.NouveauRun(RunOptions{}); err == nil || !strings.Contains(err.Error(), "organisateur") {
+		t.Fatalf("invité : %v", err)
+	}
+	if _, err := a.ImporterRun(); err == nil || !strings.Contains(err.Error(), "organisateur") {
+		t.Fatalf("invité, reprise : %v", err)
+	}
+}

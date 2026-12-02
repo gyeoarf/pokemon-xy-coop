@@ -159,6 +159,10 @@ func (p *Player) soulFileCommand(c string) bool {
 			fmt.Println(p.soulExport(strings.TrimSpace(rest[len("exporter"):])))
 			return true
 		case strings.HasPrefix(lrest, "importer"):
+			if p.Guest {
+				fmt.Println(hostOnly)
+				return true
+			}
 			msg, err := p.soulImport(strings.TrimSpace(rest[len("importer"):]))
 			if err != nil {
 				msg = "Import impossible : " + err.Error()

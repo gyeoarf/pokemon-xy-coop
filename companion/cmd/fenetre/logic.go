@@ -767,7 +767,22 @@ func commandeRun(o RunOptions) string {
 }
 
 // NouveauRun crée un run Soul Link avec l'ami (les deux joueurs doivent être connectés).
-func (a *App) NouveauRun(o RunOptions) error { return a.Envoyer(commandeRun(o)) }
+func (a *App) NouveauRun(o RunOptions) error {
+	if err := a.seulHote(); err != nil {
+		return err
+	}
+	return a.Envoyer(commandeRun(o))
+}
+
+// seulHote : commencer ou reprendre un Soul Link est réservé à l'organisateur.
+func (a *App) seulHote() error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.mode == "invite" {
+		return errors.New("seul l'organisateur commence un Soul Link et choisit le hasard")
+	}
+	return nil
+}
 
 // RencontreRatee note une rencontre ratée sur la carte où vous êtes.
 func (a *App) RencontreRatee() error { return a.Envoyer("/soullink rate") }
@@ -795,6 +810,9 @@ func (a *App) ExporterRun() (bool, error) {
 
 // ImporterRun reprend un Soul Link exporté : il redevient le run en cours pour tous les joueurs.
 func (a *App) ImporterRun() (bool, error) {
+	if err := a.seulHote(); err != nil {
+		return false, err
+	}
 	if a.pickRun == nil {
 		return false, errors.New("sélecteur de fichiers indisponible")
 	}

@@ -2,7 +2,7 @@
 // (Playwright requis). Vérifie le formulaire du Soul Link, la seconde confirmation, les icônes et le refus.
 const { chromium } = require('playwright');
 const assert = (c, m) => { if (!c) { console.log('ÉCHEC', m); process.exitCode = 1; } else console.log('ok', m); };
-const base = {version:"0.9.20",azaharTrouve:true,rpc:true,plugins:true,pluginInstalle:true,pluginDispo:true,pluginAJour:true,jeu:"/x/X.3ds",jeuNom:"X.3ds",langue:"fr",pseudo:"T",pret:true,enCours:true,mode:"invite",journal:[],jeuxRecents:[]};
+const base = {version:"0.9.20",azaharTrouve:true,rpc:true,plugins:true,pluginInstalle:true,pluginDispo:true,pluginAJour:true,jeu:"/x/X.3ds",jeuNom:"X.3ds",langue:"fr",pseudo:"T",pret:true,enCours:true,mode:"hote",journal:[],jeuxRecents:[]};
 const soul = {actif:true,ami:"Léa",paires:[{lieu:"Route 2",moi:"A",ami:"B",moiEsp:1,amiEsp:4,etat:"ok"}]};
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 async function page(b, st) {
@@ -126,6 +126,18 @@ async function page(b, st) {
   await p.close();
   p = await page(b, {...base});
   assert(!(await p.isVisible('#relance')), "pas de bandeau sans relance à faire");
+  await p.close();
+  // 10) invité : pas de « Commencer », pas de reprise d'un fichier, une phrase à la place ; « Arrêter » reste
+  p = await page(b, {...base, mode: "invite", soul: {actif: false}});
+  assert(!(await p.isVisible('#b-run')) && await p.isVisible('#soul-hote'), "invité sans run : pas de Commencer, phrase sur l'organisateur");
+  await p.click('#b-plus');
+  assert(!(await p.isVisible('#b-importer')) && await p.isVisible('#b-exporter'), "invité : garder oui, reprendre non");
+  await p.close();
+  p = await page(b, {...base, mode: "invite", soul});
+  assert(!(await p.isVisible('#b-run')) && !(await p.isVisible('#soul-hote')), "invité avec run : ni Recommencer ni phrase");
+  await p.close();
+  p = await page(b, {...base, soul: {actif: false}});
+  assert(await p.isVisible('#b-run') && !(await p.isVisible('#soul-hote')), "organisateur : Commencer visible");
   await p.close();
   await b.close();
 })();

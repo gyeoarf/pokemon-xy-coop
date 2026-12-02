@@ -255,6 +255,7 @@ svg { width: 20px; height: 20px; }
       <div class="rangee" style="margin-top:12px" id="soul-actions">
         <button class="rouge" id="b-run">Commencer un Soul Link</button>
       </div>
+      <p class="hors cache" id="soul-hote">L'organisateur commence le Soul Link et choisit le hasard : tout s'applique chez vous aussi.</p>
       <div id="form-run" class="cache" style="margin-top:16px;border-top:2.5px dashed var(--gris);padding-top:6px">
         <div class="ligne-form"><span>Au hasard<i class="info" data-info="Pareil : vous tombez sur les mêmes Pokémon, dresseurs et objets. Chacun : un tirage différent pour chacun."></i></span>
           <div class="seg" id="seg-alea"><button data-v="">Rien</button><button data-v="identique">Pareil pour les deux</button><button data-v="chacun">Chacun le sien</button></div>
@@ -541,6 +542,13 @@ function afficherSoul(s) {
   $("b-run").textContent = actif ? "Recommencer" : "Commencer un Soul Link";
   $("b-rate").disabled = !actif;
   libelleCreer();
+  // Seul l'organisateur commence, recommence ou reprend un Soul Link (l'invité voit ses choix).
+  const invite = !!(etat && etat.mode && etat.mode !== "hote");
+  $("soul-actions").classList.toggle("cache", invite);
+  $("soul-hote").classList.toggle("cache", !invite || (actif && !s.termine));
+  if (invite) $("form-run").classList.add("cache");
+  $("b-importer").classList.toggle("cache", invite);
+  $("b-importer").nextElementSibling.classList.toggle("cache", invite);
 }
 
 function ajouterJournal(l) {

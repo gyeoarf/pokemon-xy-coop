@@ -210,7 +210,7 @@ func cmdJoin(ctx context.Context, args []string) error {
 	ctx, cancel := withDuration(ctx, *dur)
 	defer cancel()
 	logger.Printf("connexion à %s", url)
-	p := &app.Player{Name: *name, URL: url, UseBridge: !*noBridge, BridgeAddr: *pluginAddr, Log: logger, SoulBlock: *slBlock, QuitOnEOF: os.Getenv("COOP_FENETRE") == "1", Window: os.Getenv("COOP_FENETRE") == "1"}
+	p := &app.Player{Guest: true, Name: *name, URL: url, UseBridge: !*noBridge, BridgeAddr: *pluginAddr, Log: logger, SoulBlock: *slBlock, QuitOnEOF: os.Getenv("COOP_FENETRE") == "1", Window: os.Getenv("COOP_FENETRE") == "1"}
 	if !*noBridge {
 		attachGameImages(p)
 	}

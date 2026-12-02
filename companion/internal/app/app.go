@@ -76,6 +76,9 @@ type Player struct {
 	Unrandomize     func() (bool, error)
 	QuitOnEOF       bool // s'arrêter quand l'entrée standard se ferme (coop lancé par la fenêtre)
 	Window          bool // lancé par la fenêtre Coop XY : état du Soul Link écrit en « @soullink <json> »
+	// Guest : joueur qui a rejoint (pas l'organisateur). Seul l'organisateur commence, recommence ou
+	// reprend un Soul Link et choisit le hasard (décision du 02/12) ; arrêter reste possible pour chacun.
+	Guest bool
 	// Icon : clé et icône d'un Pokémon lue dans le jeu du joueur (nil = pas d'icônes, le plugin dessine
 	// une pastille). UI : images d'interface du jeu (cartes, barres, pastilles), par nom.
 	Icon func(m proto.TeamMon) (string, *image.NRGBA)
@@ -764,6 +767,9 @@ func (p *Player) setNear(near bool) {
 }
 
 // command : commandes tapées dans la fenêtre coop (« /salut », « /equipe »...).
+// hostOnly : réponse à un invité qui tente de commencer ou de reprendre un Soul Link.
+const hostOnly = "Seul l'organisateur commence un Soul Link et choisit le hasard : il s'applique ensuite chez tous."
+
 func (p *Player) command(c string) {
 	if p.soulFileCommand(strings.TrimSpace(c)) {
 		return
@@ -803,6 +809,10 @@ func (p *Player) command(c string) {
 		fmt.Println(helpText())
 	default:
 		if f := strings.Fields(c); len(f) >= 2 && (f[0] == "soullink" || f[0] == "sl") && f[1] == "nouveau" {
+			if p.Guest {
+				fmt.Println(hostOnly)
+				return
+			}
 			fmt.Println(p.newSoulLinkRun(f[2:]))
 			p.soulLinkUpdate(true)
 			return
