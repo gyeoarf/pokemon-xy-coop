@@ -51,6 +51,11 @@ type Options struct {
 	FollowerRelease bool
 	// FollowerBudget : mémoire permise aux modèles convertis (0 : FollowerBudget du paquet).
 	FollowerBudget int
+	// Friend : à 3 ou 4 joueurs, numéro de l'ami affiché par ce pilote (0 = le pilote principal, seul
+	// à deux). Un pilote d'ami 1 ou 2 ne fait qu'afficher cet ami et son Pokémon qui suit, avec ses
+	// propres identifiants (azrpc.FriendIDs) : ni position du joueur, ni équipe, ni combats, ni suiveur
+	// du joueur, ni Soul Link, que le pilote principal envoie déjà.
+	Friend int
 	Log            *log.Logger
 }
 
@@ -163,6 +168,12 @@ func run(ctx context.Context, o Options) error {
 		return err
 	}
 	lg.Printf("jeu %016X trouvé dans Azahar (pilote %s)", tid, buildRev())
+	friendOnly := o.Friend > 0
+	if friendOnly {
+		rd.SetFriend(o.Friend)
+		wr.SetFriend(o.Friend)
+	}
+	ids := wr.IDs()
 
 	var mu sync.Mutex
 	var buf []sample
@@ -417,7 +428,7 @@ func run(ctx context.Context, o Options) error {
 		}
 		// (Re)trouver le joueur et le fantôme après un changement de carte.
 		// Équipe : lue même quand le joueur n'est pas sur la carte (combat, menu).
-		if time.Since(lastTeam) > 500*time.Millisecond {
+		if !friendOnly && time.Since(lastTeam) > 500*time.Millisecond {
 			lastTeam = time.Now()
 			if mons, err := rd.ReadParty(); err == nil {
 				lastMons = mons
@@ -436,8 +447,12 @@ func run(ctx context.Context, o Options) error {
 			}
 		}
 		// Combats : suivis même quand le joueur n'est pas sur la carte.
-		battle.step(rd, lastMons, send)
-		box.step(rd, len(lastMons) > 0, battle.capturedAt, send)
+		if friendOnly {
+			battle.step(rd, nil, func(string) {}) // seulement pour savoir s'il y a un combat (rien créé pendant)
+		} else {
+			battle.step(rd, lastMons, send)
+			box.step(rd, len(lastMons) > 0, battle.capturedAt, send)
+		}
 		if battle.in || time.Since(battle.lastSeen) < time.Second {
 			// Combat, et juste après : le jeu reconstruit la carte et relit le script de la zone (gel du
 			// 02/12 en zone 259, suiveur créé à la seconde même de la fin du combat).
@@ -513,7 +528,7 @@ func run(ctx context.Context, o Options) error {
 			if o.FieldModels != nil && !gateRefused {
 				if err := wr.InstallGate(); err == nil {
 					for _, s := range sl {
-						if s.EventID == azrpc.FollowerID {
+						if s.EventID == ids.Follower {
 							wr.DestroyGhost(s)
 						}
 					}
@@ -529,7 +544,7 @@ func run(ctx context.Context, o Options) error {
 					gateRefused = true
 				}
 				for _, s := range sl { // déjà créé (pilote relancé, ou revenu avec la sauvegarde) ?
-					if (s.EventID == azrpc.GhostID || s.EventID == azrpc.GhostIDLook) && !gateRefused {
+					if (s.EventID == ids.Ghost || s.EventID == ids.GhostLook) && !gateRefused {
 						// Revenu avec la sauvegarde : déguisé en double du joueur, donc « simple ».
 						ghost, haveGhost, created, ghostReal = s, true, true, false
 						ghostSpeed = 0
@@ -602,7 +617,7 @@ func run(ctx context.Context, o Options) error {
 				haveFFol, ffolAnim, ffolTrail, ffolTry = false, 0, trail{}, time.Time{}
 			}
 		}
-		if o.FieldModels != nil && !gateRefused && quiet {
+		if o.FieldModels != nil && !gateRefused && quiet && !friendOnly {
 			want := followerModel(lastMons, o.FollowerForms)
 			if why := followerWhy(lastMons, want, o.FieldModels); why != folWhy {
 				folWhy = why
@@ -655,6 +670,7 @@ func run(ctx context.Context, o Options) error {
 			if !haveFol && !relPending && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
 				time.Since(mapSince) > 200*time.Millisecond && time.Since(folTry) > 5*time.Second && time.Since(ffolTry) > time.Second && !hideAnims[st.Anim] && wr.Calm(player) == nil {
 				folTry = time.Now()
+				followerMu.Lock() // un seul chargement de modèle à la fois, tous pilotes confondus
 				fits, at := true, -1
 				if _, c := o.FollowerCost[want]; c {
 					budget := o.FollowerBudget
@@ -711,6 +727,7 @@ func run(ctx context.Context, o Options) error {
 						}
 					}
 				}
+				followerMu.Unlock()
 			}
 			if k := fmt.Sprint(st.Zone, st.Rail); k != railSaid {
 				// Rues d'Illumis (rail) : suiveur et ami placés par fiches de rail (essai S1 du Mac, 01/12).
@@ -794,7 +811,7 @@ func run(ctx context.Context, o Options) error {
 				look += " " + hex.EncodeToString(e)
 			}
 		}
-		if look != lastLook || time.Since(lastLookSent) > 5*time.Second { // court : le premier envoi part souvent avant la connexion
+		if !friendOnly && (look != lastLook || time.Since(lastLookSent) > 5*time.Second) { // court : le premier envoi part souvent avant la connexion
 			lastLook, lastLookSent = look, time.Now()
 			send(look)
 		}
@@ -861,7 +878,7 @@ func run(ctx context.Context, o Options) error {
 				}
 			}
 		}
-		if time.Since(lastPos) >= time.Second/time.Duration(o.Hz) {
+		if !friendOnly && time.Since(lastPos) >= time.Second/time.Duration(o.Hz) {
 			lastPos = time.Now()
 			line := fmt.Sprintf("POS %d %.2f %.2f %.2f %.4f %d", st.Zone, st.Pos[0], st.Pos[1], st.Pos[2], st.Yaw, st.Anim)
 			if st.RailData != nil { // rues d'Illumis : l'ami y place notre personnage avec ces fiches
@@ -876,7 +893,7 @@ func run(ctx context.Context, o Options) error {
 			if v, err := rd.EmulationSpeed(); err == nil {
 				speedFails, localSpeed = 0, v
 				if math.Abs(v-lastSpeedSent) > 0.04 || time.Since(lastSpeedSend) > 15*time.Second {
-					if sendOK(fmt.Sprintf("SPEED %.2f", v)) { // pas encore relié : réessai à la mesure suivante
+					if friendOnly || sendOK(fmt.Sprintf("SPEED %.2f", v)) { // pas encore relié : réessai à la mesure suivante
 						lastSpeedSent, lastSpeedSend = v, time.Now()
 					}
 				}
@@ -1037,6 +1054,7 @@ func run(ctx context.Context, o Options) error {
 					time.Since(folTry) > time.Second && wr.Calm(player) == nil {
 					// Jamais dans la même seconde que le nôtre (un chargement à la fois).
 					ffolTry = time.Now()
+					followerMu.Lock()
 					fits, at := true, -1
 					if _, c := o.FollowerCost[want]; c {
 						budget := o.FollowerBudget
@@ -1082,6 +1100,7 @@ func run(ctx context.Context, o Options) error {
 							lg.Printf("Pokémon qui suit l'ami créé (modèle %04X)", want)
 						}
 					}
+					followerMu.Unlock()
 				}
 				if haveFFol {
 					if !visible || onFiches || hideAnims[fanim] {
@@ -1122,6 +1141,10 @@ func run(ctx context.Context, o Options) error {
 	}
 	return nil
 }
+
+// followerMu : à 3 ou 4 joueurs, les pilotes (un par ami) chargent des modèles de suiveur dans la même
+// table du jeu ; la place choisie et la mémoire vérifiée doivent rester vraies jusqu'à la création.
+var followerMu sync.Mutex
 
 func dist2(a, b [3]float32) float32 {
 	dx, dz := a[0]-b[0], a[2]-b[2]

@@ -53,6 +53,8 @@ func (c *Client) IsVersion10() (bool, error) {
 
 // InstallGate installe la porte si elle n'y est pas. Refuse si le code du jeu n'est pas celui attendu.
 func (c *Client) InstallGate() error {
+	callMu.Lock() // jamais pendant l'appel d'un autre pilote (la boîte aux lettres est remise à zéro)
+	defer callMu.Unlock()
 	w, err := c.Read(gateSite, 4)
 	if err != nil {
 		return err
