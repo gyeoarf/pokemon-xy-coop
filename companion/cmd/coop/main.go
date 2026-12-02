@@ -12,6 +12,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/trace"
 	"io"
 	"log"
 	"math"
@@ -38,12 +39,21 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/tunnel"
 )
 
-var logger = log.New(os.Stderr, "", log.Ltime)
+// logOut : sortie des journaux de coop (lue par la fenêtre), copiée dans les traces (rapports de gel).
+var logOut io.Writer = io.MultiWriter(os.Stderr, trace.Log)
+
+var logger = log.New(logOut, "", log.Ltime)
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
+	// Traces détaillées et rapports de gel (COOP_TRACE=0 les coupe) : dossier « rapports » des données.
+	if err := trace.Open(filepath.Join(app.DataDir(), "rapports")); err != nil {
+		logger.Printf("traces indisponibles : %v", err)
+	}
+	log.SetOutput(logOut)
+	trace.Printf("coop %s lancé : %s", app.AppVersion, strings.Join(os.Args[1:], " "))
 	if len(os.Args) < 2 {
 		interactive(ctx)
 		return
@@ -252,7 +262,7 @@ func (o pilotOpts) start(ctx context.Context, bridge bool, link string) func(con
 	if !*o.on || !bridge {
 		return nil
 	}
-	lg := log.New(os.Stderr, "[jeu] ", log.Ltime)
+	lg := log.New(logOut, "[jeu] ", log.Ltime)
 	ready := make(chan pilot.Options)
 	var shared pilot.Options
 	extra := func(ctx context.Context, k int, link string) {
@@ -263,7 +273,7 @@ func (o pilotOpts) start(ctx context.Context, bridge bool, link string) func(con
 		}
 		po := shared
 		po.Link, po.Friend = link, k
-		po.Log = log.New(os.Stderr, fmt.Sprintf("[jeu, ami %d] ", k+1), log.Ltime)
+		po.Log = log.New(logOut, fmt.Sprintf("[jeu, ami %d] ", k+1), log.Ltime)
 		if err := pilot.Run(ctx, po); err != nil && ctx.Err() == nil {
 			po.Log.Printf("pilote arrêté : %v", err)
 		}
@@ -300,6 +310,7 @@ func (o pilotOpts) start(ctx context.Context, bridge bool, link string) func(con
 		po := pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, FieldModels: models, FollowerForms: forms, FollowerCost: costs, FollowerBudget: budget, FollowerRelease: os.Getenv("COOP_SUIVEUR_LIBERER") == "1", Log: lg}
 		shared = po
 		close(ready)
+		go pilot.WatchFreeze(ctx, *o.rpc, lg)
 		if err := pilot.Run(ctx, po); err != nil && ctx.Err() == nil {
 			lg.Printf("pilote arrêté : %v", err)
 		}

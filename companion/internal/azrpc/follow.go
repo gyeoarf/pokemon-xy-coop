@@ -30,20 +30,40 @@ func (c *Client) EnsureModel(model uint16, entry []byte) (added bool, err error)
 	if n >= 32 {
 		return false, errors.New("table des modèles de la carte pleine")
 	}
+	return c.addModelEntry(n, entry)
+}
+
+// addModelEntry (lockGame tenu) ajoute entry en place n de la table des modèles de la carte et la fait
+// charger. Si le jeu refuse l'appel (scène ou menu commencé entre-temps), la table est remise comme
+// avant : une entrée sans modèle chargé ne doit pas rester.
+func (c *Client) addModelEntry(n int, entry []byte) (bool, error) {
 	addr := uint32(modelTable + 0x18*n)
+	old, err := c.Read(addr, 0x18)
+	if err != nil {
+		return false, err
+	}
+	oldCnt, err := c.Read(modelCount, 4)
+	if err != nil {
+		return false, err
+	}
 	if err := c.Write(addr, entry); err != nil {
 		return false, err
 	}
 	cnt := make([]byte, 4)
 	binary.LittleEndian.PutUint32(cnt, uint32(n+1))
 	if err := c.Write(modelCount, cnt); err != nil {
+		c.Write(addr, old)
 		return false, err
 	}
 	rm, err := c.Read(modelResMgr, 4)
-	if err != nil {
-		return false, err
+	if err == nil {
+		_, err = c.CallCalm(fnLoadModel, u32(rm), addr)
 	}
-	if _, err := c.Call(fnLoadModel, u32(rm), addr); err != nil {
+	if err != nil {
+		if errors.Is(err, ErrNotCalm) || !errors.Is(err, ErrNotRun) {
+			c.Write(modelCount, oldCnt)
+			c.Write(addr, old)
+		}
 		return false, err
 	}
 	return true, nil
@@ -240,14 +260,20 @@ func (c *Client) LoadModelAt(idx int, entry []byte) error {
 		return errors.New("place de la table des modèles invalide")
 	}
 	addr := uint32(modelTable + 0x18*idx)
+	old, err := c.Read(addr, 0x18)
+	if err != nil {
+		return err
+	}
 	if err := c.Write(addr, entry); err != nil {
 		return err
 	}
 	rm, err := c.Read(modelResMgr, 4)
-	if err != nil {
-		return err
+	if err == nil {
+		_, err = c.CallCalm(fnLoadModel, u32(rm), addr)
 	}
-	_, err = c.Call(fnLoadModel, u32(rm), addr)
+	if err != nil && (errors.Is(err, ErrNotCalm) || !errors.Is(err, ErrNotRun)) {
+		c.Write(addr, old) // pas chargé : l'entrée d'avant est remise
+	}
 	return err
 }
 

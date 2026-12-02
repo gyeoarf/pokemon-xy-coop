@@ -230,7 +230,7 @@ func (c *Client) requestOutfit(rm uint32, l []byte, st *byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.Call(fnOutfitRequest, rm, p)
+	_, err = c.CallCalm(fnOutfitRequest, rm, p)
 	if rerr := c.restoreLook(); err == nil {
 		err = rerr
 	}

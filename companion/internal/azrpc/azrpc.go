@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/trace"
 	"math"
 	"math/rand"
 	"net"
@@ -41,6 +42,15 @@ type Client struct {
 	// (100 Mo) en un quart d'heure (journaux des amis du 02/12) ; le choix est donc refait toutes les 3 s.
 	selAt time.Time
 	inSel bool
+	// Tag : nom de ce client dans les traces (« ami 1 écr. »…), vide = « rpc ».
+	Tag string
+}
+
+func (c *Client) tag() string {
+	if c.Tag == "" {
+		return "rpc"
+	}
+	return c.Tag
 }
 
 // keepGame refait le choix du processus du jeu au plus toutes les 3 secondes (ou tout de suite après
@@ -116,7 +126,11 @@ func (c *Client) Write(addr uint32, data []byte) error {
 	binary.LittleEndian.PutUint32(d[4:], uint32(len(data)))
 	copy(d[8:], data)
 	c.keepGame()
+	trace.Write(c.tag(), addr, data)
 	_, err := c.request(tWrite, d)
+	if err != nil {
+		trace.Printf("%s : écriture en %08X ratée : %v", c.tag(), addr, err)
+	}
 	return err
 }
 

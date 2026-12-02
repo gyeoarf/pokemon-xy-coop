@@ -127,23 +127,7 @@ func (c *Client) EnsureHeroModel(model uint16) (bool, error) {
 		return false, nil
 	}
 	e, _ := hex.DecodeString(h)
-	addr := uint32(modelTable + 0x18*n)
-	if err := c.Write(addr, e); err != nil {
-		return false, err
-	}
-	cnt := make([]byte, 4)
-	binary.LittleEndian.PutUint32(cnt, uint32(n+1))
-	if err := c.Write(modelCount, cnt); err != nil {
-		return false, err
-	}
-	rm, err := c.Read(modelResMgr, 4)
-	if err != nil {
-		return false, err
-	}
-	if _, err := c.Call(fnLoadModel, u32(rm), addr); err != nil {
-		return false, err
-	}
-	return true, nil
+	return c.addModelEntry(n, e)
 }
 
 // SpawnGhostLook crée le personnage de l'ami avec sa vraie apparence (modèle 1 ou 2 + pièces).

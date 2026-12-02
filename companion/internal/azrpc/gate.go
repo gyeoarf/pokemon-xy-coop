@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/trace"
 	"math"
 	"sync"
 	"sync/atomic"
@@ -40,7 +41,11 @@ const (
 	GhostID     = 0xF0
 )
 
-const gateCode = "1f502de974c09fe524e08ce528d08ce51c409ce5034004e204428ce0300084e5341084e5382084e53c3084e500009ce5010050e30b00001a0200a0e300008ce504409ce508009ce50c109ce510209ce514309ce534ff2fe120c09fe518008ce50000a0e300008ce51c009ce5010080e21c008ce51f50bde800c09fe520f09ce580bf5300"
+// gateCode (assemblé avec llvm-mc, source dans docs/porte-appel.s) : drapeau 1 = appeler ; drapeau 3 =
+// appeler seulement si, à cet instant même et dans le jeu, aucun processus (scène, dialogue, menu,
+// combat) ne tourne et que le joueur a la main (octets de Calm), sinon drapeau 4 (refusé). Calm, lu par
+// RPC, peut dater de plusieurs images quand le jeu va vite (amis à 400 %, 02/12) : le jeu revérifie.
+const gateCode = "1f502de974c09fe500009ce5010050e30800000a030050e31200001a60109fe5002091e50c30d1e5032092e10400a01300008c150b00001a0200a0e300008ce504409ce508009ce50c109ce510209ce514309ce534ff2fe120c09fe518008ce50000a0e300008ce51c009ce5010080e21c008ce51f50bde800c09fe520f09ce580bf53001c70c608"
 
 // IsVersion10 dit si le code du jeu lancé est celui de X/Y 1.0 (porte d'appel posée ou code d'origine).
 // Faux pour la mise à jour 1.5, dont le code n'est pas au même endroit.
@@ -64,14 +69,30 @@ func (c *Client) InstallGate() error {
 	if err != nil {
 		return err
 	}
+	code, _ := hex.DecodeString(gateCode)
 	switch u32(w) {
 	case gateNewBL:
-		return nil
+		// Porte d'une version précédente (kit mis à jour sans relancer le jeu) : remplacée, après
+		// avoir remis l'appel d'origine le temps de réécrire le code.
+		cur, err := c.Read(gateCave, uint32(len(code)))
+		if err != nil {
+			return err
+		}
+		if string(cur) == string(code) {
+			return nil
+		}
+		trace.Printf("%s : ancienne porte d'appel remplacée", c.tag())
+		p := make([]byte, 4)
+		binary.LittleEndian.PutUint32(p, gateOrigBL)
+		if err := c.Write(gateSite, p); err != nil {
+			return err
+		}
+		time.Sleep(50 * time.Millisecond)
 	case gateOrigBL:
 	default:
 		return fmt.Errorf("code du jeu inattendu en %08X (%08X) : %w", gateSite, u32(w), ErrGameVersion)
 	}
-	code, _ := hex.DecodeString(gateCode)
+	trace.Printf("%s : porte d'appel posée", c.tag())
 	mb := make([]byte, 44)
 	binary.LittleEndian.PutUint32(mb[32:], gateTarget)
 	if err := c.Write(gateMbox, mb); err != nil {
@@ -191,6 +212,16 @@ func Ours(id uint16) bool {
 
 // Call exécute fn(r0, r1, r2, r3) dans le jeu et renvoie r0.
 func (c *Client) Call(fn uint32, args ...uint32) (uint32, error) {
+	return c.call(1, fn, args)
+}
+
+// CallCalm : comme Call, mais le jeu refuse l'appel (ErrNotCalm) si, au moment de l'exécuter, une
+// scène, un dialogue, un menu ou un combat a commencé. Pour tout ce qui crée ou charge.
+func (c *Client) CallCalm(fn uint32, args ...uint32) (uint32, error) {
+	return c.call(3, fn, args)
+}
+
+func (c *Client) call(flag byte, fn uint32, args []uint32) (uint32, error) {
 	callMu.Lock()
 	defer callMu.Unlock()
 	d := make([]byte, 20)
@@ -203,23 +234,72 @@ func (c *Client) Call(fn uint32, args ...uint32) (uint32, error) {
 	if err := c.Write(gateMbox+4, d); err != nil {
 		return 0, err
 	}
-	one := []byte{1, 0, 0, 0}
+	one := []byte{flag, 0, 0, 0}
 	if err := c.Write(gateMbox, one); err != nil {
 		return 0, err
 	}
-	deadline := time.Now().Add(2 * time.Second)
+	start := time.Now()
+	trace.Printf("%s : appel %s(%s)", c.tag(), FnName(fn), hexArgs(args))
+	deadline := start.Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		r, err := c.Read(gateMbox, 28)
 		if err != nil {
+			trace.Printf("%s : appel %s : boîte illisible : %v", c.tag(), FnName(fn), err)
 			return 0, err
 		}
 		if u32(r) == 0 {
+			trace.Printf("%s : appel %s fait en %d ms -> %08X", c.tag(), FnName(fn), time.Since(start).Milliseconds(), u32(r[24:]))
 			return u32(r[24:]), nil
+		}
+		if u32(r) == 4 {
+			c.Write(gateMbox, []byte{0, 0, 0, 0})
+			trace.Printf("%s : appel %s REFUSÉ par le jeu (scène, menu ou combat commencé)", c.tag(), FnName(fn))
+			return 0, ErrNotCalm
 		}
 		time.Sleep(2 * time.Millisecond)
 	}
-	c.Write(gateMbox, []byte{0, 0, 0, 0})
+	r, _ := c.Read(gateMbox, 32)
+	if len(r) < 4 || u32(r) != 2 {
+		// Pas encore pris : annulé. Drapeau 2 : le jeu est dans la fonction, il le remettra lui-même.
+		c.Write(gateMbox, []byte{0, 0, 0, 0})
+	}
+	if len(r) >= 32 {
+		// Drapeau 2 : le jeu est entré dans la fonction et n'en est pas ressorti (gel dans l'appel).
+		trace.Printf("%s : appel %s PAS FAIT en 2 s (drapeau %d, compteur d'images %d)", c.tag(), FnName(fn), u32(r), u32(r[28:]))
+	} else {
+		trace.Printf("%s : appel %s PAS FAIT en 2 s", c.tag(), FnName(fn))
+	}
 	return 0, ErrNotRun
+}
+
+// FnName : nom lisible d'une fonction du jeu appelée par la porte.
+func FnName(fn uint32) string {
+	switch fn {
+	case fnAddNPC:
+		return "créer-perso"
+	case fnSetAnim:
+		return "animation"
+	case fnLoadModel:
+		return "charger-modèle"
+	case fnDestroyNPC:
+		return "retirer-perso"
+	case fnOutfitRequest:
+		return "tenue"
+	case fnOutfitRelease:
+		return "rendre-tenue"
+	}
+	return fmt.Sprintf("%08X", fn)
+}
+
+func hexArgs(a []uint32) string {
+	s := ""
+	for i, x := range a {
+		if i > 0 {
+			s += ", "
+		}
+		s += fmt.Sprintf("%08X", x)
+	}
+	return s
 }
 
 // ErrNotRun : la porte d'appel n'a pas tourné à temps (jeu en pause, figé ou en train de charger).
@@ -324,7 +404,11 @@ func (c *Client) spawn(player Slot, zone, model, id uint16, look uint32) (uint32
 		c.restoreLook()
 		return 0, err
 	}
-	addr, err := c.Call(fnAddNPC, npcMgr, scratch, uint32(zone), look)
+	addr, err := c.CallCalm(fnAddNPC, npcMgr, scratch, uint32(zone), look)
+	if now, rerr := c.Read(scratch, 0x30); rerr == nil && string(now) != string(e) {
+		// Le jeu a écrit dans la place empruntée pendant l'appel : elle n'était pas libre.
+		trace.Printf("%s : place empruntée %08X MODIFIÉE pendant la création : %x", c.tag(), scratch, now)
+	}
 	if rerr := c.putBack(scratch, saved); rerr != nil && err == nil {
 		err = rerr
 	}

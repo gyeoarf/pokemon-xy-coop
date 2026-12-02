@@ -14,6 +14,8 @@ l'autre joueur apparaît et reproduit ses déplacements.
 EN CAS DE PROBLÈME (plantage, amis qui ne se voient plus)
 --------------------------------------------------------
 Envoyez à l'organisateur, sans relancer Azahar avant si possible :
+- depuis 0.9.34, si le jeu s'est figé : le bandeau de la fenêtre « Ouvrir le dossier » montre le
+  dossier « rapports » ; envoyez les fichiers gel-….txt et trace-coop.txt ;
 - le journal de Coop XY : journal-coop.txt (partie en cours) et journal-coop-avant.txt (partie
   d'avant), dans %AppData%\pokemon-xy-coop (Windows) ou ~/Library/Application Support/pokemon-xy-coop
   (Mac) ;

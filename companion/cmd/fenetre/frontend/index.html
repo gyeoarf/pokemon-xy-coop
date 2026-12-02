@@ -192,6 +192,7 @@ svg { width: 20px; height: 20px; }
   <!-- Tableau de bord -->
   <div id="bord" class="cache">
     <div class="bandeau cache" id="relance"><span class="rond">↻</span><span id="relance-t"></span><button id="b-relance">C'est fait</button></div>
+    <div class="bandeau cache" id="gel"><span class="rond">!</span><span>Le jeu s'est figé. Un rapport a été enregistré : envoyez-le à l'organisateur.</span><button id="b-gel">Ouvrir le dossier</button><button id="b-gel-x">OK</button></div>
     <div class="bandeau cache" id="alerte"><span class="rond">!</span><span id="alerte-t"></span></div>
     <div class="puces" id="puces"></div>
     <div class="barre cache" id="suiv-barre"><div></div></div>
@@ -395,6 +396,7 @@ function afficherBord(e) {
     afficherSoul(e.soul);
   }
   afficherAlerte(e.enCours ? e.alerte : "");
+  afficherGel(e.gel);
   afficherRelance(e.relancer || "");
 }
 
@@ -639,6 +641,9 @@ document.addEventListener("mouseover", (ev) => {
 document.addEventListener("click", (ev) => { if (ev.target.closest && ev.target.closest(".info")) ev.stopPropagation(); }, true);
 function afficherRelance(t) { $("relance").classList.toggle("cache", !t); $("relance-t").textContent = t || ""; }
 $("b-relance").onclick = async () => { try { await appel("RelanceFaite"); } catch (e) {} afficherRelance(""); rafraichir(); };
+function afficherGel(p) { $("gel").classList.toggle("cache", !p); }
+$("b-gel").onclick = () => { afficherGel(""); go().OuvrirRapports(); };
+$("b-gel-x").onclick = () => { afficherGel(""); go().FermerGel(); };
 function afficherAlerte(t) { $("alerte").classList.toggle("cache", !t); $("alerte-t").textContent = t || ""; }
 $("b-reprendre").onclick = async () => { try { await appel("ReprendreRun"); toast("Soul Link repris"); } catch (e) {} };
 $("b-stop").onclick = async () => {
@@ -666,6 +671,7 @@ function brancher() {
   window.runtime.EventsOn("soullink", (j) => { try { afficherSoul(JSON.parse(j)); } catch (e) {} });
   window.runtime.EventsOn("lien", () => rafraichir());
   window.runtime.EventsOn("etat", () => rafraichir());
+  window.runtime.EventsOn("gel", (p) => afficherGel(p));
   window.runtime.EventsOn("alerte", (t) => { afficherAlerte(t); rafraichir(); });
   window.runtime.EventsOn("fin", (err) => { toast(err ? "Partie arrêtée : " + err : "Partie arrêtée"); rafraichir(); });
   window.runtime.EventsOn("suiveurs", (pc) => { if (etat) { etat.suiveurs = "encours"; etat.suiveursPct = pc; if (!assistant) afficherBord(etat); } });

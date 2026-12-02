@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/trace"
 	"log"
 	"math"
 	"net"
@@ -394,6 +395,7 @@ func run(ctx context.Context, o Options) error {
 	warned := false
 	lastPos := time.Time{}
 	lastInfo := time.Now()
+	var lastTrace time.Time
 	var lastMove time.Time // dernier pas du joueur dans le décor : preuve qu'il n'est ni en combat ni dans un menu
 	var lastMovePos [3]float32
 	lastWarned := map[uint32]bool{} // Soul Link : « dernier Pokémon valide » dit une fois par Pokémon
@@ -1152,6 +1154,11 @@ func run(ctx context.Context, o Options) error {
 					}
 				}
 			}
+		}
+		if time.Since(lastTrace) >= time.Second {
+			lastTrace = time.Now()
+			trace.Printf("pilote ami %d : zone %d pos (%.0f, %.0f, %.0f) anim %d, calme %v, combat %v, fantôme %v (créé %v, emplacement %d), suiveur %v, suiveur de l'ami %v",
+				o.Friend+1, st.Zone, st.Pos[0], st.Pos[1], st.Pos[2], st.Anim, quiet, battle.in, haveGhost, created, ghost.Index, haveFol, haveFFol)
 		}
 		if time.Since(lastInfo) > 10*time.Second {
 			lastInfo = time.Now()

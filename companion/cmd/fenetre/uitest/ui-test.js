@@ -10,7 +10,7 @@ async function page(b, st) {
   await p.addInitScript(([st, png]) => {
     window.appels = [];
     window.runtime = { EventsOn(n, f) { (window.ev = window.ev || {})[n] = f; } };
-    const A = { Etat: async () => st, NouveauRun: async (o) => { appels.push(o); }, ArreterRun: async () => { appels.push("arreter"); }, ReprendreRun: async () => { appels.push("reprendre"); }, PreparerSuiveurs: async () => { appels.push("suiveurs"); }, BasculerSuiveur: async () => { appels.push("bascule"); return !st.suiveurCache; }, Icones: async (l) => Object.fromEntries(l.map(x => [x, png])), ExporterRun: async () => { appels.push("exporter"); return true; }, ImporterRun: async () => { appels.push("importer"); return true; }, RelanceFaite: async () => { appels.push("relance"); } };
+    const A = { Etat: async () => st, NouveauRun: async (o) => { appels.push(o); }, ArreterRun: async () => { appels.push("arreter"); }, ReprendreRun: async () => { appels.push("reprendre"); }, PreparerSuiveurs: async () => { appels.push("suiveurs"); }, BasculerSuiveur: async () => { appels.push("bascule"); return !st.suiveurCache; }, Icones: async (l) => Object.fromEntries(l.map(x => [x, png])), ExporterRun: async () => { appels.push("exporter"); return true; }, ImporterRun: async () => { appels.push("importer"); return true; }, RelanceFaite: async () => { appels.push("relance"); }, OuvrirRapports: async () => { appels.push("rapports"); }, FermerGel: async () => { appels.push("fermergel"); } };
     window.go = { main: { App: A } };
   }, [st, PNG]);
   p.on('pageerror', e => { console.log('ERREUR JS', e.message); process.exitCode = 1; });
@@ -37,6 +37,14 @@ async function page(b, st) {
   // clic sur le « i » d'une case : ne la coche pas
   await p.click('#b-run'); const avant = await p.evaluate(() => run.objets);
   await p.click('[data-k=objets] .info'); assert(avant === await p.evaluate(() => run.objets), "le « i » ne coche pas la case");
+  await p.close();
+  // 1b) rapport de gel : bandeau caché, puis montré par l'événement, bouton qui ouvre le dossier
+  p = await page(b, {...base, soul:{actif:false}});
+  assert(!(await p.isVisible('#gel')), "pas de bandeau de gel au départ");
+  await p.evaluate(() => window.ev.gel("/x/rapports/gel-1.txt"));
+  assert(await p.isVisible('#gel'), "bandeau de gel affiché");
+  await p.click('#b-gel'); await p.waitForTimeout(50);
+  assert(!(await p.isVisible('#gel')) && (await p.evaluate(() => appels)).includes("rapports"), "« Ouvrir le dossier » ouvre les rapports et retire le bandeau");
   await p.close();
   // 2) Recommencer : seconde confirmation
   p = await page(b, {...base, soul});

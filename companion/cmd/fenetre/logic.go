@@ -51,6 +51,7 @@ type App struct {
 	journal []string
 	soul    json.RawMessage
 	alerte  string
+	gel     string // dernier rapport de gel écrit par coop (chemin)
 	icons   *gameimg.Source // icônes des Pokémon, lues dans le jeu du joueur
 	iconRom string
 	refus   bool // l'hôte a refusé la connexion
@@ -104,6 +105,7 @@ type Etat struct {
 	Soul json.RawMessage `json:"soul"`
 	// Alerte : problème qui empêche de jouer ensemble (version différente, jeu mis à jour...).
 	Alerte string `json:"alerte,omitempty"`
+	Gel    string `json:"gel,omitempty"`
 	// Relancer : bandeau « relancez le jeu » qui reste tant que le jeu n'a pas été relancé.
 	Relancer string `json:"relancer,omitempty"`
 	Refus    bool   `json:"refus,omitempty"`
@@ -251,7 +253,7 @@ func (a *App) Etat() Etat {
 	e.Mode, e.Lien = a.mode, a.link
 	e.Journal = append([]string{}, a.journal...)
 	e.Soul = a.soul
-	e.Alerte, e.Refus, e.Relancer = a.alerte, a.refus, a.relancer
+	e.Alerte, e.Refus, e.Relancer, e.Gel = a.alerte, a.refus, a.relancer, a.gel
 	e.Connecte, e.Ami, e.JeuEtat, e.JeuMsg = a.reseau.Connecte, a.reseau.Ami, a.jeuEtat, a.jeuMsg
 	e.Injoignable = a.child != nil && a.mode == "invite" && !a.reseau.Connecte && !a.debut.IsZero() && time.Since(a.debut) > 25*time.Second && !a.refus
 	suivEnCours, suivPct, suivErreur := a.suivEnCours, a.suivPct, a.suivErreur
@@ -595,6 +597,14 @@ func (a *App) line(l string) {
 	}
 	if i := strings.Index(l, "@suiveur "); i >= 0 { // basculé depuis le menu Coop du jeu
 		a.emit("suiveur", strings.TrimSpace(l[i+len("@suiveur "):]) == "1")
+		return
+	}
+	if i := strings.Index(l, "@gel "); i >= 0 { // rapport de gel écrit tout seul par coop
+		p := strings.TrimSpace(l[i+len("@gel "):])
+		a.mu.Lock()
+		a.gel = p
+		a.mu.Unlock()
+		a.emit("gel", p)
 		return
 	}
 	for _, tag := range []string{"@alerte ", "@refus "} {
@@ -948,4 +958,37 @@ func openJournalFile() *os.File {
 		return nil
 	}
 	return f
+}
+
+// rapportsDir : dossier des traces et des rapports de gel de coop.
+func rapportsDir() string { return filepath.Join(app.DataDir(), "rapports") }
+
+// OuvrirRapports ouvre le dossier des rapports (à envoyer après un gel) et retire le bandeau.
+func (a *App) OuvrirRapports() error {
+	d := rapportsDir()
+	os.MkdirAll(d, 0o755)
+	a.mu.Lock()
+	a.gel = ""
+	a.mu.Unlock()
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "windows":
+		cmd = proc.Command("explorer", d)
+	case "darwin":
+		cmd = proc.Command("open", d)
+	default:
+		cmd = proc.Command("xdg-open", d)
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait()
+	return nil
+}
+
+// FermerGel retire le bandeau du rapport de gel.
+func (a *App) FermerGel() {
+	a.mu.Lock()
+	a.gel = ""
+	a.mu.Unlock()
 }

@@ -161,3 +161,19 @@ func (c *Client) ReadBattle() (*Battle, error) {
 	}
 	return &Battle{Mine: mine, Foes: foes}, nil
 }
+
+func (k ProcKind) String() string {
+	switch k {
+	case ProcFree:
+		return "libre"
+	case ProcBattle:
+		return "combat"
+	case ProcCatch:
+		return "capture"
+	case ProcScript:
+		return "dialogue ou scène"
+	case ProcMenu:
+		return "menu"
+	}
+	return "autre"
+}

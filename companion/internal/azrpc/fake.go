@@ -21,6 +21,7 @@ const (
 )
 
 type Fake struct {
+	Refused int     // appels refusés par la porte (drapeau 3, jeu pas libre à l'instant de l'appel)
 	Speed   float64 // vitesse d'émulation annoncée par GetPerfStats (0 = 1)
 	TitleID uint64
 	Zone    uint16
@@ -48,14 +49,14 @@ type Fake struct {
 	Multi bool
 	extra []uint32 // emplacements créés en plus du premier (Multi)
 
-	mu    sync.Mutex
+	mu sync.Mutex
 	// Selected : processus choisi (SetGetProcess) ; 0 = aucun, comme Azahar après une relance du jeu.
 	// Unselected compte les lectures faites sans processus choisi.
 	Selected, Unselected uint32
-	pages map[uint32][]byte
-	conn  *net.UDPConn
-	done  chan struct{}
-	start time.Time
+	pages                map[uint32][]byte
+	conn                 *net.UDPConn
+	done                 chan struct{}
+	start                time.Time
 	// Écritures reçues sur le fantôme
 	ghostWrites  int
 	created      uint32 // adresse de l'emplacement créé par la porte d'appel (0 = aucun)
@@ -278,7 +279,19 @@ func (f *Fake) frame() {
 	if f.frozen {
 		return
 	}
-	if le.Uint32(f.read(gateSite, 4)) != gateNewBL || le.Uint32(f.read(gateMbox, 4)) != 1 {
+	if le.Uint32(f.read(gateSite, 4)) != gateNewBL {
+		return
+	}
+	f.w32(gateMbox+0x1C, le.Uint32(f.read(gateMbox+0x1C, 4))+1) // compteur des tours de boucle
+	switch le.Uint32(f.read(gateMbox, 4)) {
+	case 1:
+	case 3: // appel seulement si le jeu est libre à cet instant (code de la porte)
+		if le.Uint32(f.read(procPtr, 4)) != 0 || f.read(busyFlag, 1)[0] != 0 {
+			f.Refused++
+			f.w32(gateMbox, 4)
+			return
+		}
+	default:
 		return
 	}
 	mb := f.read(gateMbox, 24)
