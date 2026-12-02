@@ -177,6 +177,9 @@ func (p *Player) extraSend(k int, s proto.State, force bool) {
 	fol := ""
 	if ps := p.present[peer]; ps != nil {
 		fol = ghostFolLine(ps.last)
+		if fol != "" && p.noFollowers() {
+			fol = "GHOSTFOL 0 0"
+		}
 	}
 	folChanged := fol != "" && (fol != x.ghostFol || force)
 	if folChanged {
@@ -254,6 +257,36 @@ func (p *Player) extraAllGone() {
 	p.mu.Unlock()
 	for _, br := range brs {
 		br.Send("GHOST -")
+	}
+}
+
+// extraFolRefresh : réglage des Pokémon qui suivent changé, les pilotes des amis en plus le reçoivent.
+func (p *Player) extraFolRefresh() {
+	none := p.noFollowers()
+	type job struct {
+		br  *bridge.Bridge
+		fol string
+	}
+	var jobs []job
+	p.mu.Lock()
+	for k := 1; k < maxShown; k++ {
+		x := &p.extras[k]
+		ps := p.present[x.peer]
+		if x.peer == "" || ps == nil || x.br == nil {
+			continue
+		}
+		fol := ghostFolLine(ps.last)
+		if fol != "" && none {
+			fol = "GHOSTFOL 0 0"
+		}
+		if fol != "" {
+			x.ghostFol = fol
+			jobs = append(jobs, job{x.br, fol})
+		}
+	}
+	p.mu.Unlock()
+	for _, j := range jobs {
+		j.br.Send(j.fol)
 	}
 }
 

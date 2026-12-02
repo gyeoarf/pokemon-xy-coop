@@ -19,28 +19,75 @@ const followFile = "suiveur.json"
 
 type followPref struct {
 	Hidden bool `json:"cache"`
+	// None : aucun Pokémon qui suit dans le jeu de ce joueur, ni le sien ni ceux des amis (option de
+	// fluidité demandée le 02/12). Le sien est alors aussi caché chez les amis.
+	None bool `json:"aucun,omitempty"`
 }
 
-// FollowerHidden : le joueur a caché son Pokémon qui suit (dossier de données dir, DataDir() si vide).
-func FollowerHidden(dir string) bool {
+func readFollowPref(dir string) followPref {
 	if dir == "" {
 		dir = DataDir()
 	}
 	var f followPref
-	b, err := os.ReadFile(filepath.Join(dir, followFile))
-	if err == nil {
+	if b, err := os.ReadFile(filepath.Join(dir, followFile)); err == nil {
 		json.Unmarshal(b, &f)
 	}
-	return f.Hidden
+	return f
+}
+
+// NoFollowers : le joueur ne veut aucun Pokémon qui suit dans son jeu.
+func NoFollowers(dir string) bool { return readFollowPref(dir).None }
+
+// FollowerMode : « tous », « cache » (le sien caché) ou « aucun ».
+func FollowerMode(dir string) string {
+	switch f := readFollowPref(dir); {
+	case f.None:
+		return "aucun"
+	case f.Hidden:
+		return "cache"
+	}
+	return "tous"
+}
+
+// SetFollowerMode enregistre « tous », « cache » ou « aucun ».
+func SetFollowerMode(dir, mode string) error {
+	if dir == "" {
+		dir = DataDir()
+	}
+	b, _ := json.Marshal(followPref{Hidden: mode != "tous", None: mode == "aucun"})
+	return os.WriteFile(filepath.Join(dir, followFile), b, 0o644)
+}
+
+// FollowerHidden : le joueur a caché son Pokémon qui suit (dossier de données dir, DataDir() si vide).
+func FollowerHidden(dir string) bool {
+	f := readFollowPref(dir)
+	return f.Hidden || f.None
 }
 
 // SetFollowerHidden enregistre le réglage.
 func SetFollowerHidden(dir string, hidden bool) error {
-	if dir == "" {
-		dir = DataDir()
+	mode := "tous"
+	if hidden {
+		mode = "cache"
 	}
-	b, _ := json.Marshal(followPref{Hidden: hidden})
-	return os.WriteFile(filepath.Join(dir, followFile), b, 0o644)
+	return SetFollowerMode(dir, mode)
+}
+
+// noFollowers : NoFollowers du joueur, gardé en mémoire (appelé à chaque état d'un ami).
+func (p *Player) noFollowers() bool {
+	switch p.folNone.Load() {
+	case 1:
+		return false
+	case 2:
+		return true
+	}
+	v := NoFollowers(p.Dir)
+	if v {
+		p.folNone.Store(2)
+	} else {
+		p.folNone.Store(1)
+	}
+	return v
 }
 
 func followLine(hidden bool) string {
@@ -52,9 +99,23 @@ func followLine(hidden bool) string {
 
 // setFollower cache ou montre le Pokémon qui suit : enregistré, envoyé au pilote, annoncé en jeu.
 func (p *Player) setFollower(hidden bool) string {
-	if err := SetFollowerHidden(p.Dir, hidden); err != nil {
+	mode := "tous"
+	if hidden {
+		mode = "cache"
+	}
+	return p.setFollowerMode(mode)
+}
+
+// setFollowerMode : « tous », « cache » (le sien caché) ou « aucun » (aucun Pokémon qui suit dans ce
+// jeu : ni le sien, ni ceux des amis ; plus fluide sur un petit ordinateur).
+func (p *Player) setFollowerMode(mode string) string {
+	if err := SetFollowerMode(p.Dir, mode); err != nil {
 		p.Log.Printf("Pokémon qui suit : réglage non enregistré : %v", err)
 	}
+	hidden := mode != "tous"
+	p.folNone.Store(0) // relu au prochain usage
+	p.sendGhostFol(true)
+	p.extraFolRefresh()
 	if p.br != nil {
 		p.br.Send(followLine(hidden))
 	}
@@ -70,8 +131,11 @@ func (p *Player) setFollower(hidden bool) string {
 		p.Log.Printf("@suiveur %s", v)
 	}
 	msg := "Pokémon qui suit : de retour"
-	if hidden {
+	switch mode {
+	case "cache":
 		msg = "Pokémon qui suit : caché"
+	case "aucun":
+		msg = "Aucun Pokémon qui suit dans votre jeu"
 	}
 	p.notify(msg)
 	return msg + "."
@@ -121,7 +185,7 @@ func (p *Player) sendGhostFol(force bool) {
 	}
 	p.mu.Lock()
 	line := "GHOSTFOL 0 0"
-	if !p.friendFolHidden {
+	if !p.friendFolHidden && !p.noFollowers() {
 		for _, m := range p.friendMons {
 			if !m.Egg && m.HP > 0 && m.Species != 0 {
 				line = "GHOSTFOL " + strconv.Itoa(int(m.Species)) + " " + strconv.Itoa(int(m.Form))

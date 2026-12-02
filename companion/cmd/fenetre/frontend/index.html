@@ -248,6 +248,7 @@ svg { width: 20px; height: 20px; }
       <div class="hors cache" id="soul-seuls"></div>
       <div class="plus cache" id="plus">
         <button class="lien-btn" id="b-rate">Noter une rencontre ratée ici</button><i class="info" data-info="Normalement noté tout seul (fuite, K.O.). Seulement si le jeu ne l'a pas vu."></i>
+        <button class="lien-btn" id="b-stop">Arrêter ce Soul Link</button><i class="info" data-info="Pour tous les joueurs. Si le hasard était activé, le jeu redevient normal : relancez-le ensuite. Pour le reprendre plus tard, gardez-le d'abord dans un fichier."></i>
         <button class="lien-btn" id="b-retirer">Revenir au jeu normal</button><i class="info" data-info="Retire tout ce qui a été tiré au hasard. Relancez le jeu ensuite."></i>
         <button class="lien-btn" id="b-exporter">Garder ce Soul Link dans un fichier</button><i class="info" data-info="Deux fichiers : un pour reprendre le run plus tard (même après avoir joué avec quelqu'un d'autre), un résumé .txt à lire ou partager."></i>
         <button class="lien-btn" id="b-importer">Reprendre un Soul Link gardé</button><i class="info" data-info="Le run du fichier redevient le run en cours, pour vous et vos amis connectés."></i>
@@ -312,6 +313,7 @@ svg { width: 20px; height: 20px; }
 const $ = (id) => document.getElementById(id);
 const go = () => window.go.main.App;
 let arretConfirme = false; // « Arrêter » demande un second clic
+let stopConfirme = false, stopMinuteur = 0; // même chose pour « Arrêter ce Soul Link » (menu Plus)
 const icones = {}, demandees = new Set(); // icônes des Pokémon, lues dans le jeu du joueur
 let etat = null, soul = null, assistant = false, etape = 0, choisirEnCours = false;
 const ETAPES = ["pseudo", "azahar", "plugin", "jeu", "fin"];
@@ -419,17 +421,18 @@ function afficherSuiveurs(e) {
   const st = e.suiveurs;
   if (!st) { $("suiv-barre").classList.add("cache"); return; }
   if (st === "absent" && !suivLance && jeuOk(e)) { suivLance = true; appel("PreparerSuiveurs").catch(() => {}); }
-  const s = puce(st === "pret", st === "pret" ? (e.suiveurCache ? "Pokémon qui suit : caché" : "Pokémon qui suit") : st === "erreur" ? "Pokémon qui suit : à refaire" : "Pokémon qui suit : préparation " + (e.suiveursPct || 0) + " %",
+  const mode = e.suiveurMode || (e.suiveurCache ? "cache" : "tous");
+  const s = puce(st === "pret", st === "pret" ? ({ tous: "Pokémon qui suivent", cache: "Pokémon qui suit : le vôtre caché", aucun: "Pokémon qui suivent : aucun" })[mode] : st === "erreur" ? "Pokémon qui suit : à refaire" : "Pokémon qui suit : préparation " + (e.suiveursPct || 0) + " %",
     st === "erreur" ? async () => { try { await appel("PreparerSuiveurs"); } catch (x) {} rafraichir(); } : null);
   if (st === "encours" || st === "absent") { s.classList.remove("ko"); s.classList.add("attente"); s.querySelector(".rond").textContent = "…"; }
   if (st === "pret") {
-    s.id = "puce-suiveur"; s.classList.add("bascule"); s.title = e.suiveurCache ? "Le faire revenir" : "Le cacher";
-    if (e.suiveurCache) { s.classList.add("attente"); s.querySelector(".rond").textContent = "–"; }
-    s.onclick = async () => { try { etat.suiveurCache = await appel("BasculerSuiveur"); } catch (x) {} afficherBord(etat); };
+    s.id = "puce-suiveur"; s.classList.add("bascule"); s.title = "Changer";
+    if (mode !== "tous") { s.classList.add("attente"); s.querySelector(".rond").textContent = "–"; }
+    s.onclick = async () => { try { etat.suiveurCache = await appel("BasculerSuiveur"); etat.suiveurMode = ({ tous: "cache", cache: "aucun", aucun: "tous" })[mode]; } catch (x) {} afficherBord(etat); };
   }
   const info = document.createElement("i"); info.className = "info";
   info.dataset.info = st === "erreur" ? (e.suiveursMsg || "La préparation a échoué.") + " Cliquez pour réessayer."
-    : st === "pret" ? e.suiveursNb + " Pokémon peuvent vous suivre. Cliquez pour le cacher ou le faire revenir, même en jeu (aussi dans le menu Coop du jeu, touche Select)."
+    : st === "pret" ? "Cliquez pour changer, même en jeu : tous les Pokémon qui suivent, le vôtre caché, ou aucun dans votre jeu (le plus fluide). Vos amis restent toujours affichés."
     : "Votre premier Pokémon vous suit sur la carte. Ses modèles sont fabriqués une fois depuis votre jeu : quelques minutes, environ 300 Mo.";
   s.appendChild(info);
   $("puces").appendChild(s);
@@ -541,6 +544,10 @@ function afficherSoul(s) {
   $("soul-fin-t").textContent = actif && s.termine ? "Soul Link terminé : " + (s.fin || "une équipe est K.O.") : "";
   $("b-run").textContent = actif ? "Recommencer" : "Commencer un Soul Link";
   $("b-rate").disabled = !actif;
+  $("b-stop").classList.toggle("cache", !actif); $("b-stop").nextElementSibling.classList.toggle("cache", !actif);
+  $("b-stop").textContent = stopConfirme ? "Oui, arrêter pour tous (cliquez encore)" : "Arrêter ce Soul Link";
+  // « Revenir au jeu normal » seulement sans Soul Link (sinon c'est « Arrêter » qui retire le hasard).
+  $("b-retirer").classList.toggle("cache", actif); $("b-retirer").nextElementSibling.classList.toggle("cache", actif);
   libelleCreer();
   // Seul l'organisateur commence, recommence ou reprend un Soul Link (l'invité voit ses choix).
   const invite = !!(etat && etat.mode && etat.mode !== "hote");
@@ -627,6 +634,13 @@ function afficherRelance(t) { $("relance").classList.toggle("cache", !t); $("rel
 $("b-relance").onclick = async () => { try { await appel("RelanceFaite"); } catch (e) {} afficherRelance(""); rafraichir(); };
 function afficherAlerte(t) { $("alerte").classList.toggle("cache", !t); $("alerte-t").textContent = t || ""; }
 $("b-reprendre").onclick = async () => { try { await appel("ReprendreRun"); toast("Soul Link repris"); } catch (e) {} };
+$("b-stop").onclick = async () => {
+  clearTimeout(stopMinuteur);
+  if (!stopConfirme) { stopConfirme = true; afficherSoul(soul); stopMinuteur = setTimeout(() => { stopConfirme = false; afficherSoul(soul); }, 6000); return; }
+  stopConfirme = false;
+  try { await appel("ArreterRun"); toast("Soul Link arrêté pour tous."); } catch (e) {}
+  afficherSoul(soul);
+};
 $("b-arreter-sl").onclick = async () => {
   if (!arretConfirme) { arretConfirme = true; afficherSoul(soul); return; }
   arretConfirme = false;
@@ -640,7 +654,7 @@ $("b-retirer").onclick = async () => { try { const t = await appel("RetirerAleat
 function brancher() {
   if (!window.runtime || !window.go) { setTimeout(brancher, 50); return; }
   window.runtime.EventsOn("journal", ajouterJournal);
-  window.runtime.EventsOn("suiveur", (c) => { if (etat) { etat.suiveurCache = c; if (!assistant) afficherBord(etat); } });
+  window.runtime.EventsOn("suiveur", (c) => { if (etat) { etat.suiveurCache = c; etat.suiveurMode = !c ? "tous" : etat.suiveurMode === "aucun" ? "aucun" : "cache"; if (!assistant) afficherBord(etat); } });
   window.runtime.EventsOn("soullink", (j) => { try { afficherSoul(JSON.parse(j)); } catch (e) {} });
   window.runtime.EventsOn("lien", () => rafraichir());
   window.runtime.EventsOn("etat", () => rafraichir());

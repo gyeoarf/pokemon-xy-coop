@@ -620,6 +620,18 @@ func TestFollowerToggle(t *testing.T) {
 	if FollowerHidden(dir) {
 		t.Fatal("montré de nouveau : réglage resté caché")
 	}
+	// « aucun » : le sien caché et aucun Pokémon qui suit d'ami (GHOSTFOL 0 0), même pour un pilote relancé.
+	a.command("suiveur aucun")
+	i = pl.wait(t, i+1, "FOLLOW 0", 5*time.Second)
+	pl.wait(t, 0, "GHOSTFOL 0 0", 5*time.Second)
+	if FollowerMode(dir) != "aucun" || !NoFollowers(dir) || !FollowerHidden(dir) {
+		t.Fatalf("aucun : mode %q", FollowerMode(dir))
+	}
+	a.command("suiveur montrer")
+	pl.wait(t, i+1, "FOLLOW 1", 5*time.Second)
+	if FollowerMode(dir) != "tous" || a.noFollowers() {
+		t.Fatalf("tous : mode %q", FollowerMode(dir))
+	}
 }
 
 // Pokémon qui suit de l'ami : sa tête d'équipe valide va au pilote (GHOSTFOL), et plus rien quand

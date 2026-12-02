@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/bridge"
@@ -113,8 +114,9 @@ type Player struct {
 	myTeam, friendMons   []proto.TeamMon
 	iconsSent            map[string]bool // icônes déjà envoyées au plugin dans cette session
 	near                 bool
-	friendFolHidden      bool   // l'ami a caché son Pokémon qui suit
-	ghostFol             string // dernière ligne GHOSTFOL envoyée au pilote
+	friendFolHidden      bool         // l'ami a caché son Pokémon qui suit
+	ghostFol             string       // dernière ligne GHOSTFOL envoyée au pilote
+	folNone              atomic.Int32 // réglage « aucun Pokémon qui suit » : 0 à relire, 1 non, 2 oui
 	ffolMemSaid          time.Time
 	chat                 chatHistory
 	helpOnce             sync.Once
@@ -799,6 +801,8 @@ func (p *Player) command(c string) {
 		fmt.Println(p.soulLinkMiss())
 	case "suiveur cacher", "suiveur montrer":
 		fmt.Println(p.setFollower(c == "suiveur cacher"))
+	case "suiveur aucun":
+		fmt.Println(p.setFollowerMode("aucun"))
 	case "suiveur":
 		if FollowerHidden(p.Dir) {
 			fmt.Println("Pokémon qui suit : caché (« /suiveur montrer » pour le faire revenir).")

@@ -80,12 +80,9 @@ func main() {
 	}
 }
 
-func defaultName() string {
-	if n, err := os.Hostname(); err == nil {
-		return strings.Split(n, ".")[0]
-	}
-	return "Joueur"
-}
+// defaultName : pseudo quand le joueur n'en donne pas. Jamais le nom de l'ordinateur (vu chez un
+// ami le 02/12 : « DESKTOP-A7RN5MM » au-dessus du personnage).
+func defaultName() string { return "Dresseur" }
 
 // askName : pseudo libre, choisi par le joueur (ce n'est pas un identifiant imposé).
 func askName(ask func(string) string) string {

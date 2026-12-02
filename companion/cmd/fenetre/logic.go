@@ -114,6 +114,8 @@ type Etat struct {
 	SuiveursMsg string `json:"suiveursMsg,omitempty"`
 	// SuiveurCache : le joueur a caché son Pokémon qui suit (réglage de coop, app.FollowerHidden).
 	SuiveurCache bool `json:"suiveurCache,omitempty"`
+	// SuiveurMode : « tous », « cache » (le sien caché) ou « aucun » (aucun Pokémon qui suit dans ce jeu).
+	SuiveurMode string `json:"suiveurMode,omitempty"`
 	// Pendant la partie : réseau (connecté, nom de l'ami présent), et le jeu vu ou non dans Azahar.
 	Connecte    bool   `json:"connecte"`
 	Ami         string `json:"ami,omitempty"`
@@ -255,6 +257,7 @@ func (a *App) Etat() Etat {
 	suivEnCours, suivPct, suivErreur := a.suivEnCours, a.suivPct, a.suivErreur
 	a.mu.Unlock()
 	e.SuiveurCache = app.FollowerHidden("")
+	e.SuiveurMode = app.FollowerMode("")
 	switch {
 	case suivEnCours:
 		e.Suiveurs, e.SuiveursPct = "encours", suivPct
@@ -280,19 +283,18 @@ func (a *App) Etat() Etat {
 
 // BasculerSuiveur cache ou montre le Pokémon qui suit, avant ou pendant une partie (même réglage que le
 // menu Coop du jeu). Renvoie le nouvel état (vrai = caché).
+// Trois réglages à tour de rôle : tous, le vôtre caché, aucun (rien à construire : plus fluide).
 func (a *App) BasculerSuiveur() (bool, error) {
-	hidden := !app.FollowerHidden("")
+	mode := map[string]string{"tous": "cache", "cache": "aucun", "aucun": "tous"}[app.FollowerMode("")]
+	hidden := mode != "tous"
 	a.mu.Lock()
 	running := a.stdin != nil
 	a.mu.Unlock()
 	if running { // coop enregistre, prévient le jeu et le pilote
-		cmd := "/suiveur montrer"
-		if hidden {
-			cmd = "/suiveur cacher"
-		}
+		cmd := map[string]string{"tous": "/suiveur montrer", "cache": "/suiveur cacher", "aucun": "/suiveur aucun"}[mode]
 		return hidden, a.Envoyer(cmd)
 	}
-	return hidden, app.SetFollowerHidden("", hidden)
+	return hidden, app.SetFollowerMode("", mode)
 }
 
 var progressRE = regexp.MustCompile(`^@progression suiveurs (\d+)$`)

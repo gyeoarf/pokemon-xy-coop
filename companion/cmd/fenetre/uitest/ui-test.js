@@ -85,9 +85,11 @@ async function page(b, st) {
   await p.close();
   // Pokémon qui suit : la pastille le cache ou le fait revenir ; un changement fait dans le jeu suit.
   p = await page(b, {...base, suiveurs:"pret", suiveursNb:700});
-  assert((await p.textContent('#puce-suiveur')).includes("Pokémon qui suit") && !(await p.textContent('#puce-suiveur')).includes("caché"), "suiveur montré");
+  assert((await p.textContent('#puce-suiveur')).includes("Pokémon qui suivent") && !(await p.textContent('#puce-suiveur')).includes("caché"), "suiveur montré");
   await p.click('#puce-suiveur'); await p.waitForTimeout(50);
   assert((await p.evaluate(() => appels)).includes("bascule") && (await p.textContent('#puce-suiveur')).includes("caché"), "un clic le cache");
+  await p.click('#puce-suiveur'); await p.waitForTimeout(50);
+  assert((await p.textContent('#puce-suiveur')).includes("aucun"), "deuxième clic : aucun Pokémon qui suit");
   await p.evaluate(() => ev.suiveur(false)); await p.waitForTimeout(50);
   assert(!(await p.textContent('#puce-suiveur')).includes("caché"), "montré depuis le menu du jeu : la fenêtre suit");
   await p.close();
@@ -138,6 +140,19 @@ async function page(b, st) {
   await p.close();
   p = await page(b, {...base, soul: {actif: false}});
   assert(await p.isVisible('#b-run') && !(await p.isVisible('#soul-hote')), "organisateur : Commencer visible");
+  await p.close();
+  // 11) arrêter un Soul Link en cours : dans « Plus », deux clics ; « Revenir au jeu normal » caché pendant un run
+  p = await page(b, {...base, soul});
+  await p.click('#b-plus');
+  assert(await p.isVisible('#b-stop') && !(await p.isVisible('#b-retirer')), "run en cours : Arrêter visible, Revenir au jeu normal caché");
+  await p.click('#b-stop'); await p.waitForTimeout(50);
+  assert((await p.evaluate(() => appels)).length === 0 && (await p.textContent('#b-stop')).includes("Oui"), "premier clic : demande confirmation");
+  await p.click('#b-stop'); await p.waitForTimeout(100);
+  assert((await p.evaluate(() => appels)).join() === "arreter", "second clic : arrêté");
+  await p.close();
+  p = await page(b, {...base, soul: {actif: false}});
+  await p.click('#b-plus');
+  assert(!(await p.isVisible('#b-stop')) && await p.isVisible('#b-retirer'), "sans run : Revenir au jeu normal visible");
   await p.close();
   await b.close();
 })();
