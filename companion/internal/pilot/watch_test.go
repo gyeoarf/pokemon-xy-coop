@@ -73,10 +73,22 @@ func TestFreezeWatch(t *testing.T) {
 	// Jeu relancé (porte pas encore posée) : rien.
 	f.err = nil
 	f.g = azrpc.GateState{}
+	f.gfps = 30 // le jeu relancé affiche des images
 	for i := 0; i < 20; i++ {
 		step(500 * time.Millisecond)
 	}
 	if len(reports) != 3 {
 		t.Fatalf("rapport pendant la relance : %v", reports)
+	}
+	// Porte effacée et plus aucune image : rapport quand même, une fois.
+	f.g = azrpc.GateState{Installed: true, Frames: 9}
+	step(500 * time.Millisecond)
+	f.g = azrpc.GateState{}
+	f.gfps = 0
+	for i := 0; i < 20; i++ {
+		step(500 * time.Millisecond)
+	}
+	if len(reports) != 4 || !strings.Contains(reports[3], "n'affiche plus rien") {
+		t.Fatalf("rapports : %v", reports)
 	}
 }

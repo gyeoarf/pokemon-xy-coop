@@ -68,6 +68,9 @@ type freezeWatch struct {
 	lostSaid  bool
 	perSec    float64
 	liveSaid  bool
+	gameSeen  bool      // porte vue au moins une fois depuis le lancement de coop
+	darkSince time.Time // porte absente et jeu sans image depuis
+	darkSaid  bool
 }
 
 // step : un relevé. report est appelé une fois par gel (ou par perte d'Azahar).
@@ -91,10 +94,27 @@ func (w *freezeWatch) step(c gateReader, now time.Time, report func(string)) {
 	if !g.Installed {
 		if w.seen {
 			trace.Printf("surveillance : porte d'appel absente (jeu relancé ou écran titre)")
+			w.gameSeen = true
 		}
 		w.seen, w.reported = false, false
+		// Sans porte (écran titre, chargement, ou porte effacée) : seulement les images du jeu. Un jeu
+		// déjà vu qui n'affiche plus rien pendant 5 s est figé aussi (essai du Mac du 02/12 : gel sur
+		// l'instruction de la porte elle-même, sans rapport).
+		if _, gfps, _, err := c.PerfStats(); err == nil && w.gameSeen && gfps < 1 {
+			if w.darkSince.IsZero() {
+				w.darkSince = now
+			} else if !w.darkSaid && now.Sub(w.darkSince) > freezeAfter {
+				w.darkSaid = true
+				title := "Le jeu n'affiche plus rien depuis 5 secondes (gel, ou pause d'Azahar)"
+				trace.Printf("surveillance : %s (porte absente)", title)
+				report(title)
+			}
+		} else {
+			w.darkSince, w.darkSaid = time.Time{}, false
+		}
 		return
 	}
+	w.darkSince, w.darkSaid = time.Time{}, false
 	if !w.seen || g.Frames != w.frames {
 		if w.seen && !w.moved.IsZero() {
 			if dt := now.Sub(w.moved).Seconds(); dt > 0 {
