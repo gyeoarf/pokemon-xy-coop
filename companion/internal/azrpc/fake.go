@@ -49,6 +49,9 @@ type Fake struct {
 	extra []uint32 // emplacements créés en plus du premier (Multi)
 
 	mu    sync.Mutex
+	// Selected : processus choisi (SetGetProcess) ; 0 = aucun, comme Azahar après une relance du jeu.
+	// Unselected compte les lectures faites sans processus choisi.
+	Selected, Unselected uint32
 	pages map[uint32][]byte
 	conn  *net.UDPConn
 	done  chan struct{}
@@ -471,6 +474,9 @@ func (f *Fake) serve() {
 		f.mu.Lock()
 		switch typ {
 		case tRead:
+			if f.Selected == 0 {
+				f.Unselected++
+			}
 			if len(data) >= 8 {
 				out = f.read(le.Uint32(data), le.Uint32(data[4:]))
 			}
@@ -491,6 +497,9 @@ func (f *Fake) serve() {
 			le.PutUint64(out[8:], f.TitleID)
 			copy(out[16:], "kujira-1")
 		case tSetProc:
+			if len(data) >= 8 && le.Uint32(data) == 1 {
+				f.Selected = le.Uint32(data[4:])
+			}
 		case tPerfStats:
 			out = make([]byte, 8*11)
 			sp := f.Speed

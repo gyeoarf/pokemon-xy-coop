@@ -36,6 +36,23 @@ type Client struct {
 	ids     IDs    // identifiants de nos personnages pour l'ami suivi (zéro : ami 0)
 	friend  int    // ami suivi enregistré (SetFriend, k > 0), rendu par Close
 	depth   int    // profondeur des opérations sur les tables du jeu (lockGame)
+	// Processus du jeu choisi dans le serveur RPC : Azahar l'oublie à chaque lancement du jeu (nouveau
+	// serveur), et sans lui chaque lecture écrit « No target process selected » dans son journal, plein
+	// (100 Mo) en un quart d'heure (journaux des amis du 02/12) ; le choix est donc refait toutes les 3 s.
+	selAt time.Time
+	inSel bool
+}
+
+// keepGame refait le choix du processus du jeu au plus toutes les 3 secondes (ou tout de suite après
+// une lecture incomplète : processus disparu après une relance du jeu).
+func (c *Client) keepGame() {
+	if c.inSel || time.Since(c.selAt) < 3*time.Second {
+		return
+	}
+	c.inSel = true
+	c.SelectGame()
+	c.inSel = false
+	c.selAt = time.Now()
 }
 
 func Dial(addr string) (*Client, error) {
@@ -84,9 +101,11 @@ func (c *Client) Read(addr, size uint32) ([]byte, error) {
 	d := make([]byte, 8)
 	binary.LittleEndian.PutUint32(d[0:], addr)
 	binary.LittleEndian.PutUint32(d[4:], size)
+	c.keepGame()
 	r, err := c.request(tRead, d)
 	if err == nil && uint32(len(r)) != size {
 		err = fmt.Errorf("lecture incomplète à %08X", addr)
+		c.selAt = time.Time{}
 	}
 	return r, err
 }
@@ -96,6 +115,7 @@ func (c *Client) Write(addr uint32, data []byte) error {
 	binary.LittleEndian.PutUint32(d[0:], addr)
 	binary.LittleEndian.PutUint32(d[4:], uint32(len(data)))
 	copy(d[8:], data)
+	c.keepGame()
 	_, err := c.request(tWrite, d)
 	return err
 }
@@ -121,6 +141,9 @@ func (c *Client) SelectGame() (uint64, error) {
 			binary.LittleEndian.PutUint32(s[0:], 1)
 			binary.LittleEndian.PutUint32(s[4:], pid)
 			_, err := c.request(tSetProc, s)
+			if err == nil {
+				c.selAt = time.Now()
+			}
 			return tid, err
 		}
 	}
