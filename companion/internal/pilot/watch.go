@@ -15,6 +15,13 @@ import (
 // (ou mis en pause). Un rapport est alors écrit tout seul : état du jeu à cet instant, dont le drapeau
 // de la porte (2 = figé à l'intérieur d'une fonction appelée par coop), et les dernières traces.
 
+// AzaharRunning dit si le programme Azahar tourne encore (azsetup.Running, posé par coop) : quand le jeu
+// ne répond plus parce qu'Azahar a été fermé, pas de bandeau (essai du Mac du 02/12 : alarmant pour une
+// fermeture voulue). Un plantage avec la fenêtre « Erreur fatale » laisse Azahar ouvert : bandeau.
+var AzaharRunning func() bool
+
+const lostTitle = "Azahar ne répond plus (fermé, planté ou jeu arrêté)"
+
 const (
 	freezeAfter = 5 * time.Second
 	stateEvery  = time.Second
@@ -44,6 +51,11 @@ func WatchFreeze(ctx context.Context, rpcAddr string, lg *log.Logger) {
 			p, err := trace.Report(title, c.Snapshot())
 			if err != nil {
 				lg.Printf("rapport de gel impossible : %v", err)
+				return
+			}
+			if title == lostTitle && AzaharRunning != nil && !AzaharRunning() {
+				// Azahar fermé (le plus souvent par le joueur) : rapport gardé, sans bandeau inquiétant.
+				lg.Printf("Azahar fermé : rapport gardé au cas où dans %s", p)
 				return
 			}
 			lg.Printf("%s : rapport enregistré dans %s (à envoyer pour comprendre le problème)", title, p)
@@ -83,7 +95,7 @@ func (w *freezeWatch) step(c gateReader, now time.Time, report func(string)) {
 		if w.seen && !w.lostSaid && now.Sub(w.failSince) > freezeAfter {
 			w.lostSaid = true
 			trace.Printf("surveillance : Azahar ne répond plus (%v)", err)
-			report("Azahar ne répond plus (fermé, planté ou jeu arrêté)")
+			report(lostTitle)
 		}
 		return
 	}
