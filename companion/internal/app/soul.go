@@ -187,6 +187,7 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 		}
 		for _, d := range caught {
 			if n := p.catchNote(run, d); n != "" {
+				p.Log.Printf("%s", n) // aussi dans le journal (fenêtre, relevés), pas seulement en jeu
 				p.notify(n)
 			}
 		}
