@@ -347,7 +347,12 @@ func run(ctx context.Context, o Options) error {
 	var ghostAnim uint16 // dernière animation appliquée au fantôme créé
 	var lastAnimTry time.Time
 	lastNear := false
-	gateRefused := false // version du jeu sans porte d'appel : on emprunte un PNJ
+	// gateMissing : la porte n'a pas pu être posée sur cette carte pour une raison passagère (lecture
+	// ratée, jeu lent) : réessayée avant chaque création. Avant le 02/12, une seule erreur passagère
+	// faisait emprunter un PNJ de la carte pour toute la session (vendeur ou Sannah qui suivait le
+	// joueur, vu sous Windows).
+	gateMissing := false
+	var gateTry time.Time
 	// Pokémon qui suit (voir follow.go).
 	var fol azrpc.Slot
 	var haveFol bool
@@ -525,7 +530,7 @@ func run(ctx context.Context, o Options) error {
 			haveFol, folTrail, folFails, folAnim, folHidden, folTry = false, trail{}, 0, 0, false, time.Time{}
 			haveFFol, ffolTrail, ffolFails, ffolAnim, ffolHidden, ffolTry = false, trail{}, 0, 0, false, time.Time{}
 			railSaid = ""
-			if o.FieldModels != nil && !gateRefused {
+			if o.FieldModels != nil {
 				if err := wr.InstallGate(); err == nil {
 					for _, s := range sl {
 						if s.EventID == ids.Follower {
@@ -536,15 +541,18 @@ func run(ctx context.Context, o Options) error {
 			}
 			mode := o.GhostMode
 			created, ghostAnim = false, 0
-			if mode == "cree" && !gateRefused {
+			if mode == "cree" {
 				// La porte d'appel disparaît quand le jeu est relancé, alors que le fantôme peut
 				// revenir avec la sauvegarde : on la (ré)installe avant toute chose.
+				gateMissing = false
+				// Toute erreur est réessayée (même un code inattendu : il peut être lu pendant un
+				// redémarrage du jeu) ; une version 1.5 est refusée dès le lancement de coop.
 				if err := wr.InstallGate(); err != nil {
-					lg.Printf("fantôme créé indisponible (%v) : un PNJ de la carte sera emprunté", err)
-					gateRefused = true
+					lg.Printf("porte d'appel pas encore posée (%v) : nouvel essai avant de créer le fantôme", err)
+					gateMissing = true
 				}
 				for _, s := range sl { // déjà créé (pilote relancé, ou revenu avec la sauvegarde) ?
-					if (s.EventID == ids.Ghost || s.EventID == ids.GhostLook) && !gateRefused {
+					if s.EventID == ids.Ghost || s.EventID == ids.GhostLook {
 						// Revenu avec la sauvegarde : déguisé en double du joueur, donc « simple ».
 						ghost, haveGhost, created, ghostReal = s, true, true, false
 						ghostSpeed = 0
@@ -552,9 +560,8 @@ func run(ctx context.Context, o Options) error {
 				}
 				// Sinon, il sera créé quand l'ami arrivera sur la carte, avec son apparence si possible.
 			}
-			if mode == "cree" && gateRefused {
-				mode = "auto"
-			}
+			// Jamais de PNJ de la carte emprunté à la place de l'ami (seulement si le mode « auto » est
+			// demandé, pour des essais) : il le suivrait partout sous l'apparence d'un vendeur ou de Sannah.
 			if n, err := strconv.Atoi(mode); err == nil {
 				for _, s := range sl {
 					if s.Index == n && s.EventID != 0xFF {
@@ -617,7 +624,14 @@ func run(ctx context.Context, o Options) error {
 				haveFFol, ffolAnim, ffolTrail, ffolTry = false, 0, trail{}, time.Time{}
 			}
 		}
-		if o.FieldModels != nil && !gateRefused && quiet && !friendOnly {
+		if gateMissing && quiet && time.Since(gateTry) > 2*time.Second { // porte réessayée (erreur passagère)
+			gateTry = time.Now()
+			if err := wr.InstallGate(); err == nil {
+				gateMissing = false
+				lg.Printf("porte d'appel posée")
+			}
+		}
+		if o.FieldModels != nil && !gateMissing && quiet && !friendOnly {
 			want := followerModel(lastMons, o.FollowerForms)
 			if why := followerWhy(lastMons, want, o.FieldModels); why != folWhy {
 				folWhy = why
@@ -826,7 +840,7 @@ func run(ctx context.Context, o Options) error {
 		mu.Lock()
 		friendRail := len(buf) > 0 && buf[len(buf)-1].rail != nil
 		mu.Unlock()
-		if quiet && (!haveGhost || upgrade) && o.GhostMode == "cree" && !gateRefused && (!(st.Rail && useRailFiches) || friendRail) && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
+		if quiet && (!haveGhost || upgrade) && o.GhostMode == "cree" && (!(st.Rail && useRailFiches) || friendRail) && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
 			mu.Lock()
 			here := !hidden && len(buf) > 0 && buf[len(buf)-1].zone == st.Zone
 			fm := friendModel
@@ -838,7 +852,13 @@ func run(ctx context.Context, o Options) error {
 				friendHereSince = time.Now()
 			}
 			// On laisse 2 s à l'apparence de l'ami pour arriver (elle suit de peu la première position).
-			if here && (fm != 0 || time.Since(friendHereSince) > 2*time.Second) {
+			if here && gateMissing {
+				lastSpawnTry = time.Now()
+				if err := wr.InstallGate(); err == nil {
+					gateMissing = false
+				}
+			}
+			if here && !gateMissing && (fm != 0 || time.Since(friendHereSince) > 2*time.Second) {
 				lastSpawnTry = time.Now()
 				// D'abord le vrai personnage de l'ami (garçon ou fille, tenue, coiffure).
 				if (fm == 1 || fm == 2) && azrpc.LookOK(fl) && !lookRefused {
@@ -1023,7 +1043,7 @@ func run(ctx context.Context, o Options) error {
 			// personnage, avec l'espèce et la forme de sa tête d'équipe, caché dans les mêmes cas que le
 			// nôtre (Surf, vélo, montures) et quand l'ami a caché le sien. Mêmes garde-fous de mémoire :
 			// un modèle qui ne tient plus sur la carte n'est pas chargé, et c'est écrit dans le journal.
-			if o.FieldModels != nil && !gateRefused && friendFollowerOn {
+			if o.FieldModels != nil && !gateMissing && friendFollowerOn {
 				mu.Lock()
 				fm := friendFol
 				mu.Unlock()

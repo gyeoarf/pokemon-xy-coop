@@ -52,6 +52,10 @@ func (c *Client) IsVersion10() (bool, error) {
 	return u32(w) == gateOrigBL || u32(w) == gateNewBL, nil
 }
 
+// ErrGameVersion : le code du jeu n'est pas celui de X/Y 1.0 (refus définitif). Toute autre erreur
+// d'InstallGate est passagère (lecture RPC ratée, jeu lent) et se réessaie.
+var ErrGameVersion = errors.New("version du jeu non prise en charge")
+
 // InstallGate installe la porte si elle n'y est pas. Refuse si le code du jeu n'est pas celui attendu.
 func (c *Client) InstallGate() error {
 	callMu.Lock() // jamais pendant l'appel d'un autre pilote (la boîte aux lettres est remise à zéro)
@@ -65,7 +69,7 @@ func (c *Client) InstallGate() error {
 		return nil
 	case gateOrigBL:
 	default:
-		return fmt.Errorf("code du jeu inattendu en %08X (%08X) : version non prise en charge", gateSite, u32(w))
+		return fmt.Errorf("code du jeu inattendu en %08X (%08X) : %w", gateSite, u32(w), ErrGameVersion)
 	}
 	code, _ := hex.DecodeString(gateCode)
 	mb := make([]byte, 44)

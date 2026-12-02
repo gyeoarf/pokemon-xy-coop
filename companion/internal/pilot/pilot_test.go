@@ -43,7 +43,9 @@ func dist(a, b [3]float32) float64 {
 // pilote B → PNJ fantôme du faux Azahar B, et l'inverse.
 func TestGhostFollowsFriendEndToEnd(t *testing.T) {
 	t.Run("fantome-cree", func(t *testing.T) { runEndToEnd(t, false, [2]time.Duration{}) })
-	t.Run("pnj-emprunte", func(t *testing.T) { runEndToEnd(t, true, [2]time.Duration{}) })
+	// Sans porte d'appel (autre version du jeu) : aucun PNJ de la carte emprunté (avant le 02/12, un
+	// vendeur ou Sannah suivait le joueur à la place de l'ami, vu sous Windows).
+	t.Run("sans-porte-aucun-pnj", func(t *testing.T) { runEndToEnd(t, true, [2]time.Duration{}) })
 }
 
 // Vitesses de jeu différentes (turbo d'Azahar chez l'un, ralenti chez l'autre) : le joueur simulé fait
@@ -99,6 +101,18 @@ func runEndToEnd(t *testing.T, noGate bool, periods [2]time.Duration) {
 		go Run(ctx, Options{RPCAddr: raddr, Link: link, Log: quiet})
 	}
 
+	if noGate {
+		time.Sleep(6 * time.Second)
+		for i, s := range sides {
+			if _, writes := s.fake.Ghost(); writes != 0 {
+				t.Fatalf("côté %d : %d écritures dans un PNJ de la carte (emprunté à la place de l'ami)", i, writes)
+			}
+			if s.fake.Frozen() {
+				t.Fatalf("côté %d : jeu figé", i)
+			}
+		}
+		return
+	}
 	// Jusqu'à 10 s (machine lente : création après 0,5 s de carte stable + loadQuiet + quietDelay).
 	for t0 := time.Now(); time.Since(t0) < 10*time.Second; time.Sleep(200 * time.Millisecond) {
 		_, w0 := sides[0].fake.Ghost()
