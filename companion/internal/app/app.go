@@ -78,6 +78,9 @@ type Player struct {
 	UI   map[string]*image.NRGBA
 	// Text : texte rendu avec la police du jeu du joueur (nil = police du plugin).
 	Text func(text string, height, outline int) *image.NRGBA
+	// ExtraPilot : à 3 ou 4 joueurs, lance le pilote qui affiche l'ami k (1 ou 2) en plus de l'ami
+	// principal, relié au lien local link (donné par coop). nil = un seul ami affiché.
+	ExtraPilot func(ctx context.Context, friend int, link string)
 
 	client *peer.Client
 	br     *bridge.Bridge
@@ -88,6 +91,8 @@ type Player struct {
 	// Autres joueurs présents (à 3 ou 4) : leur dernier état, pour prendre le relais de l'ami affiché
 	// s'il part. Leurs positions ne vont jamais au personnage de l'ami (il sautait de l'un à l'autre).
 	present            map[string]*peerState
+	extras             [maxShown]extraSlot // amis affichés en plus de l'ami principal (indices 1 et 2)
+	runCtx             context.Context
 	myZone, friendZone int    // zone courante de chacun, -1 = inconnue
 	friendTeam         string // équipe de l'ami, déjà mise en texte
 	lastWindowState    string // dernier « @etat » écrit pour la fenêtre
@@ -179,6 +184,7 @@ func (p *Player) Run(ctx context.Context) error {
 	p.started = time.Now()
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
+	p.runCtx = ctx
 	dir := p.Dir
 	if dir == "" {
 		dir = DataDir()
@@ -410,6 +416,7 @@ func (p *Player) Run(ctx context.Context) error {
 		if p.br != nil {
 			p.br.Send("GHOST -") // l'ami réapparaîtra dès la reconnexion
 		}
+		p.extraAllGone()
 		p.setNear(false)
 		p.status()
 	}
@@ -436,6 +443,7 @@ func (p *Player) Run(ctx context.Context) error {
 	}
 	cb.OnPeerLeave = func(pi proto.PeerInfo) {
 		p.Log.Printf("%s a quitté la partie", pi.Name)
+		p.extraLeave(pi.PeerID)
 		p.mu.Lock()
 		delete(p.present, pi.PeerID)
 		wasFriend := p.friend == pi.PeerID
@@ -452,6 +460,9 @@ func (p *Player) Run(ctx context.Context) error {
 			p.friend = next
 		}
 		p.mu.Unlock()
+		if next != "" {
+			p.extraLeave(next) // il était affiché par un pilote en plus : c'est le principal qui l'affiche
+		}
 		if p.br != nil && wasFriend {
 			p.br.Send("MARK -")
 			p.br.Send("GHOST -")
@@ -492,7 +503,8 @@ func (p *Player) Run(ctx context.Context) error {
 		}
 		p.mu.Unlock()
 		if !main {
-			return // un autre joueur (3 ou 4) : gardé pour plus tard, rien sur le personnage de l'ami
+			p.extraState(from, s) // un autre joueur (3 ou 4) : son propre pilote s'il y en a un
+			return
 		}
 		if s.Look != nil {
 			p.mu.Lock()

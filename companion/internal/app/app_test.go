@@ -681,3 +681,95 @@ func TestThreePlayersOneFriendShown(t *testing.T) {
 	pc.send("POS 12 950.00 0.00 900.00 0.0000 4")
 	pb.wait(t, k, "GHOST 12 950.00", 5*time.Second)
 }
+
+// À trois avec les pilotes en plus : chez Tom, Zoé a son propre pilote (ami 2), qui reçoit son
+// apparence, son suiveur et ses positions, jamais celles de Léa. Léa partie, Zoé passe au pilote
+// principal et disparaît du pilote en plus.
+func TestThreePlayersExtraPilot(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+	defer cancel()
+	quiet := log.New(io.Discard, "", 0)
+	if testing.Verbose() {
+		quiet = log.Default()
+	}
+	hj, err := journal.Open(filepath.Join(t.TempDir(), "hub.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hj.Close()
+	haddr, err := hub.New("hub", hj, quiet).Listen(ctx, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mk := func(name string) *Player {
+		return &Player{Name: name, URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
+	}
+	a, b, c := mk("Lea"), mk("Tom"), mk("Zoe")
+	extra := make(chan *fakePlugin, 4)
+	var friends []int
+	var fmu sync.Mutex
+	b.ExtraPilot = func(ctx context.Context, k int, link string) {
+		fmu.Lock()
+		friends = append(friends, k)
+		fmu.Unlock()
+		extra <- dialPlugin(t, link) // le pilote de l'ami k se relie
+	}
+	actx, acancel := context.WithCancel(ctx)
+	go a.Run(actx)
+	pa := dialPlugin(t, a.BridgeAddr)
+	for !a.connected() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	go b.Run(ctx)
+	pb := dialPlugin(t, b.BridgeAddr)
+	for !b.connected() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	go c.Run(ctx)
+	pc := dialPlugin(t, c.BridgeAddr)
+	for !c.connected() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	pb.wait(t, 0, "NOTIFY Zoe a rejoint", 5*time.Second)
+
+	pa.send("LOOK 1 1 -")
+	pc.send("LOOK 2 1 -")
+	pc.send(`TEAMJ [{"sp":656,"lv":12,"hp":30,"hpmax":34,"name":"Grenousse","ec":7}]`)
+	pa.send("POS 12 100.00 0.00 200.00 0.0000 2")
+	pc.send("POS 12 900.00 0.00 900.00 0.0000 2")
+	var px *fakePlugin
+	select {
+	case px = <-extra:
+	case <-time.After(5 * time.Second):
+		t.Fatal("pilote de Zoé jamais lancé")
+	}
+	px.wait(t, 0, "GHOSTLOOK 2", 5*time.Second)
+	px.wait(t, 0, "GHOSTFOL 656 0", 5*time.Second)
+	pc.send("POS 12 910.00 0.00 900.00 0.0000 4")
+	px.wait(t, 0, "GHOST 12 910.00", 5*time.Second)
+	pb.wait(t, 0, "GHOST 12 100.00", 5*time.Second)
+	for i := 0; i < px.n(); i++ {
+		if l := px.line(i); strings.HasPrefix(l, "GHOST 12 1") || strings.HasPrefix(l, "GHOSTLOOK 1") {
+			t.Fatalf("état de Léa envoyé au pilote de Zoé : %q", l)
+		}
+	}
+	fmu.Lock()
+	if len(friends) != 1 || friends[0] != 1 {
+		t.Fatalf("pilotes lancés : %v (attendu un seul, ami 1)", friends)
+	}
+	fmu.Unlock()
+
+	// Léa partie : Zoé passe au pilote principal, le pilote en plus la retire.
+	k, kx := pb.n(), px.n()
+	acancel()
+	px.wait(t, kx, "GHOST -", 10*time.Second)
+	pb.wait(t, k, "GHOSTLOOK 2", 5*time.Second)
+	pc.send("POS 12 950.00 0.00 900.00 0.0000 4")
+	pb.wait(t, k, "GHOST 12 950.00", 5*time.Second)
+	time.Sleep(300 * time.Millisecond)
+	for i := kx; i < px.n(); i++ {
+		if strings.HasPrefix(px.line(i), "GHOST 12 950") {
+			t.Fatal("Zoé encore envoyée au pilote en plus")
+		}
+	}
+}

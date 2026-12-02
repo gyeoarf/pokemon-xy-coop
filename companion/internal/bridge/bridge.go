@@ -67,6 +67,29 @@ func (b *Bridge) Listen(ctx context.Context, addr string) error {
 	return nil
 }
 
+// ListenLocal : comme Listen, sur un port libre de 127.0.0.1 ; renvoie l'adresse (pilote d'un ami en
+// plus, à 3 ou 4 joueurs).
+func (b *Bridge) ListenLocal(ctx context.Context) (string, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", err
+	}
+	go func() {
+		<-ctx.Done()
+		ln.Close()
+	}()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go b.serve(c)
+		}
+	}()
+	return ln.Addr().String(), nil
+}
+
 func (b *Bridge) Connected() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()

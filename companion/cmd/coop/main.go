@@ -169,7 +169,7 @@ func cmdHost(ctx context.Context, args []string) error {
 		attachGameImages(p)
 	}
 	attachRandomizer(p)
-	pf.start(ctx, !*noBridge, *pluginAddr)
+	p.ExtraPilot = pf.start(ctx, !*noBridge, *pluginAddr)
 	if *slBlock {
 		logger.Printf("Soul Link : blocage activé pendant un run (Pokémon d'un lien rompu mis à 0 PV quand vous marchez ; COOP_SOULLINK_BLOQUER=0 pour l'arrêter). Gardez une copie de votre sauvegarde.")
 	}
@@ -215,7 +215,7 @@ func cmdJoin(ctx context.Context, args []string) error {
 		attachGameImages(p)
 	}
 	attachRandomizer(p)
-	pf.start(ctx, !*noBridge, *pluginAddr)
+	p.ExtraPilot = pf.start(ctx, !*noBridge, *pluginAddr)
 	if *slBlock {
 		logger.Printf("Soul Link : blocage activé pendant un run (Pokémon d'un lien rompu mis à 0 PV quand vous marchez ; COOP_SOULLINK_BLOQUER=0 pour l'arrêter). Gardez une copie de votre sauvegarde.")
 	}
@@ -248,11 +248,29 @@ func pilotFlags(fs *flag.FlagSet) pilotOpts {
 	}
 }
 
-func (o pilotOpts) start(ctx context.Context, bridge bool, link string) {
+// start lance le pilote principal. À 3 ou 4 joueurs, la fonction renvoyée lance le pilote d'un ami en
+// plus (mêmes réglages, une fois ceux du principal prêts) ; nil si le pilote est coupé, ou tant que
+// l'affichage de plusieurs amis n'a pas été vu marcher dans le jeu (COOP_PLUSIEURS_AMIS=1 l'active).
+func (o pilotOpts) start(ctx context.Context, bridge bool, link string) func(context.Context, int, string) {
 	if !*o.on || !bridge {
-		return
+		return nil
 	}
 	lg := log.New(os.Stderr, "[jeu] ", log.Ltime)
+	ready := make(chan pilot.Options)
+	var shared pilot.Options
+	extra := func(ctx context.Context, k int, link string) {
+		select {
+		case <-ready:
+		case <-ctx.Done():
+			return
+		}
+		po := shared
+		po.Link, po.Friend = link, k
+		po.Log = log.New(os.Stderr, fmt.Sprintf("[jeu, ami %d] ", k+1), log.Ltime)
+		if err := pilot.Run(ctx, po); err != nil && ctx.Err() == nil {
+			po.Log.Printf("pilote arrêté : %v", err)
+		}
+	}
 	go func() {
 		// Vrai personnage d'un ami de l'autre sexe : actif par défaut depuis 0.9.7 (vérifié dans X et Y,
 		// sauvegarde et changement de carte compris). COOP_AUTRE_SEXE=0 le coupe (double du joueur local).
@@ -282,10 +300,18 @@ func (o pilotOpts) start(ctx context.Context, bridge bool, link string) {
 				lg.Printf("Pokémon qui suit : %d formes converties prêtes", len(forms))
 			}
 		}
-		if err := pilot.Run(ctx, pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, FieldModels: models, FollowerForms: forms, FollowerCost: costs, FollowerBudget: budget, FollowerRelease: os.Getenv("COOP_SUIVEUR_LIBERER") == "1", Log: lg}); err != nil && ctx.Err() == nil {
+		po := pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, FieldModels: models, FollowerForms: forms, FollowerCost: costs, FollowerBudget: budget, FollowerRelease: os.Getenv("COOP_SUIVEUR_LIBERER") == "1", Log: lg}
+		shared = po
+		shared.OppositeSex = false // amis en plus : tenue de l'autre sexe pas encore essayée à plusieurs
+		close(ready)
+		if err := pilot.Run(ctx, po); err != nil && ctx.Err() == nil {
 			lg.Printf("pilote arrêté : %v", err)
 		}
 	}()
+	if os.Getenv("COOP_PLUSIEURS_AMIS") != "1" {
+		return nil
+	}
+	return extra
 }
 
 func cmdBench(ctx context.Context, args []string) error {

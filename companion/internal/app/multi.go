@@ -1,9 +1,13 @@
 package app
 
 import (
+	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/bridge"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 )
 
@@ -72,4 +76,195 @@ func (p *Player) others() []string {
 	}
 	sort.Slice(ids, func(i, j int) bool { return p.present[ids[i]].joined < p.present[ids[j]].joined })
 	return ids
+}
+
+// maxShown : amis affichés au plus (le principal et deux autres : 4 joueurs). Même nombre que
+// azrpc.MaxFriends (identifiants des personnages dans le jeu).
+const maxShown = 3
+
+// extraSlot : un ami affiché en plus du principal, par son propre pilote (lien local à lui).
+type extraSlot struct {
+	peer     string // joueur affiché ("" = libre)
+	br       *bridge.Bridge
+	ghostFol string // dernière ligne GHOSTFOL envoyée
+}
+
+// extraState : état d'un joueur qui n'est pas l'ami principal. Il prend une place d'ami en plus (s'il
+// en reste et si coop sait lancer ces pilotes) ; son apparence, son suiveur et sa position vont à ce
+// pilote seulement.
+func (p *Player) extraState(from string, s proto.State) {
+	if p.ExtraPilot == nil || p.runCtx == nil {
+		return
+	}
+	p.mu.Lock()
+	k := -1
+	for i := 1; i < maxShown; i++ {
+		if p.extras[i].peer == from {
+			k = i
+		}
+	}
+	fresh := false
+	for i := 1; i < maxShown && k < 0; i++ {
+		if p.extras[i].peer == "" {
+			k, fresh = i, true
+		}
+	}
+	if k < 0 {
+		p.mu.Unlock()
+		return // déjà deux amis en plus (au-delà de 4 joueurs : pas affiché)
+	}
+	x := &p.extras[k]
+	x.peer = from
+	start := ""
+	if x.br == nil {
+		br := &bridge.Bridge{Log: p.Log}
+		br.OnHello = func(bridge.PluginHello) { p.extraReplay(k) } // pilote (re)lancé : tout ce qu'on sait
+		br.OnLine = func(cmd string, args []string) {
+			if cmd == "FFOLMEM" {
+				p.friendFolTooBig()
+			}
+		}
+		addr, err := br.ListenLocal(p.runCtx)
+		if err != nil {
+			x.peer = ""
+			p.mu.Unlock()
+			p.Log.Printf("ami en plus : lien local impossible (%v)", err)
+			return
+		}
+		x.br, start = br, addr
+	}
+	var full proto.State
+	ps := p.present[from]
+	if ps != nil {
+		full = ps.state()
+	}
+	p.mu.Unlock()
+	if start != "" {
+		p.Log.Printf("%s affiché aussi (ami %d)", p.nameOf(from), k+1)
+		go p.ExtraPilot(p.runCtx, k, start)
+	}
+	if fresh && ps != nil {
+		s = full // nouvelle place : tout ce qu'on sait déjà de lui
+	}
+	p.extraSend(k, s, fresh)
+}
+
+// extraSend : lignes du pilote de l'ami k pour cet état (comme pour l'ami principal).
+func (p *Player) extraSend(k int, s proto.State, force bool) {
+	p.mu.Lock()
+	x := &p.extras[k]
+	br, peer := x.br, x.peer
+	fol := ""
+	if ps := p.present[peer]; ps != nil {
+		fol = ghostFolLine(ps.last)
+	}
+	folChanged := fol != "" && (fol != x.ghostFol || force)
+	if folChanged {
+		x.ghostFol = fol
+	}
+	p.mu.Unlock()
+	if br == nil || peer == "" {
+		return
+	}
+	if s.Look != nil {
+		br.Send(s.Look.GhostLookLine())
+	}
+	if s.Speed > 0 {
+		br.Send(fmt.Sprintf("GHOSTSPEED %.2f", s.Speed))
+	}
+	if folChanged {
+		br.Send(fol)
+	}
+	if l := ghostLine(s); l != "" {
+		br.Send(l)
+	}
+}
+
+// extraReplay : le pilote de l'ami k vient de se relier.
+func (p *Player) extraReplay(k int) {
+	p.mu.Lock()
+	peer := p.extras[k].peer
+	ps := p.present[peer]
+	var full proto.State
+	if ps != nil {
+		full = ps.state()
+	}
+	p.mu.Unlock()
+	if peer != "" && ps != nil {
+		p.extraSend(k, full, true)
+	}
+}
+
+// extraLeave : ce joueur n'est plus affiché par un pilote en plus (parti, ou devenu l'ami principal).
+func (p *Player) extraLeave(peer string) {
+	if peer == "" {
+		return
+	}
+	p.mu.Lock()
+	var gone []*bridge.Bridge
+	for i := 1; i < maxShown; i++ {
+		if x := &p.extras[i]; x.peer == peer {
+			x.peer, x.ghostFol = "", ""
+			if x.br != nil {
+				gone = append(gone, x.br)
+			}
+		}
+	}
+	p.mu.Unlock()
+	for _, br := range gone {
+		br.Send("GHOST -")
+		br.Send("GHOSTFOL 0 0")
+	}
+}
+
+// extraAllGone : coupure du réseau, les amis en plus disparaissent comme l'ami principal.
+func (p *Player) extraAllGone() {
+	p.mu.Lock()
+	var brs []*bridge.Bridge
+	for i := 1; i < maxShown; i++ {
+		if p.extras[i].br != nil {
+			brs = append(brs, p.extras[i].br)
+		}
+	}
+	p.mu.Unlock()
+	for _, br := range brs {
+		br.Send("GHOST -")
+	}
+}
+
+// ghostFolLine : Pokémon qui suit ce joueur (comme sendGhostFol pour l'ami principal) ; « » tant que
+// son équipe n'est pas connue.
+func ghostFolLine(s proto.State) string {
+	if s.Follow != nil && !*s.Follow {
+		return "GHOSTFOL 0 0"
+	}
+	for _, m := range s.Team {
+		if !m.Egg && m.HP > 0 && m.Species != 0 {
+			return "GHOSTFOL " + strconv.Itoa(int(m.Species)) + " " + strconv.Itoa(int(m.Form))
+		}
+	}
+	if s.Team != nil || s.NoTeam {
+		return "GHOSTFOL 0 0"
+	}
+	return ""
+}
+
+// ghostLine : position d'un joueur pour son personnage (« » si l'état n'en porte pas).
+func ghostLine(s proto.State) string {
+	if s.Zone == nil || s.Pos == nil {
+		return ""
+	}
+	var dir float32
+	var anim uint16
+	if s.Dir != nil {
+		dir = *s.Dir
+	}
+	if s.Anim != nil {
+		anim = *s.Anim
+	}
+	line := fmt.Sprintf("GHOST %d %.2f %.2f %.2f %.4f %d", *s.Zone, s.Pos[0], s.Pos[1], s.Pos[2], dir, anim)
+	if s.Rail != "" && !strings.ContainsAny(s.Rail, " \n") {
+		line += " " + s.Rail
+	}
+	return line
 }
