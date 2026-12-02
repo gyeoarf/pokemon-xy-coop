@@ -111,6 +111,10 @@ async function page(b, st) {
   assert(t.includes("Lancez votre Pokémon") && t.includes("Impossible de joindre l'organisateur"), "jeu pas lancé, lien injoignable : dit quoi faire");
   if (process.env.CAPTURE_ETAT) await p.screenshot({ path: process.env.CAPTURE_ETAT.replace(".png", "-attente.png") });
   await p.close();
+  p = await page(b, {...base, mode:"invite", connecte:false, perdu:true, jeuEtat:"ok", jeuMsg:"Pokémon X trouvé dans Azahar.", soul:{actif:false}});
+  t = await p.textContent('#etat-partie');
+  assert(t.includes("son lien a changé") && t.includes("recollez"), "invité coupé depuis longtemps : dit que le lien a peut-être changé");
+  await p.close();
   p = await page(b, {...base, mode:"hote", lien:"https://a-b.trycloudflare.com", connecte:true, ami:"Léa", jeuEtat:"ok", jeuMsg:"Pokémon X trouvé dans Azahar.", soul:{actif:false}});
   t = await p.textContent('#etat-partie');
   assert(t.includes("Léa est là") && t.includes("Tout est prêt"), "tout prêt : l'ami est là, consigne pour jouer");

@@ -51,7 +51,7 @@ type App struct {
 	journal []string
 	soul    json.RawMessage
 	alerte  string
-	gel     string // dernier rapport de gel écrit par coop (chemin)
+	gel     string          // dernier rapport de gel écrit par coop (chemin)
 	icons   *gameimg.Source // icônes des Pokémon, lues dans le jeu du joueur
 	iconRom string
 	refus   bool // l'hôte a refusé la connexion
@@ -60,6 +60,7 @@ type App struct {
 	relancer string
 	// Partie en cours, lue dans les lignes de coop : réseau (« @etat ») et jeu trouvé ou non par le pilote.
 	debut   time.Time
+	perdu   time.Time // invité : connexion perdue depuis (zéro si connecté ou jamais connecté)
 	reseau  etatReseau
 	jeuEtat string // "" = pas encore de nouvelles, "attente", "ok"
 	jeuMsg  string
@@ -124,6 +125,8 @@ type Etat struct {
 	JeuEtat     string `json:"jeuEtat,omitempty"`
 	JeuMsg      string `json:"jeuMsg,omitempty"`
 	Injoignable bool   `json:"injoignable,omitempty"` // invité jamais connecté au bout de 25 s : lien à vérifier
+	// Perdu : invité qui était connecté et ne l'est plus depuis 30 s (l'organisateur a peut-être relancé : nouveau lien).
+	Perdu bool `json:"perdu,omitempty"`
 }
 
 type etatReseau struct {
@@ -256,6 +259,7 @@ func (a *App) Etat() Etat {
 	e.Alerte, e.Refus, e.Relancer, e.Gel = a.alerte, a.refus, a.relancer, a.gel
 	e.Connecte, e.Ami, e.JeuEtat, e.JeuMsg = a.reseau.Connecte, a.reseau.Ami, a.jeuEtat, a.jeuMsg
 	e.Injoignable = a.child != nil && a.mode == "invite" && !a.reseau.Connecte && !a.debut.IsZero() && time.Since(a.debut) > 25*time.Second && !a.refus
+	e.Perdu = a.child != nil && a.mode == "invite" && !a.reseau.Connecte && !a.perdu.IsZero() && time.Since(a.perdu) > 30*time.Second && !a.refus
 	suivEnCours, suivPct, suivErreur := a.suivEnCours, a.suivPct, a.suivErreur
 	a.mu.Unlock()
 	e.SuiveurCache = app.FollowerHidden("")
@@ -505,7 +509,7 @@ func (a *App) start(mode string, args []string, pseudo string) error {
 		return err
 	}
 	a.child, a.stdin, a.mode, a.link, a.journal, a.soul, a.alerte, a.refus = cmd, in, mode, "", nil, nil, "", false
-	a.debut, a.reseau, a.jeuEtat, a.jeuMsg = time.Now(), etatReseau{}, "", ""
+	a.debut, a.perdu, a.reseau, a.jeuEtat, a.jeuMsg = time.Now(), time.Time{}, etatReseau{}, "", ""
 	a.done = make(chan struct{})
 	go func() {
 		jf := openJournalFile()
@@ -574,6 +578,15 @@ func (a *App) line(l string) {
 		var r etatReseau
 		if json.Unmarshal([]byte(l[i+len("@etat "):]), &r) == nil {
 			a.mu.Lock()
+			switch {
+			case r.Connecte:
+				a.perdu = time.Time{}
+				if a.refus { // partie pleine ou identité occupée, puis admis : le refus est passé
+					a.refus, a.alerte = false, ""
+				}
+			case a.reseau.Connecte:
+				a.perdu = time.Now()
+			}
 			a.reseau = r
 			a.mu.Unlock()
 			a.emit("etat")
