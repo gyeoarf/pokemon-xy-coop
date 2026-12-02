@@ -458,9 +458,19 @@ namespace TeamScreen
         }
     }
 
+    // Bouton retour du jeu (flèche du PSS) en bas à droite, comme dans les menus du jeu : plus de ligne
+    // d'aide en texte système (jugée hors du style du jeu, 02/12). B ou un appui dessus ferme.
+    static const int kBackX = 287, kBackY = 207, kBackS = 30;
+
     static void s_help(const Screen &s)
     {
-        s.DrawSysfont("Croix / stylet : choisir     B : fermer", 40, 217, Color(60, 60, 60));
+        if (auto back = Ui("return_pss"))
+            Blit(s, *back, kBackX, kBackY, kBackS, kBackS);
+        else
+        {
+            RoundRect(s, kBackX, kBackY, kBackS, kBackS, 8, Color(250, 250, 250));
+            s.DrawSysfont("B", kBackX + 11, kBackY + 7, kDark);
+        }
     }
 
     void Show(void)
@@ -495,6 +505,8 @@ namespace TeamScreen
             if (Touch::IsDown())
             {
                 UIntVector p = Touch::GetPosition();
+                if ((int)p.x >= kBackX && (int)p.x < kBackX + kBackS && (int)p.y >= kBackY && (int)p.y < kBackY + kBackS)
+                    break;
                 int t = TeamLayout::CardAt((int)p.x, (int)p.y);
                 if (t >= 0 && t < count)
                     sel = t;
@@ -514,6 +526,7 @@ namespace TeamScreen
             }
             sig += Ui("pokelist_0") ? "T" : "t";
             sig += Ui("hp_bar") ? "H" : "h";
+            sig += Ui("return_pss") ? "R" : "r";
             if (sig != lastSig)
             {
                 lastSig = sig;
