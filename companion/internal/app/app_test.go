@@ -350,6 +350,15 @@ func TestSoulLinkFromTeams(t *testing.T) {
 		t.Fatal("état Soul Link de Tom incomplet")
 	}
 
+	// Second Pokémon du même lieu (déjà dans l'équipe, essai à quatre du 02/12) : il ne compte pas ; mis
+	// à 0 PV, le joueur lit pourquoi.
+	k = pb.n()
+	pb.send(`TEAMJ [{"sp":653,"lv":5,"hp":0,"hpmax":20,"name":"Feunnec","ec":21,"met":8},{"sp":661,"lv":5,"hp":15,"hpmax":15,"name":"Passerouge","ec":22,"met":8},{"sp":1,"lv":5,"hp":10,"hpmax":10,"name":"Bulbi","ec":23,"met":12,"ht":true}]`)
+	pb.wait(t, k, "SLBLOCK 00000015 00000016", 5*time.Second)
+	k = pb.n()
+	pb.send("SLAPPLIED 00000016 15")
+	pb.wait(t, k, "NOTIFY Soul Link : Passerouge ne compte pas (pas la premiere rencontre du lieu), mis a 0 PV", 5*time.Second)
+
 	// Tom rate sa rencontre sur la Route 2 (zone 6) depuis le menu du plugin.
 	pb.send("POS 6 0 0 0 0 0")
 	time.Sleep(200 * time.Millisecond)

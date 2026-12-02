@@ -417,6 +417,9 @@ func monName(m proto.TeamMon) string {
 	return SpeciesName(m.Species)
 }
 
+// MonName : nom affiché d'un Pokémon de l'équipe (surnom lisible, sinon espèce).
+func MonName(m proto.TeamMon) string { return monName(m) }
+
 // Place : nom d'un lieu de lien (« Gift : <lieu> » pour un lien de dons).
 func Place(loc uint16) string {
 	if loc&GiftFlag != 0 {

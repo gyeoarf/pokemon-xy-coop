@@ -37,7 +37,8 @@ type soulState struct {
 	apartSince  map[uint32]time.Time
 	apartWarned map[uint32]bool
 	apartBlock  map[uint32]bool
-	restore     string // dernière ligne SLRESTORE envoyée au pilote
+	told        map[uint32]bool // captures qui ne comptent pas, déjà expliquées au joueur
+	restore     string          // dernière ligne SLRESTORE envoyée au pilote
 }
 
 // apartGrace : délai avant de bloquer un Pokémon séparé (règle stricte) : le temps que l'ami
@@ -333,10 +334,28 @@ func (p *Player) soulApplied(ecHex, hpText string) {
 			for _, m := range l.Mons { // le sien, ou un Pokémon de l'ami reçu par échange
 				if m.EC == ec && !m.Applied && l.State == soullink.Broken {
 					p.client.Emit(soullink.KindApplied, soullink.MonRef{Run: run.ID, EC: ec})
-					p.Log.Printf("Soul Link : %s rendu inutilisable dans le jeu (0 PV)", m.Name)
-					p.notify("Soul Link : " + m.Name + " bloque (0 PV)")
+					p.Log.Printf("Soul Link : %s rendu inutilisable dans le jeu (0 PV), lien rompu (%s)", m.Name, l.Cause)
+					p.notify("Soul Link : " + m.Name + " bloque (0 PV), lien rompu : " + l.Cause)
 				}
 			}
+		}
+		// Capture qui ne compte pas (pas la première rencontre du lieu, doublon) : dire pourquoi, une fois.
+		if run.Rejected[ec] == p.client.Hello.PeerID && !p.sl.told[ec] {
+			if p.sl.told == nil {
+				p.sl.told = map[uint32]bool{}
+			}
+			p.sl.told[ec] = true
+			name := fmt.Sprintf("%08X", ec)
+			p.mu.Lock()
+			for _, m := range p.myTeam {
+				if m.EC == ec {
+					name = soullink.MonName(m)
+				}
+			}
+			p.mu.Unlock()
+			msg := "Soul Link : " + name + " ne compte pas (" + run.Why[ec] + "), mis à 0 PV"
+			p.Log.Printf("%s", msg)
+			p.notify(msg)
 		}
 	}
 	p.sl.mu.Unlock()
