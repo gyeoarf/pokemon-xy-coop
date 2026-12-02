@@ -90,7 +90,7 @@ func TestPilotReportsBattle(t *testing.T) {
 	f.SetBattleMode(0x100) // sauvage (relevé du 30/11)
 	f.SetBattle([]azrpc.BattleMon{{Species: 653, HPMax: 21, HP: 21, Level: 7}, {Species: 661, HPMax: 16, HP: 16, Level: 4}},
 		[]azrpc.BattleMon{{Species: 13, HPMax: 14, HP: 14, Level: 3}})
-	if l := wait("BATTLE "); l != "BATTLE 259 sauvage 13:3 mode:100" {
+	if l := wait("BATTLE "); l != "BATTLE 259 sauvage 13:3 mode:100 balls:10" {
 		t.Fatalf("début : %q", l)
 	}
 	f.SetBattle([]azrpc.BattleMon{{Species: 653, HPMax: 21, HP: 0, Level: 7}, {Species: 661, HPMax: 16, HP: 16, Level: 4}},

@@ -208,8 +208,8 @@ func (p *Player) notify(text string) {
 	if p.br == nil {
 		return
 	}
-	if messageLevel() == "aucun" { // rien en jeu : dans le journal (fenêtre Coop XY) seulement
-		p.Log.Printf("%s", text)
+	if messageLevel() == "aucun" { // rien en jeu : dans la fenêtre Coop XY (bulle et journal)
+		p.Log.Printf("@note %s", text)
 		return
 	}
 	p.noteMu.Lock()
@@ -246,17 +246,18 @@ func (p *Player) notifyInfo(text string) {
 		p.notify(text)
 		return
 	}
-	p.Log.Printf("%s", text)
+	p.Log.Printf("@note %s", text)
 }
 
-// messageLevel : messages en jeu (COOP_MESSAGES) : « tous », « jeu » (Soul Link et discussion, par
-// défaut) ou « aucun ».
+// messageLevel : messages en jeu (COOP_MESSAGES) : « aucun » par défaut (décision de l'organisateur du
+// 02/12 : tous les messages du mod dans la fenêtre Coop XY, le jeu reste fluide), « jeu » (Soul Link
+// et discussion en jeu) ou « tous ».
 func messageLevel() string {
 	switch v := os.Getenv("COOP_MESSAGES"); v {
-	case "tous", "aucun":
+	case "tous", "jeu":
 		return v
 	}
-	return "jeu"
+	return "aucun"
 }
 
 // noteWidth : largeur (px) d'une ligne de notification ; noteLines : lignes au plus (le plugin en

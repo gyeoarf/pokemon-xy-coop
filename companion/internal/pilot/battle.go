@@ -114,7 +114,13 @@ func (w *battleWatch) step(rd *azrpc.Client, team []azrpc.Mon, send func(string)
 			if err != nil {
 				mode = 0xFFFF
 			}
-			send(fmt.Sprintf("BATTLE %d %s %s mode:%X", zone, battleKind(mode, len(b.Foes)), strings.Join(f, " "), mode))
+			// Balls du sac au début du combat : sans Ball (avant le tuto de capture), une rencontre ne
+			// compte pas pour le Soul Link (règle de l'organisateur, 02/12).
+			balls := ""
+			if n, err := rd.Balls(); err == nil {
+				balls = fmt.Sprintf(" balls:%d", n)
+			}
+			send(fmt.Sprintf("BATTLE %d %s %s mode:%X%s", zone, battleKind(mode, len(b.Foes)), strings.Join(f, " "), mode, balls))
 			// Déjà à 0 PV au début (Pokémon bloqué) : ce n'est pas un K.O. de ce combat.
 			for _, m := range b.Mine {
 				if m.HP == 0 {

@@ -152,7 +152,7 @@ func (p *Player) showTop(kind, top, line1, line2, friendName string) bool {
 	p.mu.Lock()
 	same := kind == p.topKind
 	p.mu.Unlock()
-	if same {
+	if same || messageLevel() == "aucun" { // aucun message en jeu : l'état est dans la fenêtre
 		return false
 	}
 	p.br.Send("TOP " + top)

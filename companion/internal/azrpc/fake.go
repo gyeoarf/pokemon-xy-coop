@@ -29,6 +29,8 @@ type Fake struct {
 	Period  time.Duration
 	// NoGate : simule une version du jeu sans la porte d'appel (le pilote emprunte alors un PNJ).
 	NoGate bool
+	// NoBalls : sac sans Poké Ball (début de partie, avant le tuto de capture).
+	NoBalls bool
 	// ZoneFull : les données de la zone occupent aussi la place lointaine (scratchFar) : spawn doit
 	// alors emprunter scratchOld, et rendre l'une comme l'autre intacte.
 	ZoneFull bool
@@ -158,6 +160,10 @@ func StartFake(addr string, f *Fake) (string, error) {
 	f.anims = map[uint16]int{}
 	if !f.NoGate {
 		f.w32(gateSite, gateOrigBL) // code d'origine de X/Y 1.0 à l'endroit de la porte
+	}
+	if !f.NoBalls { // sac : 10 Poké Balls dans la 3e case (pas forcément la première)
+		f.w16(bagItems+8, 4)
+		f.w16(bagItems+10, 10)
 	}
 	f.mu.Unlock()
 	go f.walk()

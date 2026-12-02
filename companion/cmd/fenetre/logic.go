@@ -597,6 +597,11 @@ func (a *App) line(l string) {
 			return
 		}
 	}
+	note := ""
+	if i := strings.Index(l, "@note "); i >= 0 { // message du mod, montré dans la fenêtre plutôt qu'en jeu
+		note = strings.TrimSpace(l[i+len("@note "):])
+		l = l[:i] + note
+	}
 	a.mu.Lock()
 	a.journal = append(a.journal, l)
 	if len(a.journal) > 500 {
@@ -610,6 +615,9 @@ func (a *App) line(l string) {
 	}
 	a.mu.Unlock()
 	a.emit("journal", l)
+	if note != "" {
+		a.emit("note", note)
+	}
 	if newLink != "" {
 		a.emit("lien", newLink)
 	}

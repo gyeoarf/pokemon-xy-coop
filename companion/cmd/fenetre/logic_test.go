@@ -174,3 +174,12 @@ func TestSoulLinkReserveALOrganisateur(t *testing.T) {
 		t.Fatalf("invité, reprise : %v", err)
 	}
 }
+
+// Messages du mod (« @note ») : dans le journal sans l'étiquette.
+func TestNoteDansLeJournal(t *testing.T) {
+	a := NewApp()
+	a.line("12:00:01 @note Soul Link : 1re rencontre de Route 2, c'est elle qui compte")
+	if len(a.journal) != 1 || a.journal[0] != "12:00:01 Soul Link : 1re rencontre de Route 2, c'est elle qui compte" {
+		t.Fatalf("journal : %q", a.journal)
+	}
+}

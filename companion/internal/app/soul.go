@@ -646,6 +646,13 @@ func (p *Player) soulBattleLocked(zone int, kind string, foes []string) string {
 	}
 	bt.loc, bt.sure = loc, kind == "horde" || kind == "sauvage"
 	place := zones.Place(loc)
+	// Pas encore de Ball dans le sac (avant le tuto de capture) : la rencontre ne compte pas, et le lieu
+	// reste libre (règle de l'organisateur, 02/12). Nombre inconnu (ancien pilote) : elle compte.
+	for _, f := range foes {
+		if n, err := strconv.Atoi(strings.TrimPrefix(f, "balls:")); err == nil && strings.HasPrefix(f, "balls:") && n == 0 {
+			return "Soul Link : pas encore de Poke Balls, cette rencontre de " + place + " ne compte pas"
+		}
+	}
 	if run.Taken(me, loc) {
 		if bt.sure {
 			return "Soul Link : rencontre de " + place + " deja faite, celle-ci ne compte pas"

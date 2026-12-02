@@ -654,6 +654,7 @@ $("b-retirer").onclick = async () => { try { const t = await appel("RetirerAleat
 function brancher() {
   if (!window.runtime || !window.go) { setTimeout(brancher, 50); return; }
   window.runtime.EventsOn("journal", ajouterJournal);
+  window.runtime.EventsOn("note", (t) => toast(t)); // messages du mod (plus affichés en jeu)
   window.runtime.EventsOn("suiveur", (c) => { if (etat) { etat.suiveurCache = c; etat.suiveurMode = !c ? "tous" : etat.suiveurMode === "aucun" ? "aucun" : "cache"; if (!assistant) afficherBord(etat); } });
   window.runtime.EventsOn("soullink", (j) => { try { afficherSoul(JSON.parse(j)); } catch (e) {} });
   window.runtime.EventsOn("lien", () => rafraichir());

@@ -408,3 +408,31 @@ func (c *Client) MoveGhost(s Slot, pos [3]float32, yaw float32) error {
 	}
 	return c.Write(s.Addr+0x1C, dv)
 }
+
+// Poche « Objets » du sac (X et Y 1.0, image en mémoire du bloc de sauvegarde, décalage 0x400 du
+// fichier) : 144 entrées {u16 objet, u16 quantité}, relevé du Mac le 02/12 (vérifié en jeu : (4, 10)
+// puis (4, 9) après un lancer).
+const (
+	bagItems     = 0x08C67554
+	bagItemSlots = 144
+)
+
+// isBall : numéros d'objet des Balls (1 à 16, Balls Noigrume 492 à 499, Rêve Ball 576).
+func isBall(item uint16) bool {
+	return (item >= 1 && item <= 16) || (item >= 492 && item <= 499) || item == 576
+}
+
+// Balls : nombre de Balls dans le sac (0 avant le tuto de capture).
+func (c *Client) Balls() (int, error) {
+	b, err := c.Read(bagItems, bagItemSlots*4)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for i := 0; i < bagItemSlots; i++ {
+		if isBall(u16(b[4*i:])) {
+			n += int(u16(b[4*i+2:]))
+		}
+	}
+	return n, nil
+}
