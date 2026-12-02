@@ -265,5 +265,11 @@ func (p *Player) newSoulLinkRun(opts []string) string {
 		return "Les options base, stade, legendaires, dresseurs, starters, ct, objets, apprenants, talents et attaques vont avec aleatoire ou aleatoire-chacun."
 	}
 	run := &soullink.Run{Dupes: d.Dupes, Gifts: d.GiftsApart, Seed: d.Seed, SeedEach: d.SeedEach, RandOpts: d.RandOpts}
-	return "Run Soul Link créé : " + id + run.Options()
+	// Les joueurs du run sont nommés : un ami en pleine reconnexion à ce moment-là n'en fait pas partie,
+	// l'organisateur doit pouvoir le voir tout de suite (et recréer le run).
+	names := make([]string, 0, len(players))
+	for _, pl := range players {
+		names = append(names, p.nameOf(pl)) // nameOf prend p.mu
+	}
+	return "Run Soul Link créé avec " + joinNames(names) + " : " + id + run.Options()
 }

@@ -355,3 +355,45 @@ func TestHighLatencyHolds(t *testing.T) {
 		t.Fatalf("la latence fait tomber la connexion : %d reconnexions, %d départs", b.Reconnects.Load(), a.leaves.Load())
 	}
 }
+
+// Un ami arrive en cours de longue partie (journal de 3000 événements) pendant que les autres jouent :
+// il reçoit tout sans être coupé en boucle.
+func TestLateJoinBigJournal(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_, addr := startHub(t, ctx, "127.0.0.1:0", nil)
+	url := "ws://" + addr + "/ws"
+	a := newPlayer(url, "A", "Hote")
+	go a.Run(ctx)
+	waitUntil(t, 5*time.Second, "A connecté", a.Connected)
+	const n = 3000
+	for i := 0; i < n; i++ {
+		a.Emit("sl_test", map[string]any{"i": i, "pad": "................................................................................................"})
+	}
+	stop := make(chan struct{})
+	go func() { // A continue de jouer pendant l'arrivée
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if i%50 == 0 { // un message de temps en temps, des positions tout le temps
+				a.Emit("chat", proto.Chat{Text: "x"})
+			}
+			z := uint16(1)
+			a.SendState(proto.State{Zone: &z})
+			time.Sleep(2 * time.Millisecond)
+		}
+	}()
+	px := newFaultProxy(t, addr)
+	px.delay.Store(int64(60 * time.Millisecond)) // tunnel lointain
+	b := newPlayer(px.url(), "B", "Ami")
+	go b.Run(ctx)
+	waitUntil(t, 30*time.Second, fmt.Sprintf("B reçoit le journal (%d)", b.Journal.Len()), func() bool { return b.Journal.Known()["A"] >= n })
+	close(stop)
+	t.Logf("reconnexions de B : %d", b.Reconnects.Load())
+	if b.Reconnects.Load() > 0 {
+		t.Fatalf("B coupé %d fois pendant la remise à niveau", b.Reconnects.Load())
+	}
+}
