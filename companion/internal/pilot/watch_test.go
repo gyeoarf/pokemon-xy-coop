@@ -80,7 +80,7 @@ func TestFreezeWatch(t *testing.T) {
 	if len(reports) != 3 {
 		t.Fatalf("rapport pendant la relance : %v", reports)
 	}
-	// Porte effacée et plus aucune image : rapport quand même, une fois.
+	// Porte absente et aucune image (relance du jeu, écran titre) : pas de rapport.
 	f.g = azrpc.GateState{Installed: true, Frames: 9}
 	step(500 * time.Millisecond)
 	f.g = azrpc.GateState{}
@@ -88,7 +88,7 @@ func TestFreezeWatch(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		step(500 * time.Millisecond)
 	}
-	if len(reports) != 4 || !strings.Contains(reports[3], "n'affiche plus rien") {
-		t.Fatalf("rapports : %v", reports)
+	if len(reports) != 3 {
+		t.Fatalf("rapport pendant une relance : %v", reports)
 	}
 }
