@@ -1,0 +1,43 @@
+name: publier-kit
+
+# Publie en pré-version GitHub les paquets d'un kit déjà fabriqué et vérifié en jeu (artefact
+# « paquets-joueurs » d'un run de build), sans les refaire. Notes : docs/releases/<étiquette>.md.
+# Décision de l'organisateur du 02/12 : les kits vont en release GitHub (bêta).
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "Numéro du run de build dont publier les paquets"
+        required: true
+      tag:
+        description: "Étiquette (ex. v0.9.31)"
+        required: true
+      commit:
+        description: "Commit du kit (celui du run)"
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: paquets-joueurs
+          path: paquets
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      - name: Pré-version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          ls -la paquets
+          sha256sum paquets/*.zip
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --prerelease \
+            --title "Coop X/Y ${TAG#v} (bêta)" --notes-file "docs/releases/$TAG.md" paquets/*.zip
