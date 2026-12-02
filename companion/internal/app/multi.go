@@ -120,8 +120,16 @@ func (p *Player) extraState(from string, s proto.State) {
 		br := &bridge.Bridge{Log: p.Log}
 		br.OnHello = func(bridge.PluginHello) { p.extraReplay(k) } // pilote (re)lancé : tout ce qu'on sait
 		br.OnLine = func(cmd string, args []string) {
-			if cmd == "FFOLMEM" {
+			switch cmd {
+			case "FFOLMEM":
 				p.friendFolTooBig()
+			case "NEAR": // devant cet ami : le menu A et l'écran d'équipe sont les siens
+				if len(args) >= 1 {
+					p.mu.Lock()
+					p.nearExtra[k] = args[0] == "1"
+					p.mu.Unlock()
+					p.updateNear()
+				}
 			}
 		}
 		addr, err := br.ListenLocal(p.runCtx)
@@ -147,6 +155,18 @@ func (p *Player) extraState(from string, s proto.State) {
 		s = full // nouvelle place : tout ce qu'on sait déjà de lui
 	}
 	p.extraSend(k, s, fresh)
+	if s.Team != nil || s.NoTeam {
+		p.mu.Lock()
+		shown := p.teamShown == from
+		p.mu.Unlock()
+		if shown && p.br != nil { // on est devant lui : son équipe à jour dans le plugin
+			t := s.Team
+			if t == nil {
+				t = []proto.TeamMon{}
+			}
+			p.sendTeamToPlugin(t)
+		}
+	}
 }
 
 // extraSend : lignes du pilote de l'ami k pour cet état (comme pour l'ami principal).
@@ -205,6 +225,10 @@ func (p *Player) extraLeave(peer string) {
 	for i := 1; i < maxShown; i++ {
 		if x := &p.extras[i]; x.peer == peer {
 			x.peer, x.ghostFol = "", ""
+			p.nearExtra[i] = false
+			if p.teamShown == peer {
+				p.teamShown = ""
+			}
 			if x.br != nil {
 				gone = append(gone, x.br)
 			}
@@ -215,6 +239,7 @@ func (p *Player) extraLeave(peer string) {
 		br.Send("GHOST -")
 		br.Send("GHOSTFOL 0 0")
 	}
+	p.updateNear()
 }
 
 // extraAllGone : coupure du réseau, les amis en plus disparaissent comme l'ami principal.
@@ -296,4 +321,70 @@ func joinNames(n []string) string {
 		return n[0]
 	}
 	return strings.Join(n[:len(n)-1], ", ") + " et " + n[len(n)-1]
+}
+
+// updateNear : devant quel ami est-on ? L'ami principal d'abord, sinon un ami en plus. Le plugin reçoit
+// NEAR 1 <nom> (ou NEAR 0) et, si l'ami change, son nom et son équipe pour le menu A ; sans personne
+// devant soi, l'équipe de l'ami principal revient.
+func (p *Player) updateNear() {
+	p.mu.Lock()
+	target := ""
+	if p.nearMain && p.friend != "" {
+		target = p.friend
+	}
+	for i := 1; i < maxShown && target == ""; i++ {
+		if p.nearExtra[i] && p.extras[i].peer != "" {
+			target = p.extras[i].peer
+		}
+	}
+	changed := target != p.nearPeer
+	p.nearPeer = target
+	p.near = target != ""
+	want := target
+	if want == "" {
+		want = p.friend
+	}
+	var team []proto.TeamMon
+	known := false
+	if want != "" && want != p.teamShown {
+		if want == p.friend && p.friendMons != nil {
+			team, known = p.friendMons, true
+		} else if ps := p.present[want]; ps != nil && (ps.last.Team != nil || ps.last.NoTeam) {
+			team, known = ps.state().Team, true
+		}
+		if known {
+			p.teamShown = want
+		}
+	}
+	p.mu.Unlock()
+	if p.br == nil {
+		return
+	}
+	if known {
+		if k := p.textImage(p.nameOf(want), 19, 0); k != "" {
+			p.br.Send("UITXT ami " + k)
+		}
+		p.sendTeamToPlugin(team)
+	}
+	if changed {
+		if target != "" {
+			p.br.Send("NEAR 1 " + p.nameOf(target))
+		} else {
+			p.br.Send("NEAR 0")
+		}
+	}
+}
+
+// sendTeamToPlugin : équipe d'un ami pour le menu A et l'écran d'équipe (icônes, cartes, détails).
+func (p *Player) sendTeamToPlugin(mons []proto.TeamMon) {
+	if p.br == nil {
+		return
+	}
+	slots := p.sendIcons(mons)
+	for _, l := range teamLines(mons) {
+		p.br.Send(l)
+	}
+	for _, l := range slots {
+		p.br.Send(l)
+	}
 }

@@ -759,6 +759,20 @@ func TestThreePlayersExtraPilot(t *testing.T) {
 	}
 	fmu.Unlock()
 
+	// Devant Zoé (son pilote le dit) : menu A à son nom et avec son équipe ; puis retour à Léa.
+	pa.send(`TEAMJ [{"sp":653,"lv":9,"hp":20,"hpmax":25,"name":"Feunnec","ec":3}]`)
+	pb.wait(t, 0, "FMON 0 Feunnec", 5*time.Second)
+	k0 := pb.n()
+	px.send("NEAR 1")
+	j := pb.wait(t, k0, "NEAR 1 Zoe", 5*time.Second)
+	if g := pb.wait(t, k0, "FMON 0 Grenousse", 2*time.Second); g > j {
+		t.Fatal("équipe de Zoé envoyée après NEAR")
+	}
+	k1 := pb.n()
+	px.send("NEAR 0")
+	pb.wait(t, k1, "NEAR 0", 5*time.Second)
+	pb.wait(t, k1, "FMON 0 Feunnec", 2*time.Second)
+
 	// Léa partie : Zoé passe au pilote principal, le pilote en plus la retire.
 	k, kx := pb.n(), px.n()
 	acancel()

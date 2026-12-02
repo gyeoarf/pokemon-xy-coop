@@ -91,6 +91,10 @@ type Player struct {
 	// Autres joueurs présents (à 3 ou 4) : leur dernier état, pour prendre le relais de l'ami affiché
 	// s'il part. Leurs positions ne vont jamais au personnage de l'ami (il sautait de l'un à l'autre).
 	present            map[string]*peerState
+	nearMain           bool                // le pilote principal : devant l'ami principal
+	nearExtra          [maxShown]bool      // pilotes en plus : devant l'ami k
+	nearPeer           string              // ami devant lequel on est ("" = personne)
+	teamShown          string              // joueur dont le plugin a l'équipe (menu A, écran d'équipe)
 	extras             [maxShown]extraSlot // amis affichés en plus de l'ami principal (indices 1 et 2)
 	runCtx             context.Context
 	myZone, friendZone int    // zone courante de chacun, -1 = inconnue
@@ -141,6 +145,10 @@ func (p *Player) status() {
 	friend, rtt := p.friend, p.rtt
 	myZone, friendZone := p.myZone, p.friendZone
 	friendTeam := p.friendTeam
+	subject := p.nearPeer // à 3 ou 4 : le nom du menu A est celui de l'ami devant soi
+	if subject == "" {
+		subject = friend
+	}
 	p.mu.Unlock()
 	if !p.client.Connected() {
 		p.br.Send("TOP Hors ligne : reconnexion...")
@@ -166,7 +174,7 @@ func (p *Player) status() {
 		} else if where == "en ligne" {
 			where = "En ligne"
 		}
-		p.sendBanner(name, where, name)
+		p.sendBanner(name, where, p.nameOf(subject))
 		side := where
 		if side == "Sur la même carte" {
 			side = "Même carte"
@@ -447,6 +455,9 @@ func (p *Player) Run(ctx context.Context) error {
 		p.mu.Lock()
 		delete(p.present, pi.PeerID)
 		wasFriend := p.friend == pi.PeerID
+		if p.teamShown == pi.PeerID {
+			p.teamShown = "" // l'équipe de l'ami principal (ou du suivant) revient dans le plugin
+		}
 		var next string
 		var nextState *peerState
 		if wasFriend {
@@ -536,14 +547,15 @@ func (p *Player) Run(ctx context.Context) error {
 			changed := p.friendTeam != line || p.friendMons == nil
 			p.friendTeam = line
 			p.friendMons = s.Team
+			// À 3 ou 4 : le plugin peut montrer l'équipe d'un autre ami (on est devant lui).
+			shown := p.teamShown == "" || p.teamShown == from
+			if shown {
+				p.teamShown = from
+			}
 			p.mu.Unlock()
 			if changed {
-				slots := p.sendIcons(s.Team)
-				for _, l := range teamLines(s.Team) {
-					p.br.Send(l)
-				}
-				for _, l := range slots {
-					p.br.Send(l)
+				if shown {
+					p.sendTeamToPlugin(s.Team)
 				}
 				p.status()
 				p.sendGhostFol(false)
@@ -683,14 +695,18 @@ func (p *Player) replayToLocal() {
 	p.mu.Unlock()
 	p.sendUI()
 	p.sendMenuLabels()
+	p.mu.Lock()
+	if p.teamShown != "" && p.teamShown != friend { // devant un autre ami (3 ou 4) : son équipe
+		if ps := p.present[p.teamShown]; ps != nil {
+			mons = ps.state().Team
+		}
+	}
+	if p.nearPeer != "" {
+		friend = p.nearPeer // nom de l'ami devant soi pour NEAR
+	}
+	p.mu.Unlock()
 	if mons != nil {
-		slots := p.sendIcons(mons)
-		for _, l := range teamLines(mons) {
-			p.br.Send(l)
-		}
-		for _, l := range slots {
-			p.br.Send(l)
-		}
+		p.sendTeamToPlugin(mons)
 	}
 	for _, l := range lines {
 		p.br.Send("CHAT " + l)
@@ -732,18 +748,9 @@ func (p *Player) emote(id string) bool {
 // setNear : le pilote dit si le joueur est juste devant l'ami ; le plugin ouvre alors son menu sur A.
 func (p *Player) setNear(near bool) {
 	p.mu.Lock()
-	near = near && p.friend != ""
-	changed := near != p.near
-	p.near = near
-	friend := p.friend
+	p.nearMain = near
 	p.mu.Unlock()
-	if changed && p.br != nil {
-		if near {
-			p.br.Send("NEAR 1 " + p.nameOf(friend))
-		} else {
-			p.br.Send("NEAR 0")
-		}
-	}
+	p.updateNear()
 }
 
 // command : commandes tapées dans la fenêtre coop (« /salut », « /equipe »...).
