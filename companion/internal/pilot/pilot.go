@@ -354,7 +354,12 @@ func run(ctx context.Context, o Options) error {
 	var ffolTrail trail
 	var ffolTry, ffolAnimTry time.Time
 	var ffolFails int
-	var notCalmAt time.Time // dernier instant où le joueur n'avait pas la main (menu, dialogue, chargement)
+	var notCalmAt time.Time         // jusqu'à quand le joueur est tenu pour occupé (menu, dialogue, combat, chargement)
+	hold := func(d time.Duration) { // repousse notCalmAt, jamais en arrière
+		if t := time.Now().Add(d); t.After(notCalmAt) {
+			notCalmAt = t
+		}
+	}
 	wasBusy := false
 	var folRail bool       // suiveur créé dans une rue à rails (placé par fiches de rail)
 	var folRails railTrail // chemin du héros sur les rails
@@ -433,8 +438,14 @@ func run(ctx context.Context, o Options) error {
 		// Combats : suivis même quand le joueur n'est pas sur la carte.
 		battle.step(rd, lastMons, send)
 		box.step(rd, len(lastMons) > 0, battle.capturedAt, send)
+		if battle.in || time.Since(battle.lastSeen) < time.Second {
+			// Combat, et juste après : le jeu reconstruit la carte et relit le script de la zone (gel du
+			// 02/12 en zone 259, suiveur créé à la seconde même de la fin du combat).
+			hold(loadQuiet)
+		}
 		if !havePlayer || !rd.Alive(player) || (haveGhost && !rd.Alive(ghost)) {
 			havePlayer, haveGhost = false, false
+			hold(loadQuiet) // carte en (re)chargement : rien créé avant loadQuiet après son retour
 			sl, err := rd.Slots()
 			if err != nil {
 				failures++
@@ -483,6 +494,7 @@ func run(ctx context.Context, o Options) error {
 			}
 			noPlayerSince, warned = time.Time{}, false
 			mapSince = time.Now()
+			hold(loadQuiet)
 			lookRefused = false
 			if n := wr.DropForeignGhostSlots(player); n > 0 {
 				lg.Printf("%d emplacement(s) de fantôme inutilisable(s) libéré(s)", n)
@@ -571,7 +583,7 @@ func run(ctx context.Context, o Options) error {
 		// ce temps, ni avant quietDelay de calme : créer le suiveur pendant la reconstruction, au retour
 		// de l'écran d'équipe, figeait le jeu (Mac, 01/12, 4 fois sur 4).
 		if rd.Calm(player) != nil {
-			notCalmAt = time.Now()
+			hold(0)
 		}
 		quiet := time.Since(notCalmAt) > quietDelay
 		if !quiet && lastNear { // plus devant l'ami tant qu'un menu est ouvert (A irait au menu du plugin)

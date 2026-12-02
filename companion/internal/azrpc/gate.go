@@ -25,12 +25,16 @@ const (
 	fnAddNPC  = 0x003D41D8 // (gestionnaire, entrée de zone 0x30 octets, zone, 0) -> emplacement
 	fnSetAnim = 0x00397524 // (acteur, animation) : 2 arrêt, 4 marche, 5 course
 	npcMgr    = 0x08D01F5C
-	// Entrée empruntée dans les données de la zone, le temps de l'appel de création seulement : elle
-	// n'est PAS libre (en zone 214 elle tombe au milieu du script Pawn de la zone, que le jeu relit au
-	// retour d'un menu plein écran ; l'avoir remise à zéro figeait le jeu, relevé du Mac le 01/12).
-	// spawn sauvegarde donc ces 0x30 octets avant l'appel et les remet à l'identique juste après.
-	scratch = 0x08D00650 + 0x30*24
-	GhostID = 0xF0
+	// Place empruntée le temps des appels de création (entrée 0x30, puis apparence 0x50 à +0x40).
+	// scratchOld (0x08D00650 + 0x30*24) n'est PAS libre : en zone 214 il tombe au milieu du script Pawn
+	// de la zone, relu au retour d'un menu ou d'un combat (gel du 01/12). scratchFar, vers la fin du
+	// tampon des données de zone, était vide dans les zones 214 et 259 (relevés du Mac, 02/12) : il est
+	// pris quand ses 0x90 octets sont à zéro sur la carte, sinon scratchOld. Dans les deux cas les
+	// octets d'origine sont gardés et remis juste après chaque appel.
+	scratchOld  = 0x08D00650 + 0x30*24
+	scratchFar  = 0x08D01E00
+	scratchSize = 0x90
+	GhostID     = 0xF0
 )
 
 const gateCode = "1f502de974c09fe524e08ce528d08ce51c409ce5034004e204428ce0300084e5341084e5382084e53c3084e500009ce5010050e30b00001a0200a0e300008ce504409ce508009ce50c109ce510209ce514309ce534ff2fe120c09fe518008ce50000a0e300008ce51c009ce5010080e21c008ce51f50bde800c09fe520f09ce580bf5300"
@@ -181,6 +185,7 @@ func (c *Client) spawn(player Slot, zone, model, id uint16, look uint32) (uint32
 	le.PutUint16(e[0x28:], uint16(int16(f32(t))))
 	le.PutUint16(e[0x2A:], uint16(int16(f32(t[8:]))))
 	copy(e[0x2C:], p[4:8])
+	scratch := c.scratchBase()
 	saved, err := c.Read(scratch, 0x30)
 	if err != nil {
 		return 0, err
@@ -249,4 +254,29 @@ func (c *Client) PlaceGhost(s Slot, pos [3]float32, yaw float32) error {
 		putF(dv[12*i+8:], cs)
 	}
 	return c.Write(s.Addr+0x1C, dv)
+}
+
+// scratchBase : place empruntée pour la prochaine création. Celle de l'apparence déjà posée si elle
+// l'est (l'entrée et l'apparence vont ensemble), sinon scratchFar s'il est vide sur cette carte.
+func (c *Client) scratchBase() uint32 {
+	c.lookMu.Lock()
+	defer c.lookMu.Unlock()
+	if c.lookOld != nil {
+		return c.lookAt - 0x40
+	}
+	return c.pickScratch()
+}
+
+// pickScratch (lookMu tenu) : scratchFar si ses scratchSize octets sont tous à zéro, sinon scratchOld.
+func (c *Client) pickScratch() uint32 {
+	b, err := c.Read(scratchFar, scratchSize)
+	if err != nil {
+		return scratchOld
+	}
+	for _, x := range b {
+		if x != 0 {
+			return scratchOld
+		}
+	}
+	return scratchFar
 }

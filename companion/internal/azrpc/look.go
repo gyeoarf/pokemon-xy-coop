@@ -32,12 +32,11 @@ const (
 	modelTable  = npcMgr + 0x14C0
 	modelResMgr = npcMgr + 0x14B0
 	fnLoadModel = 0x0019AD8C // (gestionnaire de ressources, entrée de la table des modèles)
-	// Apparence passée au jeu : 0x50 octets empruntés dans les données de la zone, après l'entrée de
-	// spawn, comme scratch. writeLook garde les octets d'origine, restoreLook les remet juste après
-	// chaque appel (le jeu a recopié l'apparence pendant l'appel, chargement de tenue compris). Essai
-	// du 01/12 en fin de .text (0x53BFB0) : vraie apparence jamais construite et plantage d'Azahar.
-	scratchLook = scratch + 0x40
-	lookBlock   = 0x50
+	// Apparence passée au jeu : 0x50 octets empruntés à +0x40 de la place de l'entrée (voir scratchOld,
+	// scratchFar). writeLook garde les octets d'origine, restoreLook les remet juste après chaque appel
+	// (le jeu a recopié l'apparence pendant l'appel, chargement de tenue compris). Essai du 01/12 en fin
+	// de .text (0x53BFB0) : vraie apparence jamais construite et plantage d'Azahar.
+	lookBlock = 0x50
 )
 
 // Entrées de la table des modèles pour le héros (2) et l'héroïne (1), relevées dans le jeu.

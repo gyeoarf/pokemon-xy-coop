@@ -61,12 +61,14 @@ func (c *Client) writeLook(look []byte) (uint32, error) {
 	c.lookMu.Lock()
 	defer c.lookMu.Unlock()
 	if c.lookOld == nil {
-		old, err := c.Read(scratchLook, lookBlock)
+		at := c.pickScratch() + 0x40
+		old, err := c.Read(at, lookBlock)
 		if err != nil {
 			return 0, err
 		}
-		c.lookOld = old
+		c.lookOld, c.lookAt = old, at
 	}
+	scratchLook := c.lookAt
 	blk := make([]byte, 0x10+len(look)-lookHead)
 	copy(blk, look[:lookHead])
 	binary.LittleEndian.PutUint32(blk[lookHead:], scratchLook+0x10)
@@ -86,7 +88,7 @@ func (c *Client) restoreLook() error {
 	if c.lookOld == nil {
 		return nil
 	}
-	err := c.putBack(scratchLook, c.lookOld)
+	err := c.putBack(c.lookAt, c.lookOld)
 	if err == nil {
 		c.lookOld = nil
 	}

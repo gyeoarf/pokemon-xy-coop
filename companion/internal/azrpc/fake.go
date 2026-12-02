@@ -29,6 +29,9 @@ type Fake struct {
 	Period  time.Duration
 	// NoGate : simule une version du jeu sans la porte d'appel (le pilote emprunte alors un PNJ).
 	NoGate bool
+	// ZoneFull : les données de la zone occupent aussi la place lointaine (scratchFar) : spawn doit
+	// alors emprunter scratchOld, et rendre l'une comme l'autre intacte.
+	ZoneFull bool
 	// NPCModel : modèle du PNJ empruntable (0 = 2, celui que le mode emprunt cherche). Les seuls
 	// modèles chargés sur la carte sont celui du joueur (1) et celui-ci : créer un personnage avec
 	// un autre modèle fige le jeu, comme dans le vrai X/Y (vu à Quenelles).
@@ -119,7 +122,10 @@ func StartFake(addr string, f *Fake) (string, error) {
 	f.pages = map[uint32][]byte{}
 	f.start = time.Now()
 	f.mu.Lock()
-	f.write(scratch, zoneScript) // script de la zone simulé, relu au retour d'un menu (voir SetBusy)
+	f.write(scratchOld, zoneScript)
+	if f.ZoneFull {
+		f.write(scratchFar, zoneScript) // données de zone jusqu'au bout du tampon : place lointaine prise
+	} // script de la zone simulé, relu au retour d'un menu (voir SetBusy)
 	f.w16(saveSit, f.Zone)
 	if f.NPCModel == 0 {
 		f.NPCModel = 2
@@ -199,7 +205,7 @@ func (f *Fake) SetBusy(v bool) {
 	if v {
 		b = 1
 	}
-	if !v && f.read(busyFlag, 1)[0] != 0 && !bytes.Equal(f.read(scratch, uint32(len(zoneScript))), zoneScript) {
+	if !v && f.read(busyFlag, 1)[0] != 0 && (!bytes.Equal(f.read(scratchOld, uint32(len(zoneScript))), zoneScript) || f.ZoneFull && !bytes.Equal(f.read(scratchFar, uint32(len(zoneScript))), zoneScript) || !f.ZoneFull && !bytes.Equal(f.read(scratchFar, scratchSize), make([]byte, scratchSize))) {
 		f.frozen = true // retour de menu : le jeu relit le script de la zone, abîmé (gel vu sur le Mac le 01/12)
 	}
 	f.write(busyFlag, []byte{b})

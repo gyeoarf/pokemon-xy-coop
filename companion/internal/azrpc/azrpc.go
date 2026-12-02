@@ -31,6 +31,7 @@ type Client struct {
 	// Octets d'origine des données de la zone sous le bloc d'apparence (writeLook), à remettre.
 	lookMu  sync.Mutex
 	lookOld []byte
+	lookAt  uint32 // adresse du bloc d'apparence posé (si lookOld)
 }
 
 func Dial(addr string) (*Client, error) {

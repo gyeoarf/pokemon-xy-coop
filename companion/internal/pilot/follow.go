@@ -346,6 +346,10 @@ func (t *trail) place(mode string) (pos [3]float32, yaw float32, ok bool) {
 // quietDelay : calme demandé après un menu, un dialogue ou une scène avant de toucher à nos personnages.
 const quietDelay = time.Second
 
+// loadQuiet : en plus de quietDelay, temps sans aucune création après un combat ou un (re)chargement de
+// carte (le jeu y relit le script de la zone ; proposition du Mac après le gel du 02/12).
+const loadQuiet = 2 * time.Second
+
 // friendFollowerOn : Pokémon qui suit l'ami derrière son fantôme (01/12) ; COOP_SUIVEUR_AMI=0 le coupe.
 var friendFollowerOn = os.Getenv("COOP_SUIVEUR_AMI") != "0"
 

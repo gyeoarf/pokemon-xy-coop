@@ -70,7 +70,7 @@ func TestSpawnGhostOutfit(t *testing.T) {
 		t.Fatalf("modèle du fantôme annoncé : %d", g.Model)
 	}
 	// Données de la zone empruntées (entrée de création et apparence) : remises à l'identique.
-	if z, _ := c.Read(scratch, uint32(len(zoneScript))); string(z) != string(zoneScript) {
+	if z, _ := c.Read(scratchOld, uint32(len(zoneScript))); string(z) != string(zoneScript) {
 		t.Fatal("données de la zone non remises après la tenue et la création")
 	}
 	for _, fl := range savedFields {
@@ -96,7 +96,47 @@ func TestSpawnGhostOutfit(t *testing.T) {
 	if _, freed := f.Outfits(); len(freed) != 1 || freed[0][3] != 1 {
 		t.Fatalf("tenue libérée : %x", freed)
 	}
-	if z, _ := c.Read(scratch, uint32(len(zoneScript))); string(z) != string(zoneScript) {
+	if z, _ := c.Read(scratchOld, uint32(len(zoneScript))); string(z) != string(zoneScript) {
 		t.Fatal("données de la zone non remises à la fin")
+	}
+}
+
+// Place empruntée par la création : la lointaine si elle est vide sur la carte, sinon l'ancienne ; dans
+// les deux cas tout est rendu à l'identique (le faux jeu gèle au retour d'un menu sinon).
+func TestScratchPlaces(t *testing.T) {
+	for _, full := range []bool{false, true} {
+		f := &Fake{Zone: 12, ZoneFull: full}
+		addr, err := StartFake("127.0.0.1:0", f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, err := Dial(addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.SelectGame()
+		if err := c.InstallGate(); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := c.scratchBase(), map[bool]uint32{false: scratchFar, true: scratchOld}[full]; got != want {
+			t.Fatalf("zone pleine %v : place %08X, attendu %08X", full, got, want)
+		}
+		sl, _ := c.Slots()
+		var player Slot
+		for _, s := range sl {
+			if s.EventID == 0xFF {
+				player = s
+			}
+		}
+		if _, err := c.SpawnGhost(player, 12, player.Model); err != nil {
+			t.Fatalf("zone pleine %v : %v", full, err)
+		}
+		f.SetBusy(true)
+		f.SetBusy(false)
+		if f.Frozen() {
+			t.Fatalf("zone pleine %v : données de la zone abîmées", full)
+		}
+		c.Close()
+		f.Close()
 	}
 }
