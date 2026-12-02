@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version 0.9.29 (bêta). Pour commencer : LISEZMOI.txt, à côté de Coop XY (une page). Ce fichier-ci est l'aide détaillée.
+Version 0.9.30 (bêta). Pour commencer : LISEZMOI.txt, à côté de Coop XY (une page). Ce fichier-ci est l'aide détaillée.
 Vu dans le vrai jeu : les combats par le salon, le Soul Link automatique (captures, K.O. en combat,
 rencontre ratée, capture envoyée au PC, lien rompu annoncé, blocage à 0 PV gardé après sauvegarde),
 le randomiseur (Pokémon sauvages, dresseurs, starters, CT, objets), l'écran d'équipe de l'ami, et une
@@ -341,6 +341,10 @@ Les risques connus :
   pendant le test.
 - Si le jeu se fige ou plante, fermez Azahar et relancez : votre dernière sauvegarde est
   intacte, puisque le mod n'y touche pas. Puis essayez l'ancien mode (choix 4 ou 5).
+- Pendant qu'une fenêtre du plugin est à l'écran (message, panneau de lieu, invite A devant
+  l'ami), le jeu tourne à 20 images par seconde au lieu de 30, puis revient seul à 30. C'est
+  une limite d'Azahar : ces fenêtres ne restent donc que quelques secondes (l'invite A 4 s ;
+  A ouvre le menu de l'ami même après sa disparition).
 - Pas de conflit entre vous deux : chacun joue avec sa propre sauvegarde, sur son
   ordinateur. Rien n'est envoyé ni copié chez l'autre, à part la position.
 Conseil : ne sauvegardez pas pendant le test, et gardez une copie.
