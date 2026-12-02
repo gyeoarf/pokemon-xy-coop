@@ -70,8 +70,12 @@ type Player struct {
 	// Randomize : pose les rencontres tirées avec cette graine pour Azahar (vrai si le fichier a changé).
 	// Donné par le programme coop, qui connaît le jeu du joueur ; nil = pas de randomiseur.
 	Randomize func(seed uint64, opts string, algo int) (bool, error) // algo : version du tirage du run
-	QuitOnEOF bool                                                   // s'arrêter quand l'entrée standard se ferme (coop lancé par la fenêtre)
-	Window    bool                                                   // lancé par la fenêtre Coop XY : état du Soul Link écrit en « @soullink <json> »
+	// RandomInstalled : graine du tirage en place (0 : jeu normal) ; Unrandomize le retire. Un tirage
+	// posé par un run est retiré quand ce run est arrêté (sinon il restait pour le run suivant).
+	RandomInstalled func() uint64
+	Unrandomize     func() (bool, error)
+	QuitOnEOF       bool // s'arrêter quand l'entrée standard se ferme (coop lancé par la fenêtre)
+	Window          bool // lancé par la fenêtre Coop XY : état du Soul Link écrit en « @soullink <json> »
 	// Icon : clé et icône d'un Pokémon lue dans le jeu du joueur (nil = pas d'icônes, le plugin dessine
 	// une pastille). UI : images d'interface du jeu (cartes, barres, pastilles), par nom.
 	Icon func(m proto.TeamMon) (string, *image.NRGBA)

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -532,12 +533,24 @@ func TestRandomRunKeepsAlgo(t *testing.T) {
 	}
 	a := &Player{Name: "Lea", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir(), Randomize: hook}
 	b := &Player{Name: "Tom", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir(), Randomize: hook}
+	// Tirage en place : celui du run chez Léa, un tirage posé à la main chez Tom (connu une fois le run tiré).
+	var runSeed atomic.Uint64
+	removed := make(chan string, 4)
+	a.RandomInstalled = func() uint64 { return runSeed.Load() }
+	b.RandomInstalled = func() uint64 { return 12345 }
+	for _, pl := range []*Player{a, b} {
+		name := pl.Name
+		pl.Unrandomize = func() (bool, error) { removed <- name; return true, nil }
+	}
 	go a.Run(ctx)
 	go b.Run(ctx)
 	dialPlugin(t, a.BridgeAddr)
 	dialPlugin(t, b.BridgeAddr)
 	for !a.connected() || !b.connected() {
 		time.Sleep(20 * time.Millisecond)
+	}
+	if len(removed) != 0 {
+		t.Fatal("tirage retiré sans run arrêté")
 	}
 	a.command("soullink nouveau aleatoire stade dresseurs")
 	var seen []call
@@ -553,6 +566,23 @@ func TestRandomRunKeepsAlgo(t *testing.T) {
 		if c != seen[0] || c.seed == 0 || c.opts != "stade,dresseurs" || c.algo != randomizer.Algo {
 			t.Fatalf("tirages : %+v", seen)
 		}
+	}
+
+	// Run arrêté (pour remettre à zéro avant de jouer avec quelqu'un d'autre) : le tirage du run est
+	// retiré ; un tirage posé à la main (autre graine) n'est jamais touché.
+	runSeed.Store(seen[0].seed)
+	a.command("soullink arreter")
+	select {
+	case who := <-removed:
+		if who != "Lea" {
+			t.Fatalf("tirage retiré chez %s", who)
+		}
+	case <-ctx.Done():
+		t.Fatal("tirage du run laissé après l'arrêt")
+	}
+	time.Sleep(500 * time.Millisecond)
+	if len(removed) != 0 {
+		t.Fatal("tirage posé à la main retiré")
 	}
 }
 

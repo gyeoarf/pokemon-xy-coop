@@ -190,6 +190,12 @@ func (p *Player) soulLinkUpdate(fromTeam bool) {
 			}
 		}
 	}
+	if run == nil || run.SeedFor(me) == 0 {
+		if p.sl.randSeed != "off" && p.Unrandomize != nil && p.RandomInstalled != nil {
+			p.sl.randSeed = "off"
+			go p.removeRandom(reg, me)
+		}
+	}
 	if run == nil {
 		p.sendSoulLines([]string{"Aucun run Soul Link. Dans la fenetre coop : /soullink nouveau"})
 		p.toWindow(nil, "", nil, nil)
@@ -808,6 +814,8 @@ func (p *Player) soulCaptureCheck(end time.Time, runID string, loc uint16) {
 // applyRandom : rencontres sauvages du run tirées et posées dans le dossier des mods d'Azahar (fabriquées
 // depuis le jeu du joueur). Le jeu les charge au prochain lancement.
 func (p *Player) applyRandom(seed uint64, opts string, algo int) {
+	randMu.Lock()
+	defer randMu.Unlock()
 	changed, err := p.Randomize(seed, opts, algo)
 	switch {
 	case err != nil:
@@ -820,6 +828,35 @@ func (p *Player) applyRandom(seed uint64, opts string, algo int) {
 		}
 		p.Log.Printf("Randomiseur : %s pour ce run, prêt pour Azahar", what)
 		p.showChat("Tirage aleatoire pret : fermez le jeu dans Azahar et relancez-le", true)
+	}
+}
+
+// randMu : pose et retrait du tirage l'un après l'autre (un arrêt suivi tout de suite d'un nouveau run).
+var randMu sync.Mutex
+
+// removeRandom : plus de run tiré au hasard ; si le tirage en place vient d'un run (arrêté, ou remplacé
+// par un run sans tirage), le jeu normal revient. Un tirage posé à la main (coop randomiser) reste.
+func (p *Player) removeRandom(reg *soullink.Registry, me string) {
+	randMu.Lock()
+	defer randMu.Unlock()
+	seed := p.RandomInstalled()
+	if seed == 0 {
+		return
+	}
+	fromRun := false
+	for _, r := range reg.Runs {
+		if r.SeedFor(me) == seed {
+			fromRun = true
+		}
+	}
+	if !fromRun {
+		return
+	}
+	if ok, err := p.Unrandomize(); err != nil {
+		p.Log.Printf("Randomiseur : %v", err)
+	} else if ok {
+		p.Log.Printf("Randomiseur : run arrêté, rencontres normales rétablies")
+		p.showChat("Jeu normal retabli (plus de tirage aleatoire) : fermez le jeu dans Azahar et relancez-le", true)
 	}
 }
 

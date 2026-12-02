@@ -47,7 +47,32 @@ func installRandom(seed uint64, opts string, algo int) (bool, error) {
 }
 
 // attachRandomizer : le Soul Link pose lui-même les rencontres d'un run « aleatoire ».
-func attachRandomizer(p *app.Player) { p.Randomize = installRandom }
+func attachRandomizer(p *app.Player) {
+	p.Randomize = installRandom
+	p.RandomInstalled = func() uint64 {
+		rom, err := rememberedRom()
+		if err != nil {
+			return 0
+		}
+		a, err := azsetup.Find()
+		if err != nil {
+			return 0
+		}
+		s, _ := randomizer.Installed(a.UserDir, rom)
+		return s
+	}
+	p.Unrandomize = func() (bool, error) {
+		rom, err := rememberedRom()
+		if err != nil {
+			return false, err
+		}
+		a, err := azsetup.Find()
+		if err != nil {
+			return false, err
+		}
+		return randomizer.Remove(a.UserDir, rom)
+	}
+}
 
 // cmdRandom : coop randomiser [<graine> [base|stade] [legendaires] [dresseurs] [starters] [ct] [objets] [apprenants|apprenants-famille] [talents|talents-famille] [attaques] | retirer].
 func cmdRandom(args []string) error {
