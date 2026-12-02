@@ -160,11 +160,18 @@ func (p *Player) windowState() {
 	}
 	p.mu.Lock()
 	friend := p.friend
+	others := p.others()
 	p.mu.Unlock()
-	name := ""
+	var names []string
 	if friend != "" {
-		name = p.nameOf(friend)
+		names = append(names, p.nameOf(friend))
 	}
+	for _, id := range others { // à 3 ou 4 : « Léa et Zoé »
+		if id != friend {
+			names = append(names, p.nameOf(id))
+		}
+	}
+	name := joinNames(names)
 	b, _ := json.Marshal(struct {
 		Connecte bool   `json:"connecte"`
 		Ami      string `json:"ami"`

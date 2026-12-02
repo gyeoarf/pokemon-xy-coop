@@ -286,3 +286,14 @@ func (p *Player) teamsLocked() map[string][]proto.TeamMon {
 	}
 	return t
 }
+
+// joinNames : « Léa », « Léa et Zoé », « Léa, Zoé et Max ».
+func joinNames(n []string) string {
+	switch len(n) {
+	case 0:
+		return ""
+	case 1:
+		return n[0]
+	}
+	return strings.Join(n[:len(n)-1], ", ") + " et " + n[len(n)-1]
+}

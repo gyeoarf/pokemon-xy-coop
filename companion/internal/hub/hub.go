@@ -19,7 +19,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 )
 
-const MaxPlayers = 4 // 2 pour le Soul Link, un peu de marge pour les tests
+const MaxPlayers = 4 // jusqu'à 4 joueurs (coop et Soul Link)
 
 type conn struct {
 	ws   *websocket.Conn

@@ -397,7 +397,8 @@ type WindowSoul struct {
 	Aleatoire bool         `json:"aleatoire,omitempty"`
 	Termine   bool         `json:"termine,omitempty"`
 	Fin       string       `json:"fin,omitempty"` // « l'équipe de Léa est K.O. »
-	Ami       string       `json:"ami,omitempty"`
+	Ami       string       `json:"ami,omitempty"`  // « Léa », ou « Léa et Zoé » à 3 ou 4
+	Amis      []string     `json:"amis,omitempty"` // à 3 ou 4 : chaque autre joueur, dans l'ordre des colonnes
 	Paires    []WindowPair `json:"paires,omitempty"`
 	Hors      []string     `json:"hors,omitempty"`  // mes Pokémon qui ne comptent plus (mis à 0 PV)
 	Seuls     []string     `json:"seuls,omitempty"` // mes Pokémon dont le partenaire n'est pas dans l'équipe de l'ami
@@ -414,6 +415,15 @@ type WindowPair struct {
 	MoiEsp uint16 `json:"moiEsp,omitempty"`
 	AmiEsp uint16 `json:"amiEsp,omitempty"`
 	Etat   string `json:"etat"` // « ok », « attente » ou « perdu »
+	// À 3 ou 4 : le Pokémon de chaque autre joueur (même ordre que WindowSoul.Amis) ; Ami/AmiEsp
+	// restent ceux du premier.
+	Autres []WindowMon `json:"autres,omitempty"`
+}
+
+// WindowMon : un Pokémon d'un lien (nom, « raté » ou vide) et son espèce.
+type WindowMon struct {
+	Nom string `json:"nom,omitempty"`
+	Esp uint16 `json:"esp,omitempty"`
 }
 
 // toWindow : envoie l'état du run à la fenêtre, seulement s'il a changé.
@@ -436,12 +446,18 @@ func (p *Player) toWindow(run *soullink.Run, me string, team []proto.TeamMon, se
 		}
 		for _, pl := range run.Players {
 			if pl != me {
-				w.Ami = p.nameOf(pl)
+				w.Amis = append(w.Amis, p.nameOf(pl))
 			}
+		}
+		w.Ami = joinNames(w.Amis)
+		many := len(w.Amis) > 1
+		if !many {
+			w.Amis = nil
 		}
 		for _, loc := range run.Locs() {
 			l := run.Links[loc]
 			wp := WindowPair{Lieu: soullink.Place(loc), Etat: [...]string{"attente", "ok", "perdu"}[l.State]}
+			first := true
 			for _, pl := range run.Players {
 				n, sp := "", uint16(0)
 				switch {
@@ -452,8 +468,13 @@ func (p *Player) toWindow(run *soullink.Run, me string, team []proto.TeamMon, se
 				}
 				if pl == me {
 					wp.Moi, wp.MoiEsp = n, sp
-				} else {
-					wp.Ami, wp.AmiEsp = n, sp
+					continue
+				}
+				if first {
+					wp.Ami, wp.AmiEsp, first = n, sp, false
+				}
+				if many {
+					wp.Autres = append(wp.Autres, WindowMon{n, sp})
 				}
 			}
 			w.Paires = append(w.Paires, wp)

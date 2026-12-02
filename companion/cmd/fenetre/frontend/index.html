@@ -508,10 +508,13 @@ function afficherSoul(s) {
     const nom = (t, sp) => !t ? '<span class="rien">pas encore</span>' : t === "raté" ? '<span class="rien">raté</span>'
       : (icones[sp] ? `<img class="ico" src="${icones[sp]}" alt="">` : '<span class="ico"></span>') + `<span class="poke">${esc(t)}</span>`;
     const mot = { ok: "", attente: '<span class="etiq">en attente</span>', perdu: '<span class="etiq">perdu</span>' };
-    box.innerHTML = `<table class="paires"><tr><th>Paires liées, par lieu</th><th>Vous</th><th>${esc(s.ami || "Ami")}</th><th></th></tr>` +
-      paires.map(p => `<tr class="e-${p.etat}"><td class="lieu">${esc(p.lieu)}</td><td class="mon">${nom(p.moi, p.moiEsp)}</td><td class="mon">${nom(p.ami, p.amiEsp)}</td><td>${mot[p.etat] || ""}<span class="pt"></span></td></tr>`).join("") + "</table>";
+    // À 3 ou 4 : une colonne par autre joueur (s.amis, et p.autres dans le même ordre).
+    const amis = s.amis && s.amis.length > 1 ? s.amis : [s.ami || "Ami"];
+    const autres = p => s.amis && s.amis.length > 1 ? (p.autres || []) : [{ nom: p.ami, esp: p.amiEsp }];
+    box.innerHTML = `<table class="paires"><tr><th>${amis.length > 1 ? "Liens" : "Paires liées"}, par lieu</th><th>Vous</th>${amis.map(a => `<th>${esc(a)}</th>`).join("")}<th></th></tr>` +
+      paires.map(p => `<tr class="e-${p.etat}"><td class="lieu">${esc(p.lieu)}</td><td class="mon">${nom(p.moi, p.moiEsp)}</td>${amis.map((a, i) => { const m = autres(p)[i] || {}; return `<td class="mon">${nom(m.nom, m.esp)}</td>`; }).join("")}<td>${mot[p.etat] || ""}<span class="pt"></span></td></tr>`).join("") + "</table>";
   }
-  const manque = [...new Set(paires.flatMap(p => [p.moiEsp, p.amiEsp]))].filter(sp => sp && !(sp in icones) && !demandees.has(sp));
+  const manque = [...new Set(paires.flatMap(p => [p.moiEsp, p.amiEsp, ...(p.autres || []).map(m => m.esp)]))].filter(sp => sp && !(sp in icones) && !demandees.has(sp));
   if (manque.length) {
     manque.forEach(sp => demandees.add(sp));
     go().Icones(manque).then(m => { Object.assign(icones, m || {}); afficherSoul(soul); }).catch(() => {});
@@ -528,7 +531,7 @@ function afficherSoul(s) {
   $("soul-pause").classList.toggle("cache", !pause);
   if (pause) $("soul-pause-t").innerHTML = `<b>Soul Link du ${esc(s.cree || s.nom || "")} en pause.</b> Rien n'est noté ni bloqué tant que vous ne le reprenez pas.`;
   if (!pause) arretConfirme = false;
-  $("b-arreter-sl").textContent = arretConfirme ? "Oui, arrêter pour vous deux" : "Arrêter";
+  $("b-arreter-sl").textContent = arretConfirme ? (s.amis && s.amis.length > 1 ? "Oui, arrêter pour tous" : "Oui, arrêter pour vous deux") : "Arrêter";
   $("soul-fin").classList.toggle("cache", !(actif && s.termine));
   $("soul-fin-t").textContent = actif && s.termine ? "Soul Link terminé : " + (s.fin || "une équipe est K.O.") : "";
   $("b-run").textContent = actif ? "Recommencer" : "Commencer un Soul Link";

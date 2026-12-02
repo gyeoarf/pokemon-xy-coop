@@ -47,6 +47,13 @@ async function page(b, st) {
   await p.click('#b-run'); await p.click('#b-creer'); await p.click('#b-oui'); await p.waitForTimeout(100);
   assert((await p.evaluate(() => appels.length)) === 1, "« Oui, recommencer » envoie");
   await p.close();
+  // 2b) à trois : une colonne par autre joueur, avec ses Pokémon
+  p = await page(b, {...base, soul: {actif:true, ami:"Léa et Zoé", amis:["Léa","Zoé"], paires:[{lieu:"Route 2",moi:"A",ami:"B",moiEsp:1,amiEsp:4,etat:"attente",autres:[{nom:"B",esp:4},{nom:"Feunnec",esp:653}]}]}});
+  await p.waitForTimeout(200);
+  const ths = await p.$$eval('#soul-etat th', l => l.map(x => x.textContent));
+  assert(ths.includes("Léa") && ths.includes("Zoé"), "à trois : colonnes Léa et Zoé (" + ths.join(" | ") + ")");
+  assert((await p.textContent('#soul-etat')).includes("Feunnec"), "à trois : Pokémon de Zoé affiché");
+  await p.close();
   // 3) vieux Soul Link en pause : Reprendre, Arrêter en deux clics
   p = await page(b, {...base, soul: {...soul, pause: true, cree: "30/11 22:45"}});
   assert(await p.isVisible('#soul-pause'), "Soul Link d'avant le lancement : en pause, à reprendre");
