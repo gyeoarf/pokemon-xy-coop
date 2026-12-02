@@ -16,7 +16,7 @@ on:
         description: "Numéro du run de build dont publier les paquets (mode creer)"
         required: false
       tag:
-        description: "Étiquette (ex. v0.9.31)"
+        description: "Version (ex. 0.9.31)"
         required: true
       commit:
         description: "Commit du kit, complet (mode creer)"
@@ -35,6 +35,8 @@ jobs:
       COMMIT: ${{ inputs.commit }}
     steps:
       - uses: actions/checkout@v4
+      - name: Étiquette avec « v » devant (0.9.31 ou v0.9.31 acceptés)
+        run: echo "TAG=v${TAG#v}" >> "$GITHUB_ENV"
       - if: inputs.mode == 'creer'
         uses: actions/download-artifact@v4
         with:
