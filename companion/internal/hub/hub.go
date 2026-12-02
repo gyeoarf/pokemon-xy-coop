@@ -211,19 +211,27 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 			err := ws.Write(wctx, websocket.MessageText, msg)
 			cancel()
 			if err != nil {
+				ws.CloseNow() // la lecture s'arrête aussi : le joueur est vu parti et se reconnectera
 				return
 			}
 		}
 	}()
+	// send : file d'envoi fiable, sans rester bloqué si l'écrivain s'est arrêté (connexion morte).
+	send := func(b []byte) {
+		select {
+		case c.out <- b:
+		case <-c.done:
+		}
+	}
 
 	welcome := struct {
 		proto.Welcome
 		Known map[string]uint64 `json:"known"`
 	}{proto.Welcome{Proto: proto.Version, Peers: peers, Host: h.HostPeerID}, h.Journal.Known()}
-	c.out <- proto.MustEncode(proto.TWelcome, "", welcome)
+	send(proto.MustEncode(proto.TWelcome, "", welcome))
 	// Resynchronisation : on renvoie au joueur ce qu'il n'a pas.
 	for _, ev := range h.Journal.Missing(hello.Known) {
-		c.out <- proto.MustEncode(proto.TEvent, ev.Origin, ev)
+		send(proto.MustEncode(proto.TEvent, ev.Origin, ev))
 	}
 	h.broadcast(proto.MustEncode(proto.TPeerJoin, hello.PeerID, c.info), hello.PeerID, true)
 
@@ -280,7 +288,7 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 			var s proto.SyncReq
 			json.Unmarshal(env.Body, &s)
 			for _, ev := range h.Journal.Missing(s.Known) {
-				c.out <- proto.MustEncode(proto.TEvent, ev.Origin, ev)
+				send(proto.MustEncode(proto.TEvent, ev.Origin, ev))
 			}
 		default:
 			// type inconnu : ignoré (compatibilité ascendante)
