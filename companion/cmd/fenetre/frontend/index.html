@@ -248,6 +248,8 @@ svg { width: 20px; height: 20px; }
       <div class="plus cache" id="plus">
         <button class="lien-btn" id="b-rate">Noter une rencontre ratée ici</button><i class="info" data-info="Normalement noté tout seul (fuite, K.O.). Seulement si le jeu ne l'a pas vu."></i>
         <button class="lien-btn" id="b-retirer">Revenir au jeu normal</button><i class="info" data-info="Retire tout ce qui a été tiré au hasard. Relancez le jeu ensuite."></i>
+        <button class="lien-btn" id="b-exporter">Garder ce Soul Link dans un fichier</button><i class="info" data-info="Tout le run (liens, K.O., règles, tirage) pour le reprendre plus tard, même après avoir joué avec quelqu'un d'autre."></i>
+        <button class="lien-btn" id="b-importer">Reprendre un Soul Link gardé</button><i class="info" data-info="Le run du fichier redevient le run en cours, pour vous et vos amis connectés."></i>
       </div>
       <div class="rangee" style="margin-top:12px" id="soul-actions">
         <button class="rouge" id="b-run">Commencer un Soul Link</button>
@@ -619,6 +621,8 @@ $("b-arreter-sl").onclick = async () => {
   try { await appel("ArreterRun"); toast("Soul Link arrêté"); } catch (e) {}
 };
 $("b-continuer").onclick = async () => { try { await appel("ContinuerRun"); } catch (e) {} };
+$("b-exporter").onclick = async () => { try { if (await appel("ExporterRun")) toast("Soul Link gardé dans le fichier"); } catch (e) {} };
+$("b-importer").onclick = async () => { try { if (await appel("ImporterRun")) toast("Reprise du Soul Link…"); } catch (e) {} };
 $("b-retirer").onclick = async () => { try { const t = await appel("RetirerAleatoire"); toast(t || "Jeu normal : relancez le jeu."); } catch (e) {} };
 
 function brancher() {

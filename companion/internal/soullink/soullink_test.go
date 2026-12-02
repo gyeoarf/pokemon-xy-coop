@@ -436,3 +436,36 @@ func TestTeamBeforeRun(t *testing.T) {
 		t.Fatal("capture après le début : règle du lieu non appliquée")
 	}
 }
+
+// Run repris d'un fichier par un joueur dont le journal ne l'a plus : l'import transporte le run, qui
+// redevient le run en cours ; ses nouveaux événements comptent même si le journal refait reprend les
+// mêmes numéros.
+func TestImportIntoFreshJournal(t *testing.T) {
+	old := scenario()
+	stop := gen{n: map[string]uint64{"A": 100}, at: 1e9}
+	old = append(old, stop.ev("A", KindStop, MonRef{Run: "r1"}))
+	if r := Build(old); r.Last != "" {
+		t.Fatal("run arrêté encore en cours")
+	}
+	evs := RunEvents(old, "r1")
+	var g gen
+	g.at = 2e9
+	fresh := []proto.Event{g.ev("A", KindImport, ImportData{Run: "r1", Events: evs})}
+	r := Build(fresh)
+	run := r.Runs["r1"]
+	if r.Last != "r1" || run == nil || run.Resumed == 0 {
+		t.Fatalf("run non repris : last %q", r.Last)
+	}
+	if got, want := run.Summary(func(s string) string { return s }), Build(scenario()).Runs["r1"].Summary(func(s string) string { return s }); got != want {
+		t.Fatalf("run repris différent :\n%s\n---\n%s", got, want)
+	}
+	// Nouvelle capture de A (numéro 2, déjà pris par un ancien événement du run) : comptée.
+	fresh = append(fresh, g.ev("A", KindCatch, CatchData{Run: "r1", Loc: 60, EC: 99, Name: "Nouveau"}))
+	if l := Build(fresh).Runs["r1"].Links[60]; l == nil || l.Mons["A"] == nil {
+		t.Fatal("capture après la reprise perdue")
+	}
+	// Réexport depuis ce journal : le même run.
+	if again := RunEvents(fresh, "r1"); len(again) != len(evs)+1 {
+		t.Fatalf("réexport : %d événements, attendu %d", len(again), len(evs)+1)
+	}
+}

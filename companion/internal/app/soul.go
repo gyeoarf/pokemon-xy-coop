@@ -84,7 +84,8 @@ func (p *Player) pairsUpdate(run *soullink.Run, me string, team []proto.TeamMon)
 // paused : avec la fenêtre, un run créé avant le lancement de coop attend d'être repris (« Reprendre »
 // ou « Arrêter ») : un vieux run oublié ne doit rien noter ni mettre à 0 PV en douce.
 func (p *Player) paused(run *soullink.Run) bool {
-	return p.Window && !p.sl.resumed && run != nil && !p.started.IsZero() && run.Created < p.started.UnixMilli()
+	return p.Window && !p.sl.resumed && run != nil && !p.started.IsZero() && run.Created < p.started.UnixMilli() &&
+		run.Resumed < p.started.UnixMilli() // repris par un ami pendant cette session : en cours
 }
 
 // activeRun : run en cours, ou nil s'il n'y en a pas ou s'il attend d'être repris.

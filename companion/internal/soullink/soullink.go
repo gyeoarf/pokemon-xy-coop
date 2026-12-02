@@ -39,6 +39,7 @@ const (
 	KindWipe     = "sl_wipe"     // WipeData : plus aucun Pokémon valide dans l'équipe du joueur, fin du run
 	KindContinue = "sl_continue" // MonRef (EC 0) : le run continue malgré tout
 	KindStop     = "sl_stop"     // MonRef (EC 0) : run arrêté (plus aucun run en cours)
+	KindImport   = "sl_import"   // ImportData : run repris (fichier exporté ou ancien run), de nouveau en cours
 	KindApart    = "sl_apart"    // MonRef : mis à 0 PV, son partenaire n'était pas dans l'équipe de l'ami (paires strictes)
 	KindTogether = "sl_together" // MonRef : ce Pokémon a de nouveau des PV (soigné), il n'est plus tenu à l'écart
 )
@@ -151,6 +152,7 @@ type Run struct {
 	Apart    map[uint32]bool   // mis à 0 PV par la règle stricte des paires (pas un K.O.)
 	ApartHP  map[uint32]uint16 // PV qu'il avait avant (à rendre quand le partenaire revient)
 	Created  int64             // heure de création (ms Unix, horloge du créateur)
+	Resumed  int64             // dernière reprise par import (ms Unix), 0 sinon
 	Over     bool              // toute l'équipe d'un joueur est K.O. (et personne n'a choisi de continuer)
 	OverWhy  string            // qui a perdu son équipe
 	Wipes    int               // nombre de fois où une équipe entière est tombée
@@ -165,6 +167,16 @@ type Registry struct {
 // Build recalcule le registre à partir des événements (ordre indifférent, doublons tolérés).
 func Build(events []proto.Event) *Registry {
 	evs := append([]proto.Event{}, events...)
+	// Run repris d'un fichier : ses événements d'origine (gardés dans l'import) comptent à leur place,
+	// une seule fois même si le journal les a aussi.
+	for _, ev := range events {
+		if ev.Kind == KindImport {
+			var d ImportData
+			if json.Unmarshal(ev.Data, &d) == nil {
+				evs = append(evs, ofRun(d.Events, d.Run)...)
+			}
+		}
+	}
 	sort.Slice(evs, func(i, j int) bool {
 		a, b := evs[i], evs[j]
 		if a.At != b.At {
@@ -178,7 +190,7 @@ func Build(events []proto.Event) *Registry {
 	r := &Registry{Runs: map[string]*Run{}}
 	seen := map[string]bool{}
 	for _, ev := range evs {
-		key := fmt.Sprintf("%s/%d", ev.Origin, ev.N)
+		key := fmt.Sprintf("%s/%d/%d", ev.Origin, ev.N, ev.At) // l'heure aussi : un journal refait reprend ses numéros
 		if seen[key] || !strings.HasPrefix(ev.Kind, "sl_") {
 			continue
 		}
@@ -193,6 +205,14 @@ func (r *Registry) apply(ev proto.Event) {
 		Run string `json:"run"`
 	}
 	if json.Unmarshal(ev.Data, &head) != nil || head.Run == "" {
+		return
+	}
+	if ev.Kind == KindImport {
+		var d ImportData
+		json.Unmarshal(ev.Data, &d)
+		if run := r.Runs[d.Run]; run != nil && run.member(ev.Origin) {
+			r.Last, run.Resumed = run.ID, ev.At
+		}
 		return
 	}
 	if ev.Kind == KindRun {
@@ -687,5 +707,62 @@ func (run *Run) Broken() map[uint16]bool {
 			out[loc] = true
 		}
 	}
+	return out
+}
+
+// ImportData : run repris. Events : ses événements, pour les joueurs qui ne les ont plus (journal
+// effacé, autre ordinateur) ; vide si tout le monde les a encore.
+type ImportData struct {
+	Run    string        `json:"run"`
+	Events []proto.Event `json:"events,omitempty"`
+}
+
+// ofRun : événements Soul Link du run id (création, captures, K.O., arrêt...), sans les imports.
+func ofRun(events []proto.Event, id string) []proto.Event {
+	var out []proto.Event
+	for _, ev := range events {
+		if !strings.HasPrefix(ev.Kind, "sl_") || ev.Kind == KindImport {
+			continue
+		}
+		var head struct {
+			Run string `json:"run"`
+		}
+		if json.Unmarshal(ev.Data, &head) == nil && head.Run == id {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
+// RunEvents : tous les événements du run id connus (journal et imports), triés, sans doublon : de quoi
+// le refaire ailleurs.
+func RunEvents(events []proto.Event, id string) []proto.Event {
+	all := ofRun(events, id)
+	for _, ev := range events {
+		if ev.Kind == KindImport {
+			var d ImportData
+			if json.Unmarshal(ev.Data, &d) == nil && d.Run == id {
+				all = append(all, ofRun(d.Events, id)...)
+			}
+		}
+	}
+	seen := map[string]bool{}
+	var out []proto.Event
+	for _, ev := range all {
+		k := fmt.Sprintf("%s/%d/%d", ev.Origin, ev.N, ev.At)
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, ev)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].At != out[j].At {
+			return out[i].At < out[j].At
+		}
+		if out[i].Origin != out[j].Origin {
+			return out[i].Origin < out[j].Origin
+		}
+		return out[i].N < out[j].N
+	})
 	return out
 }

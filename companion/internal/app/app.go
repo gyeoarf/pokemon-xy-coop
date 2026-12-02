@@ -765,6 +765,9 @@ func (p *Player) setNear(near bool) {
 
 // command : commandes tapées dans la fenêtre coop (« /salut », « /equipe »...).
 func (p *Player) command(c string) {
+	if p.soulFileCommand(strings.TrimSpace(c)) {
+		return
+	}
 	c = strings.ToLower(strings.TrimSpace(c))
 	switch c {
 	case "equipe", "équipe":

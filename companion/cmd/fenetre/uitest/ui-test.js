@@ -10,7 +10,7 @@ async function page(b, st) {
   await p.addInitScript(([st, png]) => {
     window.appels = [];
     window.runtime = { EventsOn(n, f) { (window.ev = window.ev || {})[n] = f; } };
-    const A = { Etat: async () => st, NouveauRun: async (o) => { appels.push(o); }, ArreterRun: async () => { appels.push("arreter"); }, ReprendreRun: async () => { appels.push("reprendre"); }, PreparerSuiveurs: async () => { appels.push("suiveurs"); }, BasculerSuiveur: async () => { appels.push("bascule"); return !st.suiveurCache; }, Icones: async (l) => Object.fromEntries(l.map(x => [x, png])) };
+    const A = { Etat: async () => st, NouveauRun: async (o) => { appels.push(o); }, ArreterRun: async () => { appels.push("arreter"); }, ReprendreRun: async () => { appels.push("reprendre"); }, PreparerSuiveurs: async () => { appels.push("suiveurs"); }, BasculerSuiveur: async () => { appels.push("bascule"); return !st.suiveurCache; }, Icones: async (l) => Object.fromEntries(l.map(x => [x, png])), ExporterRun: async () => { appels.push("exporter"); return true; }, ImporterRun: async () => { appels.push("importer"); return true; } };
     window.go = { main: { App: A } };
   }, [st, PNG]);
   p.on('pageerror', e => { console.log('ERREUR JS', e.message); process.exitCode = 1; });
@@ -108,5 +108,14 @@ async function page(b, st) {
   p = await page(b, {...base, enCours:false});
   assert(!(await p.isDisabled('#b-heberger')) && !(await p.isVisible('#manque')), "tout réglé : Créer possible");
   await p.close();
+  // 8) garder et reprendre un Soul Link : dans « Plus », même sans run en cours
+  for (const sl of [soul, {actif:false}]) {
+    p = await page(b, {...base, soul: sl});
+    await p.click('#b-plus');
+    await p.click('#b-exporter'); await p.click('#b-importer'); await p.waitForTimeout(100);
+    a = await p.evaluate(() => appels);
+    assert(a.join() === "exporter,importer", "export et reprise appelés (run " + (sl.actif ? "en cours" : "arrêté") + ") : " + a.join());
+    await p.close();
+  }
   await b.close();
 })();

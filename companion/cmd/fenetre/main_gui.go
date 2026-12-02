@@ -36,6 +36,13 @@ func main() {
 					Filters: []wr.FileFilter{{DisplayName: "Jeu 3DS (*.3ds, *.cci, *.cxi)", Pattern: "*.3ds;*.cci;*.cxi"}},
 				})
 			}
+			runFiles := []wr.FileFilter{{DisplayName: "Soul Link (*.json)", Pattern: "*.json"}}
+			a.saveRun = func(name string) (string, error) {
+				return wr.SaveFileDialog(ctx, wr.SaveDialogOptions{Title: "Enregistrer le Soul Link", DefaultFilename: name, Filters: runFiles})
+			}
+			a.pickRun = func() (string, error) {
+				return wr.OpenFileDialog(ctx, wr.OpenDialogOptions{Title: "Soul Link à reprendre", Filters: runFiles})
+			}
 		},
 		OnShutdown: func(context.Context) { a.Arreter() },
 		Bind:       []any{a},

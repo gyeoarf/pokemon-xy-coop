@@ -35,7 +35,10 @@ type App struct {
 	ctx      context.Context
 	emit     func(event string, data ...any)
 	pickFile func() (string, error)
-	setClip  func(string) error
+	// Fichier d'un Soul Link exporté : où l'enregistrer (nom proposé), lequel reprendre.
+	saveRun func(name string) (string, error)
+	pickRun func() (string, error)
+	setClip func(string) error
 
 	mu      sync.Mutex
 	child   *exec.Cmd
@@ -757,6 +760,30 @@ func (a *App) ArreterRun() error { return a.Envoyer("/soullink arreter") }
 
 // ContinuerRun poursuit un run terminé.
 func (a *App) ContinuerRun() error { return a.Envoyer("/soullink continuer") }
+
+// ExporterRun enregistre le Soul Link (en cours, sinon le dernier) dans un fichier choisi.
+func (a *App) ExporterRun() (bool, error) {
+	if a.saveRun == nil {
+		return false, errors.New("sélecteur de fichiers indisponible")
+	}
+	p, err := a.saveRun("Soul Link.json")
+	if err != nil || p == "" {
+		return false, err
+	}
+	return true, a.Envoyer("/soullink exporter " + p)
+}
+
+// ImporterRun reprend un Soul Link exporté : il redevient le run en cours pour tous les joueurs.
+func (a *App) ImporterRun() (bool, error) {
+	if a.pickRun == nil {
+		return false, errors.New("sélecteur de fichiers indisponible")
+	}
+	p, err := a.pickRun()
+	if err != nil || p == "" {
+		return false, err
+	}
+	return true, a.Envoyer("/soullink importer " + p)
+}
 
 // RetirerAleatoire remet le jeu normal (fichiers du randomiseur retirés du dossier d'Azahar).
 func (a *App) RetirerAleatoire() (string, error) {

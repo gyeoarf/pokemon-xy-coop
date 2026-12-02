@@ -3,11 +3,13 @@ package app
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"image"
 	"io"
 	"log"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -824,5 +826,65 @@ func TestThreePlayersExtraPilot(t *testing.T) {
 		if strings.HasPrefix(px.line(i), "GHOST 12 950") {
 			t.Fatal("Zoé encore envoyée au pilote en plus")
 		}
+	}
+}
+
+// Soul Link exporté dans un fichier, arrêté (pour jouer avec quelqu'un d'autre), puis repris depuis le
+// fichier : le même run revient chez les deux, liens compris.
+func TestSoulLinkExportImport(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	quiet := log.New(io.Discard, "", 0)
+	zones.SetForTest(nil, []string{"", "", "", "", "", "", "", "", "Bourg Croquis"}, nil)
+	defer zones.SetForTest(nil, nil, nil)
+	hj, err := journal.Open(filepath.Join(t.TempDir(), "hub.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hj.Close()
+	haddr, err := hub.New("hub", hj, quiet).Listen(ctx, "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Player{Name: "Lea", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
+	b := &Player{Name: "Tom", URL: "ws://" + haddr + "/ws", UseBridge: true, BridgeAddr: freePort(t), Log: quiet, Dir: t.TempDir()}
+	go a.Run(ctx)
+	go b.Run(ctx)
+	pa, pb := dialPlugin(t, a.BridgeAddr), dialPlugin(t, b.BridgeAddr)
+	for !a.connected() || !b.connected() {
+		time.Sleep(20 * time.Millisecond)
+	}
+	pa.send(`TEAMJ [{"sp":650,"lv":5,"hp":20,"hpmax":20,"name":"Marisson","ec":11,"met":8}]`)
+	pb.send(`TEAMJ [{"sp":653,"lv":5,"hp":20,"hpmax":20,"name":"Feunnec","ec":21,"met":8}]`)
+	waitTeams(t, a, b)
+	a.command("soullink nouveau")
+	pb.wait(t, 0, "SLL 1 Gift : Bourg Croquis : vivant | Lea Marisson, Moi Feunnec", 5*time.Second)
+
+	file := filepath.Join(t.TempDir(), "Mon Run")
+	a.command("SoulLink exporter " + file)
+	var f soulFile
+	if raw, err := os.ReadFile(file + ".json"); err != nil || json.Unmarshal(raw, &f) != nil {
+		t.Fatalf("fichier exporté illisible : %v", err)
+	}
+	if f.Format != soulFileFormat || len(f.Events) < 3 || f.Players[b.client.Hello.PeerID] != "Tom" || !strings.Contains(f.Resume, "Marisson") {
+		t.Fatalf("export : %+v", f)
+	}
+
+	k := pb.n()
+	a.command("soullink arreter")
+	pb.wait(t, k, "SLL 0 Aucun run", 5*time.Second)
+
+	k, ka := pb.n(), pa.n()
+	b.command("soullink importer " + file + ".json") // l'un ou l'autre peut le reprendre
+	pb.wait(t, k, "SLL 1 Gift : Bourg Croquis : vivant | Lea Marisson, Moi Feunnec", 5*time.Second)
+	pa.wait(t, ka, "SLL 1 Gift : Bourg Croquis : vivant | Moi Marisson, Tom Feunnec", 5*time.Second)
+
+	// Fichier d'un run dont on ne fait pas partie : refusé, rien ne change.
+	f.Events = []proto.Event{{Origin: "x", N: 1, Kind: soullink.KindRun, At: 1, Data: json.RawMessage(`{"run":"autre","players":["x","y"]}`)}}
+	raw, _ := json.Marshal(f)
+	other := filepath.Join(t.TempDir(), "autre.json")
+	os.WriteFile(other, raw, 0o644)
+	if _, err := b.soulImport(other); err == nil {
+		t.Fatal("run d'autres joueurs repris")
 	}
 }
