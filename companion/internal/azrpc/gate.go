@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sync"
 	"time"
 )
 
@@ -77,8 +78,65 @@ func (c *Client) InstallGate() error {
 	return c.Write(gateSite, p)
 }
 
+// À 3 ou 4 joueurs, un pilote par ami tourne dans le même coop, chacun avec ses clients RPC. La boîte
+// aux lettres de la porte d'appel et la place empruntée dans les données de la zone n'existent qu'une
+// fois dans le jeu : callMu garde la boîte le temps d'un appel, scratchMu la place de l'écriture de
+// l'entrée (ou de l'apparence) jusqu'à sa remise à l'identique.
+var callMu, scratchMu sync.Mutex
+
+// holdScratch : prend la place empruntée pour ce client (lookMu tenu ; sans effet s'il la tient déjà).
+func (c *Client) holdScratch() {
+	if !c.held {
+		scratchMu.Lock()
+		c.held = true
+	}
+}
+
+// dropScratch : rend la place (lookMu tenu ; sans effet s'il ne la tient pas).
+func (c *Client) dropScratch() {
+	if c.held {
+		c.held = false
+		scratchMu.Unlock()
+	}
+}
+
+// IDs : identifiants d'événement de nos personnages pour un ami (fantôme simple, fantôme à son
+// apparence, Pokémon qui suit). Ami 0 : 0xF0, 0xF1, 0xF2 (seuls utilisés à deux) ; ami 1 : 0xF4…,
+// ami 2 : 0xF8… (0xFF est le joueur).
+type IDs struct{ Ghost, GhostLook, Follower uint16 }
+
+// MaxFriends : amis affichés au plus (4 joueurs).
+const MaxFriends = 3
+
+// FriendIDs : identifiants de l'ami k (0 à MaxFriends-1).
+func FriendIDs(k int) IDs {
+	if k < 0 || k >= MaxFriends {
+		k = 0
+	}
+	b := uint16(0xF0 + 4*k)
+	return IDs{b, b + 1, b + 2}
+}
+
+// SetFriend : ce client crée et reconnaît les personnages de l'ami k.
+func (c *Client) SetFriend(k int) { c.ids = FriendIDs(k) }
+
+// IDs : identifiants de l'ami suivi par ce client.
+func (c *Client) IDs() IDs {
+	if c.ids.Ghost == 0 {
+		return FriendIDs(0)
+	}
+	return c.ids
+}
+
+// Ours dit si un identifiant d'événement est celui d'un personnage créé par coop (n'importe quel ami).
+func Ours(id uint16) bool {
+	return id >= 0xF0 && id < 0xF0+4*MaxFriends && (id-0xF0)%4 != 3
+}
+
 // Call exécute fn(r0, r1, r2, r3) dans le jeu et renvoie r0.
 func (c *Client) Call(fn uint32, args ...uint32) (uint32, error) {
+	callMu.Lock()
+	defer callMu.Unlock()
 	d := make([]byte, 20)
 	binary.LittleEndian.PutUint32(d, fn)
 	for i, a := range args {
@@ -139,7 +197,8 @@ func (c *Client) Calm(player Slot) error {
 // Conséquence : l'ami apparaît avec le modèle du joueur local, pas avec le sien.
 func (c *Client) SpawnGhost(player Slot, zone uint16, model uint16) (Slot, error) {
 	var g Slot
-	addr, err := c.spawn(player, zone, model, GhostID, 0)
+	id := c.IDs().Ghost
+	addr, err := c.spawn(player, zone, model, id, 0)
 	if err != nil {
 		return g, err
 	}
@@ -149,17 +208,22 @@ func (c *Client) SpawnGhost(player Slot, zone uint16, model uint16) (Slot, error
 		return g, err
 	}
 	for _, s := range sl {
-		if s.Addr == addr && s.EventID == GhostID {
+		if s.Addr == addr && s.EventID == id {
 			return s, nil
 		}
 	}
-	c.dropFailed(addr, GhostID)
+	c.dropFailed(addr, id)
 	return g, errors.New("le jeu n'a pas créé le personnage (plus d'emplacement libre ?)")
 }
 
 // spawn appelle la fonction de création du jeu ; look = 0 ou pointeur vers l'apparence (4e argument).
 func (c *Client) spawn(player Slot, zone, model, id uint16, look uint32) (uint32, error) {
-	defer c.restoreLook() // apparence posée par writeLook : remise quoi qu'il arrive (sans effet si déjà fait)
+	// Place empruntée tenue jusqu'à la fin (déjà tenue si writeLook a posé l'apparence), rendue par
+	// restoreLook, qui remet aussi l'apparence quoi qu'il arrive (sans effet si déjà fait).
+	c.lookMu.Lock()
+	c.holdScratch()
+	c.lookMu.Unlock()
+	defer c.restoreLook()
 	if err := c.Calm(player); err != nil {
 		return 0, err
 	}

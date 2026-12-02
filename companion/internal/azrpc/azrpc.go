@@ -32,6 +32,8 @@ type Client struct {
 	lookMu  sync.Mutex
 	lookOld []byte
 	lookAt  uint32 // adresse du bloc d'apparence posé (si lookOld)
+	held    bool   // ce client tient la place empruntée (scratchMu), voir holdScratch
+	ids     IDs    // identifiants de nos personnages pour l'ami suivi (zéro : ami 0)
 }
 
 func Dial(addr string) (*Client, error) {

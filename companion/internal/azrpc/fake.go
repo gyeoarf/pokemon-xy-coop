@@ -41,6 +41,10 @@ type Fake struct {
 	// Team : équipe écrite (chiffrée, comme dans le jeu) dans la mémoire simulée au démarrage.
 	Team  []FakeMon
 	still bool // joueur immobile (combat, menu) : SetStill
+	// Multi : plusieurs personnages créés à la fois (3 ou 4 joueurs : un fantôme par ami) ; sans lui,
+	// une seule création à la fois, comme avant.
+	Multi bool
+	extra []uint32 // emplacements créés en plus du premier (Multi)
 
 	mu    sync.Mutex
 	pages map[uint32][]byte
@@ -303,7 +307,32 @@ func (f *Fake) frame() {
 			f.frozen = true // création pendant un chargement de carte : gel vu à Illumis le 01/12
 			return
 		}
-		if r0 == npcMgr && f.created == 0 {
+		if r0 == npcMgr && f.created != 0 && f.Multi {
+			e := f.read(r1, 0x30)
+			m := le.Uint16(e[2:])
+			if m != f.PlayerModel && m != f.NPCModel && !f.outfitReady(m, r3) {
+				f.frozen = true
+				return
+			}
+			k := 0
+			for k < len(f.extra) && f.extra[k] != 0 {
+				k++
+			}
+			if k == len(f.extra) {
+				f.extra = append(f.extra, 0)
+			}
+			if k >= slotCount-3 {
+				break // plus d'emplacement libre
+			}
+			a := uint32(pool + (3+k)*slotSize)
+			act := uint32(fakeCreatedAct + 0x100*(k+1))
+			f.w32(a, moveVT)
+			f.w16(a+0x0C, le.Uint16(e[0:]))
+			f.w16(a+0x10, m)
+			f.w32(a+0x97C, act)
+			f.w32(act, actorVT)
+			f.extra[k], ret = a, a
+		} else if r0 == npcMgr && f.created == 0 {
 			e := f.read(r1, 0x30)
 			m := le.Uint16(e[2:])
 			if m != f.PlayerModel && m != f.NPCModel && !f.outfitReady(m, r3) {
@@ -323,6 +352,11 @@ func (f *Fake) frame() {
 		f.w32(r0+0x97C, 0)
 		if r0 == f.created {
 			f.created = 0
+		}
+		for k, a := range f.extra {
+			if a == r0 {
+				f.extra[k] = 0
+			}
 		}
 		f.destroyed++
 	case fnSetAnim:

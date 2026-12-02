@@ -60,7 +60,8 @@ func (c *Client) SpawnFollower(player Slot, zone, model uint16, entry []byte) (S
 			return g, err
 		}
 	}
-	addr, err := c.spawn(player, zone, model, FollowerID, 0)
+	id := c.IDs().Follower
+	addr, err := c.spawn(player, zone, model, id, 0)
 	if err != nil {
 		return g, err
 	}
@@ -72,12 +73,12 @@ func (c *Client) SpawnFollower(player Slot, zone, model uint16, entry []byte) (S
 			return g, err
 		}
 		for _, s := range sl {
-			if s.Addr == addr && s.EventID == FollowerID {
+			if s.Addr == addr && s.EventID == id {
 				return c.disguised(player, s)
 			}
 		}
 	}
-	c.dropFailed(addr, FollowerID)
+	c.dropFailed(addr, id)
 	return g, errors.New("le jeu n'a pas créé le Pokémon qui suit")
 }
 
@@ -306,7 +307,7 @@ func (c *Client) DropStrayFollowers(keep ...uint32) int {
 	n := 0
 next:
 	for _, s := range sl {
-		if s.EventID != FollowerID {
+		if s.EventID != c.IDs().Follower {
 			continue
 		}
 		for _, k := range keep {

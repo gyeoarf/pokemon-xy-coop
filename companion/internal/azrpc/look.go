@@ -173,7 +173,8 @@ func (c *Client) SpawnGhostLook(player Slot, zone uint16, model uint16, look []b
 	if err != nil {
 		return g, err
 	}
-	addr, err := c.spawn(player, zone, model, GhostIDLook, p)
+	id := c.IDs().GhostLook
+	addr, err := c.spawn(player, zone, model, id, p)
 	if err != nil {
 		return g, err
 	}
@@ -185,12 +186,12 @@ func (c *Client) SpawnGhostLook(player Slot, zone uint16, model uint16, look []b
 			return g, err
 		}
 		for _, s := range sl {
-			if s.Addr == addr && s.EventID == GhostIDLook {
+			if s.Addr == addr && s.EventID == id {
 				return c.disguised(player, s)
 			}
 		}
 	}
-	c.dropFailed(addr, GhostIDLook)
+	c.dropFailed(addr, id)
 	c.DropForeignGhostSlots(player)
 	return g, errors.New("le jeu n'a pas construit le personnage de l'ami (apparence refusée)")
 }
@@ -223,7 +224,7 @@ const fnDestroyNPC = 0x003D9A9C
 
 // DestroyGhost retire un fantôme créé : corps détruit par le jeu, puis emplacement libéré (bit 0 de +4).
 func (c *Client) DestroyGhost(g Slot) error {
-	if g.EventID != GhostID && g.EventID != GhostIDLook && g.EventID != FollowerID {
+	if !Ours(g.EventID) {
 		return errors.New("ce personnage n'est pas un fantôme de coop")
 	}
 	if _, err := c.Call(fnDestroyNPC, g.Addr); err != nil {
@@ -262,7 +263,7 @@ func (c *Client) DropForeignGhostSlots(player Slot) int {
 			continue
 		}
 		id, model := u16(h[0x0C:]), u16(h[0x10:])
-		if (id != GhostID && id != GhostIDLook && id != FollowerID) || model == player.Model {
+		if !Ours(id) || model == player.Model {
 			continue
 		}
 		if p, err := c.Read(a+0x97C, 4); err != nil || u32(p) != 0 {

@@ -61,13 +61,16 @@ func (c *Client) writeLook(look []byte) (uint32, error) {
 	c.lookMu.Lock()
 	defer c.lookMu.Unlock()
 	if c.lookOld == nil {
+		c.holdScratch() // rendue par restoreLook (ou tout de suite en cas d'échec)
 		base, err := c.pickScratch()
 		if err != nil {
+			c.dropScratch()
 			return 0, err
 		}
 		at := base + 0x40
 		old, err := c.Read(at, lookBlock)
 		if err != nil {
+			c.dropScratch()
 			return 0, err
 		}
 		c.lookOld, c.lookAt = old, at
@@ -78,8 +81,10 @@ func (c *Client) writeLook(look []byte) (uint32, error) {
 	binary.LittleEndian.PutUint32(blk[lookHead:], scratchLook+0x10)
 	copy(blk[0x10:], look[lookHead:])
 	if err := c.Write(scratchLook, blk); err != nil {
-		c.putBack(scratchLook, c.lookOld)
-		c.lookOld = nil
+		if c.putBack(scratchLook, c.lookOld) == nil {
+			c.lookOld = nil
+			c.dropScratch()
+		}
 		return 0, err
 	}
 	return scratchLook, nil
@@ -90,12 +95,15 @@ func (c *Client) restoreLook() error {
 	c.lookMu.Lock()
 	defer c.lookMu.Unlock()
 	if c.lookOld == nil {
+		c.dropScratch() // création sans apparence (spawn) : la place est rendue ici
 		return nil
 	}
 	err := c.putBack(c.lookAt, c.lookOld)
 	if err == nil {
 		c.lookOld = nil
+		c.dropScratch()
 	}
+	// Remise ratée : la place reste tenue (ses octets sont encore à nous), nouvel essai au prochain appel.
 	return err
 }
 
@@ -177,7 +185,8 @@ func (c *Client) SpawnGhostOutfit(player Slot, zone uint16, model uint16, look [
 	if err != nil {
 		return g, err
 	}
-	addr, err := c.spawn(player, zone, model, GhostIDLook, p)
+	id := c.IDs().GhostLook
+	addr, err := c.spawn(player, zone, model, id, p)
 	if err != nil {
 		return g, err
 	}
@@ -189,12 +198,12 @@ func (c *Client) SpawnGhostOutfit(player Slot, zone uint16, model uint16, look [
 			return g, err
 		}
 		for _, s := range sl {
-			if s.Addr == addr && s.EventID == GhostIDLook {
+			if s.Addr == addr && s.EventID == id {
 				return c.disguised(player, s)
 			}
 		}
 	}
-	c.dropFailed(addr, GhostIDLook)
+	c.dropFailed(addr, id)
 	c.DropForeignGhostSlots(player)
 	c.ReleaseOutfit(model, look)
 	return g, errors.New("le jeu n'a pas construit le personnage de l'ami malgré sa tenue chargée")
