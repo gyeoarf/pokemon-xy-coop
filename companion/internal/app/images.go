@@ -176,10 +176,10 @@ func (p *Player) sendMenuLabels() {
 
 // sendBanner envoie le texte du panneau de lieu (modèle : place_name.bclyt, deux lignes 19 et 15 px)
 // et le nom de l'ami (fiche du menu A, invite) : TOPI <clé ligne 1> [<clé ligne 2>], UITXT ami <clé>.
-func (p *Player) sendBanner(line1, line2, friendName string) {
+func (p *Player) sendBanner(line1, line2, friendName string) bool {
 	k1 := p.textImage(line1, 19, 0)
 	if k1 == "" {
-		return
+		return false
 	}
 	if k2 := p.textImage(line2, 15, 0); k2 != "" {
 		p.br.Send("TOPI " + k1 + " " + k2)
@@ -189,6 +189,7 @@ func (p *Player) sendBanner(line1, line2, friendName string) {
 	if k := p.textImage(friendName, 19, 0); k != "" {
 		p.br.Send("UITXT ami " + k)
 	}
+	return true
 }
 
 // sendSide envoie le texte court de la petite fenêtre du menu A (« Même carte », « En ligne » ou le

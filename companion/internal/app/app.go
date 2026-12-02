@@ -116,6 +116,7 @@ type Player struct {
 	near                 bool
 	friendFolHidden      bool         // l'ami a caché son Pokémon qui suit
 	ghostFol             string       // dernière ligne GHOSTFOL envoyée au pilote
+	topKind              string       // dernier état de connexion montré en jeu (« off », « wait », « ami <id> »)
 	folNone              atomic.Int32 // réglage « aucun Pokémon qui suit » : 0 à relire, 1 non, 2 oui
 	ffolMemSaid          time.Time
 	chat                 chatHistory
@@ -145,6 +146,24 @@ func (p *Player) nameOf(id string) string {
 	return id
 }
 
+// showTop : panneau et ligne d'état en jeu, seulement si l'état de connexion kind n'a pas encore été
+// montré (retenu une fois le panneau envoyé : sans la police du jeu, on réessaie au prochain état).
+func (p *Player) showTop(kind, top, line1, line2, friendName string) bool {
+	p.mu.Lock()
+	same := kind == p.topKind
+	p.mu.Unlock()
+	if same {
+		return false
+	}
+	p.br.Send("TOP " + top)
+	if p.sendBanner(line1, line2, friendName) {
+		p.mu.Lock()
+		p.topKind = kind
+		p.mu.Unlock()
+	}
+	return true
+}
+
 func (p *Player) status() {
 	p.windowState()
 	if p.br == nil {
@@ -159,14 +178,17 @@ func (p *Player) status() {
 		subject = friend
 	}
 	p.mu.Unlock()
+	// Panneau en jeu seulement quand la connexion change (hors ligne, en attente, ami arrivé), jamais
+	// quand l'ami change de carte ou arrive sur la nôtre : dans Azahar, tout dessin du plugin fait
+	// tomber le jeu de 30 à 12-20 images/s pendant qu'il est affiché (mesuré sur le Mac le 02/12 :
+	// 4 à 6 s à 12 images/s à chaque arrivée sur la même carte). Le lieu de l'ami reste dans le menu A
+	// et dans la fenêtre Coop XY.
 	if !p.client.Connected() {
-		p.br.Send("TOP Hors ligne : reconnexion...")
-		p.sendBanner("Coop", "Hors ligne : reconnexion…", "")
+		p.showTop("off", "Hors ligne : reconnexion...", "Coop", "Hors ligne : reconnexion…", "")
 		return
 	}
 	if friend == "" {
-		p.br.Send("TOP En ligne, en attente de l'ami")
-		p.sendBanner("Coop", "En ligne, en attente de l'ami", "")
+		p.showTop("wait", "En ligne, en attente de l'ami", "Coop", "En ligne, en attente de l'ami", "")
 	} else {
 		name, where := p.nameOf(friend), ""
 		switch {
@@ -177,13 +199,16 @@ func (p *Player) status() {
 		default: // pas sur la même carte : on dit où il est
 			where = zones.Name(uint16(friendZone))
 		}
-		p.br.Send("TOP " + name + " : " + where)
 		if where == "sur la meme carte" {
 			where = "Sur la même carte"
 		} else if where == "en ligne" {
 			where = "En ligne"
 		}
-		p.sendBanner(name, where, p.nameOf(subject))
+		if !p.showTop("ami "+friend, name+" : en ligne", name, "En ligne", p.nameOf(subject)) {
+			if k := p.textImage(p.nameOf(subject), 19, 0); k != "" { // nom du menu A, sans panneau
+				p.br.Send("UITXT ami " + k)
+			}
+		}
 		side := where
 		if side == "Sur la même carte" {
 			side = "Même carte"
@@ -690,6 +715,7 @@ func (p *Player) replayToLocal() {
 	look, mons, near, speed := p.friendLook, p.friendMons, p.near, p.friendSpeed
 	lines := append([]string{}, p.chat.lines...)
 	friend := p.friend
+	p.topKind = "" // plugin (re)connecté : il n'a encore rien montré
 	p.mu.Unlock()
 	p.br.Send(followLine(FollowerHidden(p.Dir))) // pilote (re)lancé : réglage du joueur
 	p.sendGhostFol(true)

@@ -123,11 +123,12 @@ namespace Hud
 
     // Notifications (« Coop XY est prêt », « Lea a rejoint la partie », messages) dans la fenêtre des
     // choix du jeu (menu_win_lu, coins réduits à 16 px), texte noir, en bas à droite de l'écran du haut,
-    // empilées vers le haut au-dessus de l'invite A ; chacune reste 5 s (1,5 s de plus par ligne).
+    // empilées vers le haut au-dessus de l'invite A ; chacune reste 3 s (1 s de plus par ligne) : le jeu
+    // tombe à 20 images/s tant qu'un dessin du plugin est à l'écran (mesuré sur le Mac le 02/12).
     static void Toasts(const Screen &s, const LocalLink::Snapshot &st, uint64_t now, int bottom)
     {
         static const Color kBlack(0, 0, 0);
-        static constexpr int kN = LocalLink::Snapshot::kToasts, kShowMs = 5000, kCorner = 16, kH = 32;
+        static constexpr int kN = LocalLink::Snapshot::kToasts, kShowMs = 3000, kCorner = 16, kH = 32;
         static uint32_t seen = 0;
         static uint64_t at[kN] = {};
         if (st.toastSeq != seen)
@@ -155,7 +156,7 @@ namespace Hud
                 line[n++] = st.toast[i].substr(a, b - a);
                 a = b + 1;
             }
-            if (n == 0 || now - at[i] >= (uint64_t)(kShowMs + 1500 * (n - 1)))
+            if (n == 0 || now - at[i] >= (uint64_t)(kShowMs + 1000 * (n - 1)))
                 continue;
             if (n > budget)
                 break;
@@ -229,10 +230,10 @@ namespace Hud
         else if (!PlaceBanner(s, st, now) && fresh)
             StatusLine(s, state.c_str(), true);
 
-        // L'ami est juste devant : invite de la touche A, en bas à droite, pendant 4 s seulement (même
+        // L'ami est juste devant : invite de la touche A, en bas à droite, pendant 3 s seulement (même
         // raison : elle restait à l'écran tant que les deux joueurs se faisaient face, à 20 images/s).
         // Elle revient quand on s'éloigne puis revient devant l'ami ; A ouvre le menu dans tous les cas.
-        static constexpr uint64_t kPromptMs = 4000;
+        static constexpr uint64_t kPromptMs = 3000;
         static bool wasNear = false;
         static uint64_t nearSince = 0;
         if (st.near && !wasNear)
