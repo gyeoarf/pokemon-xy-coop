@@ -21,7 +21,8 @@ async function page(b, st) {
   const b = await chromium.launch();
   // 1) dresseurs seuls, sans Soul Link en cours : un seul clic suffit
   let p = await page(b, {...base, soul:{actif:false}});
-  await p.click('#b-run'); await p.click('#seg-alea [data-v=identique]'); await p.click('[data-k=sauvages]'); await p.click('[data-k=dresseurs]');
+  await p.click('#b-run'); await p.click('#seg-alea [data-v=identique]'); assert(await p.evaluate(() => run.sauvages && run.dresseurs && run.starters && run.objets && run.ct && run.apprenants && run.talents && run.attaques && !run.legendes), "tout coché par défaut sauf légendaires");
+  for (const k of ["sauvages", "starters", "objets", "ct", "apprenants", "talents", "attaques"]) await p.click(`[data-k=${k}]`);
   assert(await p.isVisible('#l-megas') && !(await p.isVisible('#l-fixes')), "méga visible avec les dresseurs, légendaires fixes cachés sans starters");
   await p.click('#seg-megas [data-v=echange]');
   assert(await p.evaluate(() => run.paires) === "", "paires libres par défaut");

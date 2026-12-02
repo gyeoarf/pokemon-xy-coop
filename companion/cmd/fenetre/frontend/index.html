@@ -313,7 +313,7 @@ let arretConfirme = false; // « Arrêter » demande un second clic
 const icones = {}, demandees = new Set(); // icônes des Pokémon, lues dans le jeu du joueur
 let etat = null, soul = null, assistant = false, etape = 0, choisirEnCours = false;
 const ETAPES = ["pseudo", "azahar", "plugin", "jeu", "fin"];
-const run = { alea: "", sauvages: true, especes: "", dresseurs: false, starters: false, objets: false, ct: false, apprenants: false, talents: false, attaques: false, famille: false, fixes: "", megas: "", paires: "", legendes: false, doublons: true, dons: true };
+const run = { alea: "", sauvages: true, especes: "", dresseurs: true, starters: true, objets: true, ct: true, apprenants: true, talents: true, attaques: true, famille: false, fixes: "", megas: "", paires: "", legendes: false, doublons: true, dons: true };
 
 function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("vu"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("vu"), 3500); }
 async function appel(fn, ...args) { try { return await go()[fn](...args); } catch (e) { toast(String(e)); throw e; } }
