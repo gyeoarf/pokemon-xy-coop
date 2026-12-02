@@ -402,6 +402,7 @@ func (p *Player) Run(ctx context.Context) error {
 	}
 
 	cb := &p.client.CB
+	lastLost := "" // dernier message de coupure affiché (appels depuis la seule goroutine du client)
 	cb.OnConnected = func(w proto.Welcome) {
 		p.mu.Lock()
 		for _, pi := range w.Peers {
@@ -414,13 +415,18 @@ func (p *Player) Run(ctx context.Context) error {
 			}
 		}
 		p.mu.Unlock()
+		lastLost = ""
 		p.Log.Printf("connecté (%d joueur(s) déjà là)", len(w.Peers)-1)
 		p.helpOnce.Do(func() { p.Log.Printf("Discussion : tapez un message puis Entrée. Emotes et commandes : /aide") })
 		p.status()
 		p.resendMine()
 	}
 	cb.OnDisconnected = func(err error) {
-		p.Log.Printf("déconnecté : %v (nouvelle tentative...)", err)
+		// Phrase simple (pas l'erreur technique), une fois tant que rien ne change.
+		if msg := lostMessage(err); msg != lastLost {
+			lastLost = msg
+			p.Log.Printf("%s", msg)
+		}
 		if p.br != nil {
 			p.br.Send("GHOST -") // l'ami réapparaîtra dès la reconnexion
 		}
@@ -812,4 +818,13 @@ func teamState(team []proto.TeamMon) proto.State {
 		return proto.State{NoTeam: true}
 	}
 	return proto.State{Team: team}
+}
+
+// lostMessage : ce que le joueur lit quand la partie est coupée. L'hôte (« l'organisateur ») qui quitte
+// ferme son tunnel : la connexion n'aboutit plus (« dial »).
+func lostMessage(err error) string {
+	if err != nil && strings.Contains(err.Error(), "dial") {
+		return "L'organisateur a quitté la partie (ou sa connexion est coupée). Reconnexion automatique dès qu'il revient..."
+	}
+	return "Connexion à la partie perdue. Reconnexion automatique..."
 }
