@@ -56,7 +56,7 @@ type Options struct {
 	// propres identifiants (azrpc.FriendIDs) : ni position du joueur, ni équipe, ni combats, ni suiveur
 	// du joueur, ni Soul Link, que le pilote principal envoie déjà.
 	Friend int
-	Log            *log.Logger
+	Log    *log.Logger
 }
 
 type sample struct {
