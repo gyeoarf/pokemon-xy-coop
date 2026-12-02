@@ -34,8 +34,10 @@ namespace Hud
         snprintf(line, sizeof(line), "%s", text);
         int len = (int)strlen(line);
         int w = len * kCharW + 10, x = 400 - w - 4;
+        GameUi::Begin(s, x, 3, w, 14);
         GameUi::RoundRect(s, x, 3, w, 14, 5, Color(24, 32, 40));
-        s.DrawRect(x + 3, 7, 3, 6, ok ? Color::LimeGreen : Color::Orange); // témoin d'état
+        GameUi::FillRect(s, x + 3, 7, 3, 6, ok ? Color::LimeGreen : Color::Orange); // témoin d'état
+        GameUi::End();
         s.Draw(line, x + 8, 5, Color::White, Color(0, 0, 0, 0));
     }
 
@@ -75,6 +77,7 @@ namespace Hud
             outerLeft = a0 <= a1;
         }
         const int x0 = 120 - 128, half = 128;
+        GameUi::Begin(s, x0, dy, 2 * half, MenuLayout::kBannerH);
         GameUi::Blit(s, *panel, x0, dy, half, MenuLayout::kBannerH, 255, nullptr, !outerLeft, false);
         GameUi::Blit(s, *panel, x0 + half, dy, half, MenuLayout::kBannerH, 255, nullptr, outerLeft, false);
         if (st.topLine[1].empty())
@@ -84,6 +87,7 @@ namespace Hud
             GameUi::Text(s, st.topLine[0], 120, dy + 26, 1);
             GameUi::Text(s, st.topLine[1], 120, dy + 42, 1);
         }
+        GameUi::End();
         return true;
     }
 
@@ -103,14 +107,17 @@ namespace Hud
         int w = 16 + keyW + 6 + nw + 16;
         if (w < 2 * corner->w) w = 2 * corner->w;
         int x = 400 - w - 4, y = 240 - h - 4, cy = y + h / 2;
+        GameUi::Begin(s, x - 20, std::min(y, cy - 15), w + 20, std::max(h, 30));
         GameUi::Frame(s, *corner, nullptr, x, y, w, h);
         if (cursor) // list_menu : curseur 30 x 30 centré 5 px à gauche du bord de la fenêtre
             GameUi::Blit(s, *cursor, x - 20, cy - 15, 30, 30);
         int px = x + 16;
         GameUi::RoundRect(s, px, cy - keyW / 2, keyW, keyW, keyW / 2, kKey);
-        if (!GameUi::Text(s, st.uiText[LocalLink::Snapshot::kKeyA], px + keyW / 2, cy, 1))
-            s.Draw("A", px + keyW / 2 - 3, cy - 5, Color::White, Color(0, 0, 0, 0));
+        bool key = GameUi::Text(s, st.uiText[LocalLink::Snapshot::kKeyA], px + keyW / 2, cy, 1) > 0;
         GameUi::Text(s, name, px + keyW + 6, cy, 0, &kBlack);
+        GameUi::End();
+        if (!key)
+            s.Draw("A", px + keyW / 2 - 3, cy - 5, Color::White, Color(0, 0, 0, 0));
         return true;
     }
 
@@ -161,9 +168,11 @@ namespace Hud
             int w = tw + 2 * kCorner, h = kH + (n - 1) * 16;
             y -= h + 2;
             int x = 400 - w - 4;
+            GameUi::Begin(s, x, y, w, h);
             GameUi::Frame(s, *corner, nullptr, x, y, w, h, nullptr, kCorner);
             for (int k = 0; k < n; k++)
                 GameUi::Text(s, line[k], x + kCorner, y + 16 + 16 * k, 0, &kBlack);
+            GameUi::End();
         }
     }
 

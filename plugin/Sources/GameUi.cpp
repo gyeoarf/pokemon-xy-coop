@@ -1,4 +1,5 @@
 #include "GameUi.hpp"
+#include "FbCanvas.hpp"
 #include "LocalLink.hpp"
 #include <CTRPluginFramework.hpp>
 
@@ -6,15 +7,89 @@ using namespace CTRPluginFramework;
 
 namespace GameUi
 {
+    // Copie locale ouverte par Begin (une à la fois, sur un écran) : voir FbCanvas.hpp.
+    static FbCanvas s_cv;
+    static bool     s_cvTop = false;
+
+    bool Begin(const Screen &s, int x, int y, int w, int h)
+    {
+        static const int kBpp[5] = {4, 3, 2, 2, 2};
+        End();
+        int fmt = (int)s.Format & 7; // CTRPluginFramework garde aussi les bits hauts du registre
+        if (fmt > 4 || (int)s.BytesPerPixel != kBpp[fmt])
+            return false;
+        s_cvTop = s.IsTop;
+        return s_cv.Begin(reinterpret_cast<uint8_t *>(s.LeftFramebuffer), s.Stride, kBpp[fmt], fmt, s.IsTop ? 400 : 320,
+                          x, y, w, h);
+    }
+
+    void End(void)
+    {
+        s_cv.End();
+    }
+
+    static inline bool InCanvas(const Screen &s, int x, int y)
+    {
+        return s.IsTop == s_cvTop && s_cv.Contains(x, y);
+    }
+
+    static inline void Put(const Screen &s, int x, int y, const Color &c)
+    {
+        if (InCanvas(s, x, y))
+        {
+            FbColor f;
+            f.r = c.r; f.g = c.g; f.b = c.b; f.a = c.a;
+            s_cv.Put(x, y, f);
+        }
+        else
+            s.DrawPixel(x, y, c);
+    }
+
+    static inline Color Get(const Screen &s, int x, int y)
+    {
+        if (InCanvas(s, x, y))
+        {
+            FbColor f = s_cv.Get(x, y);
+            return Color(f.r, f.g, f.b);
+        }
+        Color c;
+        s.ReadPixel(x, y, c);
+        return c;
+    }
+
+    void FillRect(const Screen &s, int x, int y, int w, int h, const Color &c)
+    {
+        if (w <= 0 || h <= 0)
+            return;
+        bool in0 = InCanvas(s, x, y), in1 = InCanvas(s, x + w - 1, y + h - 1);
+        if (!s_cv.Active() || s.IsTop != s_cvTop)
+            s.DrawRect(x, y, w, h, c);
+        else if (in0 && in1)
+        {
+            FbColor f;
+            f.r = c.r; f.g = c.g; f.b = c.b; f.a = c.a;
+            s_cv.Fill(x, y, w, h, f);
+        }
+        else // à cheval sur le bord de la copie : pixel par pixel
+        {
+            const int maxX = s.IsTop ? 400 : 320;
+            for (int i = x < 0 ? 0 : x; i < x + w && i < maxX; i++)
+                for (int j = y < 0 ? 0 : y; j < y + h && j < 240; j++)
+                    Put(s, i, j, c);
+        }
+    }
+
     std::shared_ptr<const Image> Ui(const char *name)
     {
         return LocalLink::GetImage(std::string("ui:") + name);
     }
 
-    void Blit(const Screen &s, const Image &img, int x, int y, int w, int h, int alpha, const Color *tint,
-              bool flipX, bool flipY)
+    // Morceau (sx, sy, sw, sh) de img copié dans (x, y, w, h) : agrandi au plus proche, transparence,
+    // opacité globale, teinte et miroirs (dans le morceau).
+    static void BlitPart(const Screen &s, const Image &img, int sx0, int sy0, int sw, int sh, int x, int y, int w,
+                         int h, int alpha, const Color *tint, bool flipX, bool flipY)
     {
-        if (w <= 0 || h <= 0 || img.w <= 0 || img.h <= 0)
+        if (w <= 0 || h <= 0 || sw <= 0 || sh <= 0)
             return;
         const int maxX = s.IsTop ? 400 : 320, maxY = 240;
         for (int dy = 0; dy < h; dy++)
@@ -22,18 +97,18 @@ namespace GameUi
             int py = y + dy;
             if (py < 0 || py >= maxY)
                 continue;
-            int sy = dy * img.h / h;
+            int sy = dy * sh / h;
             if (flipY)
-                sy = img.h - 1 - sy;
+                sy = sh - 1 - sy;
             for (int dx = 0; dx < w; dx++)
             {
                 int px = x + dx;
                 if (px < 0 || px >= maxX)
                     continue;
-                int sx = dx * img.w / w;
+                int sx = dx * sw / w;
                 if (flipX)
-                    sx = img.w - 1 - sx;
-                const uint8_t *p = img.At(sx, sy);
+                    sx = sw - 1 - sx;
+                const uint8_t *p = img.At(sx0 + sx, sy0 + sy);
                 int a = p[3] * alpha / 255;
                 if (a == 0)
                     continue;
@@ -46,35 +121,29 @@ namespace GameUi
                 }
                 if (a < 255)
                 {
-                    Color bg;
-                    s.ReadPixel(px, py, bg);
+                    Color bg = Get(s, px, py);
                     r = (r * a + bg.r * (255 - a)) / 255;
                     g = (g * a + bg.g * (255 - a)) / 255;
                     b = (b * a + bg.b * (255 - a)) / 255;
                 }
-                s.DrawPixel(px, py, Color(r, g, b));
+                Put(s, px, py, Color(r, g, b));
             }
         }
+    }
+
+    void Blit(const Screen &s, const Image &img, int x, int y, int w, int h, int alpha, const Color *tint,
+              bool flipX, bool flipY)
+    {
+        if (img.w <= 0 || img.h <= 0)
+            return;
+        BlitPart(s, img, 0, 0, img.w, img.h, x, y, w, h, alpha, tint, flipX, flipY);
     }
 
     // Morceau (sx, sy, sw, sh) de img copié dans (x, y, w, h), étiré, miroirs possibles.
     static void Part(const Screen &s, const Image &img, int sx, int sy, int sw, int sh, int x, int y, int w, int h,
                      bool flipX, bool flipY)
     {
-        if (w <= 0 || h <= 0 || sw <= 0 || sh <= 0)
-            return;
-        Image sub;
-        sub.w = sw;
-        sub.h = sh;
-        sub.rgba.resize((size_t)sw * sh * 4);
-        for (int j = 0; j < sh; j++)
-            for (int i = 0; i < sw; i++)
-            {
-                const uint8_t *p = img.At(sx + i, sy + j);
-                uint8_t *q = &sub.rgba[((size_t)j * sw + i) * 4];
-                q[0] = p[0]; q[1] = p[1]; q[2] = p[2]; q[3] = p[3];
-            }
-        Blit(s, sub, x, y, w, h, 255, nullptr, flipX, flipY);
+        BlitPart(s, img, sx, sy, sw, sh, x, y, w, h, 255, nullptr, flipX, flipY);
     }
 
     void Frame(const Screen &s, const Image &lt, const Image *ld, int x, int y, int w, int h, const Image *c,
@@ -90,9 +159,7 @@ namespace GameUi
         if (c)
             Blit(s, *c, x + cw, y + ch, w - 2 * cw, h - 2 * ch);
         else if (in[3] > 0)
-            for (int j = y + ch; j < y + h - ch; j++)
-                for (int i = x + cw; i < x + w - cw; i++)
-                    s.DrawPixel(i, j, Color(in[0], in[1], in[2]));
+            FillRect(s, x + cw, y + ch, w - 2 * cw, h - 2 * ch, Color(in[0], in[1], in[2]));
         // Coins.
         Blit(s, lt, x, y, cw, ch);
         Blit(s, lt, x + w - cw, y, cw, ch, 255, nullptr, true, false);
@@ -128,19 +195,19 @@ namespace GameUi
     {
         if (2 * r > w) r = w / 2;
         if (2 * r > h) r = h / 2;
-        s.DrawRect(x + r, y, w - 2 * r, h, c);
-        s.DrawRect(x, y + r, r, h - 2 * r, c);
-        s.DrawRect(x + w - r, y + r, r, h - 2 * r, c);
+        FillRect(s, x + r, y, w - 2 * r, h, c);
+        FillRect(s, x, y + r, r, h - 2 * r, c);
+        FillRect(s, x + w - r, y + r, r, h - 2 * r, c);
         for (int dy = 0; dy < r; dy++)
             for (int dx = 0; dx < r; dx++)
             {
                 int ex = r - dx - 1, ey = r - dy - 1; // distance au centre du coin
                 if (ex * ex + ey * ey > r * r)
                     continue;
-                s.DrawPixel(x + dx, y + dy, c);
-                s.DrawPixel(x + w - 1 - dx, y + dy, c);
-                s.DrawPixel(x + dx, y + h - 1 - dy, c);
-                s.DrawPixel(x + w - 1 - dx, y + h - 1 - dy, c);
+                Put(s, x + dx, y + dy, c);
+                Put(s, x + w - 1 - dx, y + dy, c);
+                Put(s, x + dx, y + h - 1 - dy, c);
+                Put(s, x + w - 1 - dx, y + h - 1 - dy, c);
             }
     }
 }

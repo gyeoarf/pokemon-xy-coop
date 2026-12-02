@@ -9,6 +9,15 @@ namespace CTRPluginFramework { class Screen; struct Color; }
 
 namespace GameUi
 {
+    // Copie locale de (x, y, w, h) sur cet écran (voir FbCanvas.hpp) : jusqu'à End, les dessins de GameUi
+    // dans ce rectangle vont dans la copie, End la recopie d'un coup (bien moins d'accès lents à l'écran
+    // dans Azahar). Faux si impossible : on dessine alors directement, comme avant. Les dessins de
+    // CTRPluginFramework (s.Draw, s.DrawRect…) dans le rectangle se font après End, sinon ils sont effacés.
+    bool Begin(const CTRPluginFramework::Screen &s, int x, int y, int w, int h);
+    void End(void);
+    // Rectangle plein (par la copie si elle est ouverte).
+    void FillRect(const CTRPluginFramework::Screen &s, int x, int y, int w, int h,
+                  const CTRPluginFramework::Color &c);
     // Image d'interface du jeu « ui:<nom> », nulle si le compagnon ne l'a pas (jeu non donné).
     std::shared_ptr<const Image> Ui(const char *name);
     // Copie img dans (x, y, w, h) (agrandie au plus proche), transparence, opacité globale, teinte
