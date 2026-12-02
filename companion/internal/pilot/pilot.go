@@ -594,6 +594,11 @@ func run(ctx context.Context, o Options) error {
 					}
 				}
 			}
+			if free, err := wr.MapHeapLargest(); err == nil {
+				trace.Printf("carte chargée : zone %d, place libre de la carte %d Ko", z, free>>10)
+			} else {
+				trace.Printf("carte chargée : zone %d, place libre illisible (%v)", z, err)
+			}
 			switch {
 			case haveGhost:
 				lg.Printf("carte chargée : joueur en %d, fantôme = emplacement %d (modèle %d)", player.Index, ghost.Index, ghost.Model)
@@ -710,6 +715,16 @@ func run(ctx context.Context, o Options) error {
 						lg.Printf("Pokémon qui suit : table des modèles illisible : %v", err)
 					} else if !fits {
 						why := fmt.Sprintf("modèle %04X pas chargé : plus assez de mémoire sur cette carte (%d Ko déjà pris) ; il reviendra après un changement de zone", want, used>>10)
+						if why != memWhy {
+							memWhy = why
+							lg.Printf("Pokémon qui suit : %s", why)
+						}
+					}
+				}
+				if _, conv := o.FollowerCost[want]; fits && conv && needsLoad(wr, want) {
+					if ok, known, free := heapRoom(wr, o.FollowerCost[want]+followerSlack); known && !ok {
+						fits, folFails = false, 3
+						why := fmt.Sprintf("modèle %04X pas chargé : plus assez de place sur cette carte (%d Ko libres) ; il reviendra après un changement de zone", want, free>>10)
 						if why != memWhy {
 							memWhy = why
 							lg.Printf("Pokémon qui suit : %s", why)
@@ -880,9 +895,14 @@ func run(ctx context.Context, o Options) error {
 					}
 					var g azrpc.Slot
 					var err error
-					if outfit && ffolLoadedHere && !bothOK {
-						err = errors.New("pas assez de mémoire sur cette carte avec le Pokémon qui suit l'ami")
-					} else {
+					if outfit && !bothOK {
+						if ok, known, free := heapRoom(wr, outfitHeapNeed); known && !ok {
+							err = fmt.Errorf("pas assez de mémoire sur cette carte pour sa tenue (%d Ko libres)", free>>10)
+						} else if !known && ffolLoadedHere {
+							err = errors.New("pas assez de mémoire sur cette carte avec le Pokémon qui suit l'ami")
+						}
+					}
+					if err == nil {
 						g, err = spawnLook(player, st.Zone, fm, fl)
 					}
 					if err == nil && outfit {
@@ -1092,20 +1112,11 @@ func run(ctx context.Context, o Options) error {
 					haveFFol, ffolAnim = false, 0
 				}
 				_, converted := o.FollowerCost[want]
-				if outfitHere && converted && !bothOK && !haveFFol {
-					if ffolFails < 3 {
-						ffolFails = 3 // pas d'essai sur cette carte : la tenue de l'ami prend la place
-						trace.Printf("suiveur de l'ami %04X pas chargé : tenue de l'autre sexe déjà sur la carte", want)
-					}
-				}
 				if !haveFFol && created && visible && !onFiches && want != 0 && o.FieldModels[want] != nil && ffolFails < 3 &&
 					!hideAnims[fanim] && time.Since(mapSince) > 700*time.Millisecond && time.Since(ffolTry) > 5*time.Second &&
 					time.Since(folTry) > time.Second && wr.Calm(player) == nil {
 					// Jamais dans la même seconde que le nôtre (un chargement à la fois).
 					ffolTry = time.Now()
-					if converted {
-						ffolLoadedHere = true // chargé (ou demandé) : reste en mémoire jusqu’au changement de carte
-					}
 					followerMu.Lock()
 					fits, at := true, -1
 					if _, c := o.FollowerCost[want]; c {
@@ -1124,6 +1135,16 @@ func run(ctx context.Context, o Options) error {
 							send(fmt.Sprintf("FFOLMEM %d", fm.Species)) // le joueur est prévenu en jeu
 							lg.Printf("Pokémon qui suit l'ami : modèle %04X pas chargé : plus assez de mémoire sur cette carte (%d Ko déjà pris par les modèles convertis, limite %d Ko) ; il reviendra après un changement de zone", want, used>>10, budget>>10)
 						}
+					}
+					if fits && converted && !bothOK && needsLoad(wr, want) {
+						ok, known, free := heapRoom(wr, o.FollowerCost[want]+followerSlack)
+						if known && !ok || !known && outfitHere {
+							fits, ffolFails = false, 3 // pas d'autre essai sur cette carte, sans bruit
+							trace.Printf("suiveur de l'ami %04X pas chargé : place de la carte %d Ko (connue %v), tenue de l'autre sexe %v", want, free>>10, known, outfitHere)
+						}
+					}
+					if fits && converted {
+						ffolLoadedHere = true // reste en mémoire jusqu'au changement de carte
 					}
 					if fits {
 						var f azrpc.Slot
@@ -1269,4 +1290,29 @@ func applyRestore(rd *azrpc.Client, mons []azrpc.Mon, mu *sync.Mutex, restore ma
 		}
 	}
 	return mons
+}
+
+// Place dans le tas de la carte (mesures du Mac du 02/12) : tenue d'un ami de l'autre sexe 2513 Ko ; un
+// suiveur converti, son poids plus environ 30 Ko. Le jeu se fige si un modèle dépasse le plus grand bloc
+// libre. Marges : la tenue a tenu avec 220 Ko restants (Neuvartault, essais du Mac) ; les suiveurs,
+// chargés après, gardent 256 Ko pour ce que le jeu charge lui-même.
+const (
+	outfitHeapNeed = 2513<<10 + 128<<10
+	followerSlack  = 30<<10 + 256<<10
+)
+
+// heapRoom : vrai si le tas de la carte a un bloc libre d'au moins need octets ; known faux si le tas
+// est illisible (on garde alors la règle simple : jamais tenue de l'autre sexe et suiveur de l'ami).
+func heapRoom(wr *azrpc.Client, need int) (ok, known bool, free int) {
+	free, err := wr.MapHeapLargest()
+	if err != nil {
+		return false, false, 0
+	}
+	return free >= need, true, free
+}
+
+// needsLoad : le modèle devra être chargé (pas déjà en mémoire sur cette carte).
+func needsLoad(wr *azrpc.Client, model uint16) bool {
+	res, err := wr.ResidentModels()
+	return err != nil || !res[model]
 }
