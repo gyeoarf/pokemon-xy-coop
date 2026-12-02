@@ -476,11 +476,13 @@ func (l *lockedBuf) String() string {
 // waitTeams attend que chaque joueur ait reçu son équipe de son plugin.
 func waitTeams(t *testing.T, ps ...*Player) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for _, p := range ps {
 		for {
 			p.mu.Lock()
-			ok := p.myTeam != nil
+			// À plusieurs : chacun doit aussi connaître l'équipe de l'autre (CI lente du 02/12 : le run
+			// créé chez Léa avant l'arrivée de l'équipe de Tom ne liait pas son Feunnec).
+			ok := p.myTeam != nil && (len(ps) < 2 || p.friendMons != nil)
 			p.mu.Unlock()
 			if ok {
 				break
