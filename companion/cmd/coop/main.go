@@ -302,7 +302,6 @@ func (o pilotOpts) start(ctx context.Context, bridge bool, link string) func(con
 		}
 		po := pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, FieldModels: models, FollowerForms: forms, FollowerCost: costs, FollowerBudget: budget, FollowerRelease: os.Getenv("COOP_SUIVEUR_LIBERER") == "1", Log: lg}
 		shared = po
-		shared.OppositeSex = false // amis en plus : tenue de l'autre sexe pas encore essayée à plusieurs
 		close(ready)
 		if err := pilot.Run(ctx, po); err != nil && ctx.Err() == nil {
 			lg.Printf("pilote arrêté : %v", err)

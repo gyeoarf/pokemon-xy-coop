@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 )
 
@@ -32,6 +33,18 @@ const (
 	outfitEntrySize = 16
 	outfitLoaded    = 3
 )
+
+// À 3 ou 4 joueurs, tous les pilotes partagent le jeu : une seule tenue d'ami (mode complet) par carte.
+// outfitHead garde l'en-tête de la tenue d'ami demandée ; elle est libre dès que le jeu ne l'a plus dans
+// sa table (changement de carte). Deux amis à l'apparence identique partagent la même tenue.
+var (
+	outfitMu   sync.Mutex
+	outfitHead []byte
+)
+
+// ErrOutfitTaken : la place de tenue d'ami de cette carte est prise par un autre ami (repli sur la
+// tenue du joueur local, comme avant).
+var ErrOutfitTaken = errors.New("une seule tenue d'ami de l'autre sexe par carte : déjà prise par un autre ami")
 
 // OutfitTimeout : délai maximal de chargement d'une tenue demandée.
 var OutfitTimeout = 5 * time.Second
@@ -154,32 +167,29 @@ func (c *Client) SpawnGhostOutfit(player Slot, zone uint16, model uint16, look [
 	if err != nil || !ok {
 		return g, errors.New("modèle de l'ami impossible à charger ici")
 	}
+	outfitMu.Lock()
+	if outfitHead != nil && !bytes.Equal(outfitHead, l[:lookHead]) {
+		other, err := c.outfitState(rm, outfitHead)
+		if err != nil {
+			outfitMu.Unlock()
+			return g, err
+		}
+		if other != 0 { // tenue d'un autre ami encore dans la table de cette carte
+			outfitMu.Unlock()
+			return g, ErrOutfitTaken
+		}
+	}
+	outfitHead = append([]byte{}, l[:lookHead]...)
 	st, err := c.outfitState(rm, l)
+	if err == nil && st != outfitLoaded {
+		err = c.requestOutfit(rm, l, &st)
+	}
+	outfitMu.Unlock()
 	if err != nil {
 		return g, err
 	}
 	if st != outfitLoaded {
-		p, err := c.writeLook(l)
-		if err != nil {
-			return g, err
-		}
-		_, err = c.Call(fnOutfitRequest, rm, p)
-		if rerr := c.restoreLook(); err == nil {
-			err = rerr
-		}
-		if err != nil {
-			return g, err
-		}
-		deadline := time.Now().Add(OutfitTimeout)
-		for st != outfitLoaded && time.Now().Before(deadline) {
-			time.Sleep(100 * time.Millisecond)
-			if st, err = c.outfitState(rm, l); err != nil {
-				return g, err
-			}
-		}
-		if st != outfitLoaded {
-			return g, fmt.Errorf("tenue de l'ami non chargée en %v (état %d)", OutfitTimeout, st)
-		}
+		return g, fmt.Errorf("tenue de l'ami non chargée en %v (état %d)", OutfitTimeout, st)
 	}
 	p, err := c.writeLook(l)
 	if err != nil {
@@ -207,6 +217,29 @@ func (c *Client) SpawnGhostOutfit(player Slot, zone uint16, model uint16, look [
 	c.DropForeignGhostSlots(player)
 	c.ReleaseOutfit(model, look)
 	return g, errors.New("le jeu n'a pas construit le personnage de l'ami malgré sa tenue chargée")
+}
+
+// requestOutfit demande la tenue au jeu et attend qu'elle soit chargée (état final dans *st).
+func (c *Client) requestOutfit(rm uint32, l []byte, st *byte) error {
+	p, err := c.writeLook(l)
+	if err != nil {
+		return err
+	}
+	_, err = c.Call(fnOutfitRequest, rm, p)
+	if rerr := c.restoreLook(); err == nil {
+		err = rerr
+	}
+	if err != nil {
+		return err
+	}
+	deadline := time.Now().Add(OutfitTimeout)
+	for *st != outfitLoaded && time.Now().Before(deadline) {
+		time.Sleep(100 * time.Millisecond)
+		if *st, err = c.outfitState(rm, l); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ReleaseOutfit rend au jeu une tenue demandée par SpawnGhostOutfit (après avoir libéré l'emplacement).
