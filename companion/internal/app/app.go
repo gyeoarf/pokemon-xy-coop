@@ -451,6 +451,23 @@ func (p *Player) Run(ctx context.Context) error {
 	lastLost := ""  // dernier message de coupure affiché (appels depuis la seule goroutine du client)
 	lastRefus := "" // dernier refus de l'hôte affiché
 	cb.OnConnected = func(w proto.Welcome) {
+		// Revenu après une coupure : ceux qui sont partis pendant ce temps n'ont pas pu nous le dire.
+		// Sans ça, un ami parti resterait l'ami affiché pour toujours et les autres ne seraient plus montrés.
+		here := map[string]bool{}
+		for _, pi := range w.Peers {
+			here[pi.PeerID] = true
+		}
+		p.mu.Lock()
+		var gone []proto.PeerInfo
+		for gid := range p.present {
+			if !here[gid] {
+				gone = append(gone, proto.PeerInfo{PeerID: gid, Name: p.names[gid]})
+			}
+		}
+		p.mu.Unlock()
+		for _, pi := range gone {
+			cb.OnPeerLeave(pi)
+		}
 		p.mu.Lock()
 		for _, pi := range w.Peers {
 			p.names[pi.PeerID] = pi.Name
