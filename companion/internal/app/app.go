@@ -361,6 +361,8 @@ func (p *Player) Run(ctx context.Context) error {
 				if len(args) >= 1 {
 					p.soulBattleEnd(args[0])
 				}
+			case "LOOPPROBE": // LOOPPROBE <état> <tours> <tours occupés> <code> : essai du crochet de boucle
+				p.Log.Printf("crochet de boucle du plugin : %s", strings.Join(args, " "))
 			case "SLREFUSED": // SLREFUSED <ec> : le plugin a refusé un soin (détours du Soul Link)
 				if len(args) >= 1 {
 					p.soulRefused(args[0])
@@ -724,6 +726,9 @@ func (p *Player) replayToLocal() {
 	p.sl.mu.Unlock()
 	if guard != "" && guard != "SLGUARD" { // plugin relancé : il a oublié la liste
 		p.br.Send(guard)
+	}
+	if os.Getenv("COOP_CROCHET_ESSAI") == "1" { // essai du crochet de boucle du plugin (plan « ami dans le plugin »)
+		p.br.Send("LOOPPROBE")
 	}
 	if look != nil {
 		p.br.Send(look.GhostLookLine())

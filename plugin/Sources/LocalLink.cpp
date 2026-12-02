@@ -2,6 +2,7 @@
 #include "MiniSoc.hpp"
 #include "Log.hpp"
 #include "SoulGuard.hpp"
+#include "LoopProbe.hpp"
 #include <CTRPluginFramework.hpp>
 #include <cstdio>
 #include <cstdlib>
@@ -85,6 +86,11 @@ namespace LocalLink
         if (strncmp(line, "SLGUARD", 7) == 0 && (line[7] == 0 || line[7] == ' '))
         {
             SoulGuard::SetList(line + 7); // Soul Link : Pokémon tenus à l'écart (détours du jeu)
+            return;
+        }
+        if (strcmp(line, "LOOPPROBE") == 0) // essai du crochet de boucle (COOP_CROCHET_ESSAI=1)
+        {
+            LoopProbe::Enable();
             return;
         }
         if (line[0] == 'I' && line[1] == 'M' && line[2] == 'G')
@@ -194,6 +200,9 @@ namespace LocalLink
                 char ping[32];
                 snprintf(ping, sizeof(ping), "PING %lu\n", (unsigned long)++pingSeq);
                 if (MiniSoc::Send(fd, ping, strlen(ping)) < 0) { SetError("send", 0); break; }
+                char probe[80];
+                if ((pingSeq % 5) == 0 && LoopProbe::Line(probe, sizeof(probe)))
+                    MiniSoc::Send(fd, probe, strlen(probe));
             }
 
             // 3) file d'envoi (et soins refusés par les détours du Soul Link)
