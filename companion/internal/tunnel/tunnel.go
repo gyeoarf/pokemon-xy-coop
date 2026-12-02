@@ -12,6 +12,7 @@ import (
 	"bufio"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -32,15 +33,93 @@ import (
 var urlRe = regexp.MustCompile(`https://[a-z0-9-]+\.trycloudflare\.com`)
 
 type Tunnel struct {
-	URL string // https://xxxx.trycloudflare.com
-	cmd *exec.Cmd
+	URL     string // https://xxxx.trycloudflare.com
+	Reused  bool   // lien d'avant une relance (coop arrêté net, cloudflared resté ouvert)
+	cmd     *exec.Cmd
+	adopted *os.Process // cloudflared repris d'un lancement précédent
+	state   string      // fichier qui note le tunnel ouvert (repris après un arrêt net de coop)
 }
 
+// Close ferme le tunnel (arrêt normal de coop) : le lien ne sera pas repris.
 func (t *Tunnel) Close() {
 	if t.cmd != nil && t.cmd.Process != nil {
 		t.cmd.Process.Kill()
 		t.cmd.Wait()
 	}
+	if t.adopted != nil {
+		t.adopted.Kill()
+	}
+	if t.state != "" {
+		os.Remove(t.state)
+	}
+}
+
+// Un coop arrêté net (plantage, fenêtre tuée, gel suivi d'un « Forcer à quitter ») laisse son
+// cloudflared ouvert : le lien répond encore (HTTP 502 tant que le serveur local est fermé). Au
+// lancement suivant sur le même port, le compagnon le reprend s'il mène bien à son nouveau serveur :
+// les amis, qui réessaient l'ancien lien, reviennent seuls, sans recoller de nouveau lien.
+type savedTunnel struct {
+	PID   int    `json:"pid"`
+	URL   string `json:"url"`
+	Local string `json:"local"`
+}
+
+func statePath(localURL string) string {
+	name := strings.NewReplacer(":", "-", "/", "-", ".", "-").Replace(strings.TrimPrefix(localURL, "http://"))
+	return filepath.Join(cacheDir(), "tunnel-"+name+".json")
+}
+
+func saveState(path string, st savedTunnel) {
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	if b, err := json.Marshal(st); err == nil {
+		os.WriteFile(path, b, 0o644)
+	}
+}
+
+// reuse reprend le tunnel d'un lancement précédent arrêté net, s'il mène à notre serveur (déjà à
+// l'écoute sur localURL). nil sinon.
+func reuse(ctx context.Context, logger *log.Logger, localURL string) *Tunnel {
+	path := statePath(localURL)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var st savedTunnel
+	if json.Unmarshal(b, &st) != nil || st.Local != localURL || !urlRe.MatchString(st.URL) || st.PID <= 0 {
+		os.Remove(path)
+		return nil
+	}
+	if !answersHub(ctx, st.URL, 3) {
+		os.Remove(path) // tunnel mort (ou machine redémarrée) : nouveau lien
+		return nil
+	}
+	pr, _ := os.FindProcess(st.PID)
+	logger.Printf("lien d'avant la relance encore ouvert : repris (vos amis reviennent seuls)")
+	return &Tunnel{URL: st.URL, Reused: true, adopted: pr, state: path}
+}
+
+// answersHub : le lien public mène-t-il à un serveur du mod (réponse de /healthz) ? tries essais.
+func answersHub(ctx context.Context, publicURL string, tries int) bool {
+	client := netx.HTTPClient(5 * time.Second)
+	for i := 0; i < tries; i++ {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return false
+			case <-time.After(2 * time.Second):
+			}
+		}
+		resp, err := client.Get(publicURL + "/healthz")
+		if err != nil {
+			continue
+		}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
+		resp.Body.Close()
+		if resp.StatusCode == 200 && strings.Contains(string(body), "pokemon-xy-coop hub ok") {
+			return true
+		}
+	}
+	return false
 }
 
 func exeName() string {
@@ -161,6 +240,9 @@ func Ensure(logger *log.Logger) (string, error) {
 
 // Start lance le tunnel vers localURL (ex. http://127.0.0.1:47800) et attend le lien public.
 func Start(ctx context.Context, logger *log.Logger, localURL string) (*Tunnel, error) {
+	if t := reuse(ctx, logger, localURL); t != nil {
+		return t, nil
+	}
 	bin, err := Ensure(logger)
 	if err != nil {
 		return nil, err
@@ -175,7 +257,7 @@ func Start(ctx context.Context, logger *log.Logger, localURL string) (*Tunnel, e
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	t := &Tunnel{cmd: cmd}
+	t := &Tunnel{cmd: cmd, state: statePath(localURL)}
 	found := make(chan string, 1)
 	registered := make(chan struct{}, 1)
 	go func() {
@@ -214,6 +296,7 @@ func Start(ctx context.Context, logger *log.Logger, localURL string) (*Tunnel, e
 	case <-time.After(30 * time.Second):
 		logger.Printf("attention : connexion du tunnel non confirmée, on continue")
 	}
+	saveState(t.state, savedTunnel{PID: cmd.Process.Pid, URL: t.URL, Local: localURL})
 	return t, nil
 }
 
