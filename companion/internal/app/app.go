@@ -26,6 +26,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/peer"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/soullink"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/trace"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
@@ -62,6 +63,7 @@ func peerIDIn(dir string) string {
 }
 
 type Player struct {
+	probeSaid  string    // dernier état du crochet de boucle du plugin écrit dans le journal
 	started    time.Time // lancement : un run Soul Link plus ancien attend d'être repris (fenêtre)
 	Name       string
 	URL        string
@@ -371,8 +373,21 @@ func (p *Player) Run(ctx context.Context) error {
 				if len(args) >= 1 {
 					p.soulBattleEnd(args[0])
 				}
-			case "LOOPPROBE": // LOOPPROBE <état> <tours> <tours occupés> <code> : essai du crochet de boucle
-				p.Log.Printf("crochet de boucle du plugin : %s", strings.Join(args, " "))
+			case "LOOPPROBE": // LOOPPROBE <état> <tours> <tours occupés> <code> [<porte> <chargements> ...]
+				// Toutes les 5 s : dans le journal au premier relevé et quand l'état ou le nombre de
+				// chargements change, sinon seulement dans les traces.
+				key := ""
+				if len(args) >= 7 {
+					key = args[0] + " " + args[5] + " " + args[6]
+				} else if len(args) >= 1 {
+					key = args[0]
+				}
+				if key != p.probeSaid {
+					p.probeSaid = key
+					p.Log.Printf("crochet de boucle du plugin : %s", strings.Join(args, " "))
+				} else {
+					trace.Printf("crochet de boucle du plugin : %s", strings.Join(args, " "))
+				}
 			case "SLREFUSED": // SLREFUSED <ec> : le plugin a refusé un soin (détours du Soul Link)
 				if len(args) >= 1 {
 					p.soulRefused(args[0])
@@ -766,7 +781,9 @@ func (p *Player) replayToLocal() {
 	if guard != "" && guard != "SLGUARD" { // plugin relancé : il a oublié la liste
 		p.br.Send(guard)
 	}
-	if os.Getenv("COOP_CROCHET_ESSAI") == "1" { // essai du crochet de boucle du plugin (plan « ami dans le plugin »)
+	if os.Getenv("COOP_PORTE_PLUGIN") == "1" { // porte d'appel tenue par le plugin (étape 3a, essai)
+		p.br.Send("PORTE")
+	} else if os.Getenv("COOP_CROCHET_ESSAI") == "1" { // essai du crochet de boucle du plugin (plan « ami dans le plugin »)
 		p.br.Send("LOOPPROBE")
 	}
 	if look != nil {

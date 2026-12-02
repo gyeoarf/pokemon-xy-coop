@@ -2,6 +2,10 @@
 @ Assemblée avec : llvm-mc -triple=armv6k-none-eabi -filetype=obj porte-appel.s, puis llvm-objcopy -O binary.
 @ Boîte en 0x53BF80 : +0 drapeau (1 appeler, 3 appeler si le jeu est libre, 2 en cours, 4 refusé, 0 fait),
 @ +4 fonction, +8..+0x14 r0-r3, +0x18 résultat, +0x1C compteur des tours de boucle, +0x20 cible d'origine.
+@ Porte tenue par le plugin (COOP_PORTE_PLUGIN=1, plugin/Sources/LoopProbe.cpp) : même boîte, site laissé
+@ d'origine ; le plugin écrit +0x24 « PLUG » (0x47554C50), +0x28 adresse de sa place de création,
+@ +0x2C raison du dernier refus (1 processus, 2 main retirée, 3 carte chargée depuis moins de 120 tours).
+@ Rien n'est écrit au-delà de +0x2F (0x53BFB0 et plus ne sont pas libres).
 .arm
 .org 0
 cave:

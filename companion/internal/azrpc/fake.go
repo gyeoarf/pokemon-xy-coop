@@ -30,6 +30,11 @@ type Fake struct {
 	Period  time.Duration
 	// NoGate : simule une version du jeu sans la porte d'appel (le pilote emprunte alors un PNJ).
 	NoGate bool
+	// PluginGate : le plugin tient la porte (COOP_PORTE_PLUGIN=1) : il s'annonce dans la boîte, prête
+	// sa place (fakePlugScratch) et exécute les appels quand la porte du compagnon n'est pas posée.
+	PluginGate  bool
+	loadRecent  bool // carte chargée il y a moins de 2 s (refus du plugin, raison 3)
+	PluginCalls int  // appels exécutés par la porte du plugin
 	// NoBalls : sac sans Poké Ball (début de partie, avant le tuto de capture).
 	NoBalls bool
 	// ZoneFull : les données de la zone occupent aussi la place lointaine (scratchFar) : spawn doit
@@ -225,6 +230,16 @@ func (f *Fake) SetBusy(v bool) {
 	f.write(busyFlag, []byte{b})
 }
 
+// fakePlugScratch : place prêtée par le plugin simulé (mémoire du plugin, 0x07000000 et plus).
+const fakePlugScratch = 0x07123400
+
+// SetLoadRecent : carte chargée il y a moins de 2 s (la porte du plugin refuse les créations).
+func (f *Fake) SetLoadRecent(v bool) {
+	f.mu.Lock()
+	f.loadRecent = v
+	f.mu.Unlock()
+}
+
 // zoneScript : octets simulés des données de zone que spawn emprunte (tout sauf des zéros).
 var zoneScript = bytes.Repeat([]byte{0x5A, 0xA5, 0x13, 0x37}, 0x90/4)
 
@@ -279,7 +294,13 @@ func (f *Fake) frame() {
 	if f.frozen {
 		return
 	}
-	if le.Uint32(f.read(gateSite, 4)) != gateNewBL {
+	site := le.Uint32(f.read(gateSite, 4))
+	if f.PluginGate {
+		f.w32(gateMbox+plugOffset, plugMagic)
+		f.w32(gateMbox+plugOffset+4, fakePlugScratch)
+	}
+	byPlugin := f.PluginGate && site == gateOrigBL
+	if site != gateNewBL && !byPlugin {
 		return
 	}
 	f.w32(gateMbox+0x1C, le.Uint32(f.read(gateMbox+0x1C, 4))+1) // compteur des tours de boucle
@@ -291,8 +312,17 @@ func (f *Fake) frame() {
 			f.w32(gateMbox, 4)
 			return
 		}
+		if byPlugin && f.loadRecent {
+			f.Refused++
+			f.w32(gateMbox+0x2C, 3)
+			f.w32(gateMbox, 4)
+			return
+		}
 	default:
 		return
+	}
+	if byPlugin {
+		f.PluginCalls++
 	}
 	mb := f.read(gateMbox, 24)
 	fn, r0, r1, r3 := le.Uint32(mb[4:]), le.Uint32(mb[8:]), le.Uint32(mb[12:]), le.Uint32(mb[20:])

@@ -11,6 +11,7 @@ import (
 // principale du jeu, ajoute 1 à Frames (+0x1C) ; pendant un appel, Flag vaut 2 (1 = demandé, 0 = rien).
 type GateState struct {
 	Installed bool
+	Plugin    bool // porte tenue par le plugin (COOP_PORTE_PLUGIN=1)
 	Flag, Fn  uint32
 	Args      [4]uint32
 	Result    uint32
@@ -24,7 +25,19 @@ func (c *Client) Gate() (GateState, error) {
 	if err != nil {
 		return g, err
 	}
-	if u32(w) != gateNewBL {
+	switch u32(w) {
+	case gateNewBL:
+	case gateOrigBL:
+		// Porte du plugin : site d'origine, annonce du plugin dans la boîte.
+		m, err := c.Read(gateMbox+plugOffset, 4)
+		if err != nil {
+			return g, err
+		}
+		if u32(m) != plugMagic {
+			return g, nil
+		}
+		g.Plugin = true
+	default:
 		return g, nil
 	}
 	r, err := c.Read(gateMbox, 32)
@@ -68,6 +81,9 @@ func (c *Client) Snapshot() string {
 	} else if !g.Installed {
 		p("porte d'appel : pas posée")
 	} else {
+		if g.Plugin {
+			p("porte d'appel tenue par le plugin")
+		}
 		p("porte d'appel : drapeau %d (2 = jeu DANS un appel du mod), fonction %s (%08X, %08X, %08X, %08X), résultat %08X, compteur d'images %d",
 			g.Flag, FnName(g.Fn), g.Args[0], g.Args[1], g.Args[2], g.Args[3], g.Result, g.Frames)
 	}
@@ -83,8 +99,12 @@ func (c *Client) Snapshot() string {
 	if m, err := c.BattleMode(); err == nil {
 		p("mode combat : %04X", m)
 	}
-	if d, err := c.Read(scratchFar, scratchSize); err == nil {
-		p("place empruntée %08X : %x", uint32(scratchFar), d)
+	at := uint32(scratchFar)
+	if pl := plugScratch.Load(); pl != 0 {
+		at = pl
+	}
+	if d, err := c.Read(at, scratchSize); err == nil {
+		p("place empruntée %08X : %x", at, d)
 	}
 	if d, err := c.Read(gateMbox, 0x70); err == nil {
 		p("boîte de la porte : %x", d)

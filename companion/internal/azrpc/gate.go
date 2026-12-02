@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/trace"
 	"math"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -47,6 +48,23 @@ const (
 // RPC, peut dater de plusieurs images quand le jeu va vite (amis à 400 %, 02/12) : le jeu revérifie.
 const gateCode = "1f502de974c09fe500009ce5010050e30800000a030050e31200001a60109fe5002091e50c30d1e5032092e10400a01300008c150b00001a0200a0e300008ce504409ce508009ce50c109ce510209ce514309ce534ff2fe120c09fe518008ce50000a0e300008ce51c009ce5010080e21c008ce51f50bde800c09fe520f09ce580bf53001c70c608"
 
+// Porte tenue par le plugin (plan « ami dans le plugin », étape 3a, COOP_PORTE_PLUGIN=1) : le plugin,
+// prévenu par la ligne PORTE, détourne lui-même la fonction de boucle et celle du chargement de carte.
+// Il écrit dans la boîte, à chaque tour, plugMagic en +0x24 et l'adresse d'une place à lui en +0x28
+// (+0x2C raison du dernier refus : 1 processus, 2 main retirée, 3 carte chargée il y a moins de 2 s ;
+// rien au-delà de +0x2F). Il n'exécute les appels que si la porte du
+// compagnon n'est pas posée (site d'origine) : InstallGate la retire quand le plugin est prêt.
+const (
+	plugMagic  = 0x47554C50
+	plugOffset = 0x24
+)
+
+// PluginGateWanted : essai de la porte du plugin (coupé par défaut tant qu'il n'est pas vu marcher).
+var PluginGateWanted = os.Getenv("COOP_PORTE_PLUGIN") == "1"
+
+// plugScratch : place prêtée par le plugin pour les créations (0 = place empruntée dans la zone).
+var plugScratch atomic.Uint32
+
 // IsVersion10 dit si le code du jeu lancé est celui de X/Y 1.0 (porte d'appel posée ou code d'origine).
 // Faux pour la mise à jour 1.5, dont le code n'est pas au même endroit.
 func (c *Client) IsVersion10() (bool, error) {
@@ -68,6 +86,14 @@ func (c *Client) InstallGate() error {
 	w, err := c.Read(gateSite, 4)
 	if err != nil {
 		return err
+	}
+	if PluginGateWanted {
+		if ok, err := c.usePluginGate(u32(w)); ok || err != nil {
+			return err
+		}
+	}
+	if plugScratch.Swap(0) != 0 {
+		trace.Printf("%s : porte du plugin absente, retour à la porte du compagnon", c.tag())
 	}
 	code, _ := hex.DecodeString(gateCode)
 	switch u32(w) {
@@ -104,6 +130,72 @@ func (c *Client) InstallGate() error {
 	p := make([]byte, 4)
 	binary.LittleEndian.PutUint32(p, gateNewBL)
 	return c.Write(gateSite, p)
+}
+
+// usePluginGate (callMu tenu) : si le plugin a annoncé sa porte, retire celle du compagnon et prend sa
+// place de création (vérifiée par une écriture relue). ok faux : plugin pas prêt, porte du compagnon.
+func (c *Client) usePluginGate(site uint32) (ok bool, err error) {
+	if site != gateOrigBL && site != gateNewBL {
+		return false, nil
+	}
+	m, err := c.Read(gateMbox+plugOffset, 8)
+	if err != nil {
+		return false, err
+	}
+	if u32(m) != plugMagic {
+		return false, nil
+	}
+	if site == gateNewBL {
+		p := make([]byte, 4)
+		binary.LittleEndian.PutUint32(p, gateOrigBL)
+		if err := c.Write(gateSite, p); err != nil {
+			return false, err
+		}
+		trace.Printf("%s : porte du plugin prête, porte du compagnon retirée", c.tag())
+	}
+	if at := u32(m[4:]); plugScratch.Load() != at {
+		if err := c.checkScratch(at); err != nil {
+			trace.Printf("%s : place du plugin %08X inutilisable (%v) : place empruntée dans la zone", c.tag(), at, err)
+			at = 0
+		} else {
+			trace.Printf("%s : place de création prêtée par le plugin en %08X", c.tag(), at)
+		}
+		plugScratch.Store(at)
+	}
+	return true, nil
+}
+
+// checkScratch : la place du plugin est vide, et une écriture s'y relit (mémoire du plugin vue par le RPC).
+func (c *Client) checkScratch(at uint32) error {
+	if at == 0 || at%4 != 0 {
+		return errors.New("adresse invalide")
+	}
+	b, err := c.Read(at, scratchSize)
+	if err != nil {
+		return err
+	}
+	for _, x := range b {
+		if x != 0 {
+			return errors.New("pas vide")
+		}
+	}
+	// callMu est tenu ici, et une création tient scratchMu avant de prendre callMu : pas d'attente.
+	if !scratchMu.TryLock() {
+		return errors.New("création en cours, nouvel essai plus tard")
+	}
+	defer scratchMu.Unlock()
+	if err := c.Write(at, []byte{0x43, 0x4F, 0x4F, 0x50}); err != nil {
+		return err
+	}
+	back, err := c.Read(at, 4)
+	c.putBack(at, make([]byte, 4))
+	if err != nil {
+		return err
+	}
+	if string(back) != "COOP" {
+		return fmt.Errorf("écriture non relue (%x)", back)
+	}
+	return nil
 }
 
 // À 3 ou 4 joueurs, un pilote par ami tourne dans le même coop, chacun avec ses clients RPC. La boîte
@@ -253,7 +345,20 @@ func (c *Client) call(flag byte, fn uint32, args []uint32) (uint32, error) {
 		}
 		if u32(r) == 4 {
 			c.Write(gateMbox, []byte{0, 0, 0, 0})
-			trace.Printf("%s : appel %s REFUSÉ par le jeu (scène, menu ou combat commencé)", c.tag(), FnName(fn))
+			why := "scène, menu ou combat commencé"
+			if plugScratch.Load() != 0 || PluginGateWanted {
+				if w, err := c.Read(gateMbox+0x2C, 4); err == nil {
+					switch u32(w) {
+					case 1:
+						why = "processus en cours"
+					case 2:
+						why = "main retirée au joueur"
+					case 3:
+						why = "carte chargée il y a moins de 2 s"
+					}
+				}
+			}
+			trace.Printf("%s : appel %s REFUSÉ par le jeu (%s)", c.tag(), FnName(fn), why)
 			return 0, ErrNotCalm
 		}
 		time.Sleep(2 * time.Millisecond)
@@ -483,9 +588,14 @@ func (c *Client) scratchBase() (uint32, error) {
 // ErrNoScratch : la place empruntée pour créer un personnage est occupée sur cette carte.
 var ErrNoScratch = errors.New("pas de place sûre pour créer un personnage sur cette carte")
 
-// pickScratch (lookMu tenu) : scratchFar si ses scratchSize octets sont tous à zéro, sinon ErrNoScratch.
+// pickScratch (lookMu tenu) : la place du plugin s'il en prête une, sinon scratchFar ; seulement si ses
+// scratchSize octets sont tous à zéro, sinon ErrNoScratch.
 func (c *Client) pickScratch() (uint32, error) {
-	b, err := c.Read(scratchFar, scratchSize)
+	at := uint32(scratchFar)
+	if p := plugScratch.Load(); p != 0 {
+		at = p // mémoire du plugin : rien de la zone n'est touché
+	}
+	b, err := c.Read(at, scratchSize)
 	if err != nil {
 		return 0, err
 	}
@@ -494,5 +604,5 @@ func (c *Client) pickScratch() (uint32, error) {
 			return 0, ErrNoScratch
 		}
 	}
-	return scratchFar, nil
+	return at, nil
 }

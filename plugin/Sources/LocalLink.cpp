@@ -93,6 +93,11 @@ namespace LocalLink
             LoopProbe::Enable();
             return;
         }
+        if (strcmp(line, "PORTE") == 0) // porte d'appel tenue par le plugin (COOP_PORTE_PLUGIN=1)
+        {
+            LoopProbe::EnableGate();
+            return;
+        }
         if (line[0] == 'I' && line[1] == 'M' && line[2] == 'G')
         {
             LightLock_Lock(&s_imgLock);
@@ -200,7 +205,7 @@ namespace LocalLink
                 char ping[32];
                 snprintf(ping, sizeof(ping), "PING %lu\n", (unsigned long)++pingSeq);
                 if (MiniSoc::Send(fd, ping, strlen(ping)) < 0) { SetError("send", 0); break; }
-                char probe[80];
+                char probe[160];
                 if ((pingSeq % 5) == 0 && LoopProbe::Line(probe, sizeof(probe)))
                     MiniSoc::Send(fd, probe, strlen(probe));
             }
