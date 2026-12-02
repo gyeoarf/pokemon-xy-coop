@@ -85,7 +85,7 @@ func (h *Hub) Listen(ctx context.Context, addr string) (string, error) {
 		// Les WebSocket sont détournées du serveur HTTP : Close ne les ferme pas.
 		h.mu.Lock()
 		for _, c := range h.conns {
-			c.ws.Close(websocket.StatusGoingAway, "serveur arrêté")
+			c.ws.CloseNow() // sans attendre de réponse : on s'arrête
 		}
 		h.mu.Unlock()
 	}()
@@ -252,9 +252,10 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 	for {
 		rctx, rcancel := context.WithTimeout(ctx, ReadTimeout)
 		_, data, err := ws.Read(rctx)
+		timedOut := rctx.Err() == context.DeadlineExceeded
 		rcancel()
 		if err != nil {
-			if ctx.Err() == nil && rctx.Err() != nil {
+			if ctx.Err() == nil && timedOut {
 				h.Log.Printf("%s ne répond plus depuis %s : connexion fermée", hello.Name, ReadTimeout)
 			}
 			return

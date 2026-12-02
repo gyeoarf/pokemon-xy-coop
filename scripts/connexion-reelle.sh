@@ -2,7 +2,7 @@
 # Cas limites de connexion à travers un VRAI tunnel Cloudflare (Linux, sans jeu) :
 #   1. hôte + invité connectés par le lien trycloudflare ;
 #   2. l'hôte plante (kill -9) : que voit l'invité, que répond le lien ?
-#   3. l'hôte relance aussitôt : garde-t-il le même lien, l'invité revient-il seul ?
+#   3. l'hôte relance aussitôt : nouveau lien (cloudflared meurt avec coop), l'invité ne revient pas seul
 #   4. l'hôte quitte normalement (Ctrl+C) : le lien meurt (code HTTP) ;
 #   5. l'hôte relance : nouveau lien, l'invité resté sur l'ancien ne revient pas (attendu) ;
 #   6. l'invité perd le réseau sans fermeture (paquets jetés par iptables) puis le retrouve.

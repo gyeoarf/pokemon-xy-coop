@@ -223,9 +223,10 @@ func (c *Client) session(ctx context.Context) error {
 	for {
 		rctx, rcancel := context.WithTimeout(sctx, ReadTimeout)
 		_, data, err := ws.Read(rctx)
+		timedOut := rctx.Err() == context.DeadlineExceeded
 		rcancel()
 		if err != nil {
-			if ctx.Err() == nil && rctx.Err() != nil {
+			if ctx.Err() == nil && timedOut {
 				return errSilent
 			}
 			return err
