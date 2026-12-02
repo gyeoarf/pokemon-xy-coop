@@ -140,6 +140,25 @@ jobs:
           name: fenetre-mac
           path: dist/
 
+  # Zip Windows tout de suite : il n'a pas besoin de la fenêtre macOS, dont le Mac de GitHub peut
+  # rester en file plus de 15 minutes. Les trois zips suivent ensemble dans « paquets-joueurs ».
+  paquet-windows:
+    name: Paquet Windows (sans attendre le Mac)
+    needs: [plugin, companion]
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: Zip Windows
+        run: CIBLES=windows scripts/package.sh art/companion art/plugin-3gx/sdmc/luma paquets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paquet-windows
+          path: paquets/*.zip
+
   paquets:
     name: Paquets pour les joueurs (compagnon + fenêtre + plugin + guide)
     needs: [plugin, companion, fenetre-mac]

@@ -10,7 +10,9 @@ out=$(cd "$out" && pwd)
 ver=$(sed -n 's/^var AppVersion = "\(.*\)"/\1/p' "$root/companion/internal/app/app.go")
 # Dans chaque dossier : « Coop XY » (la seule chose à ouvrir), LISEZMOI.txt (une page), et « fichiers »
 # (programme coop pour le terminal, plugin, aide détaillée), où la fenêtre va chercher ce qu'il lui faut.
+# CIBLES (facultatif) : seulement ces paquets, ex. CIBLES=windows (zip Windows sans attendre le Mac).
 for t in windows-amd64:windows darwin-arm64:macos-apple darwin-amd64:macos-intel; do
+  case " ${CIBLES:-windows macos-apple macos-intel} " in *" ${t#*:} "*) ;; *) continue;; esac
   src=${t%%:*}; label=${t#*:}
   ext=""; [ "$src" = windows-amd64 ] && ext=".exe"
   d="$out/coop-xy-$label"
