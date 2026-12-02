@@ -19,6 +19,7 @@ const FollowerID = 0xF2
 // a/0/2/2 du jeu du joueur) et demande son chargement. added : il vient d'être demandé (le jeu le charge
 // en un peu plus d'une seconde). Refuse quand la table est pleine (32 entrées).
 func (c *Client) EnsureModel(model uint16, entry []byte) (added bool, err error) {
+	defer c.lockGame()()
 	if len(entry) != 0x18 || binary.LittleEndian.Uint16(entry) != model {
 		return false, errors.New("entrée de modèle inattendue")
 	}
@@ -51,6 +52,11 @@ func (c *Client) EnsureModel(model uint16, entry []byte) (added bool, err error)
 // SpawnFollower crée le Pokémon qui suit (modèle de carte) près du joueur, déguisé pour la sauvegarde.
 func (c *Client) SpawnFollower(player Slot, zone, model uint16, entry []byte) (Slot, error) {
 	var g Slot
+	unlock, err := c.lockCalm(player)
+	if err != nil {
+		return g, err
+	}
+	defer unlock()
 	added, err := c.EnsureModel(model, entry)
 	if err != nil {
 		return g, err
@@ -184,6 +190,7 @@ func (c *Client) ResidentModels() (map[uint16]bool, error) {
 // s'il n'est pas chargé. L'acteur qui l'utilise doit avoir été détruit avant. L'emplacement libéré
 // reçoit la copie d'un emplacement vierge (pas des zéros : il garde un pointeur constant à +8).
 func (c *Client) UnloadModel(model uint16) error {
+	defer c.lockGame()()
 	sl, blank, err := c.resSlotsRead()
 	if err != nil {
 		return err
@@ -221,6 +228,7 @@ func (c *Client) UnloadModel(model uint16) error {
 // LoadModelAt réécrit l'entrée idx de la table de zone (celle d'un modèle déchargé) et charge ce modèle
 // à sa place, sans toucher aux autres entrées ni au compteur.
 func (c *Client) LoadModelAt(idx int, entry []byte) error {
+	defer c.lockGame()()
 	if len(entry) != 0x18 {
 		return errors.New("entrée de modèle inattendue")
 	}
@@ -246,6 +254,11 @@ func (c *Client) LoadModelAt(idx int, entry []byte) error {
 // SpawnFollowerAt : comme SpawnFollower, mais charge le modèle à la place idx de la table (entrée d'un
 // modèle déchargé) au lieu d'en ajouter une.
 func (c *Client) SpawnFollowerAt(player Slot, zone, model uint16, entry []byte, idx int) (Slot, error) {
+	unlock, err := c.lockCalm(player)
+	if err != nil {
+		return Slot{}, err
+	}
+	defer unlock()
 	if err := c.LoadModelAt(idx, entry); err != nil {
 		return Slot{}, err
 	}
@@ -300,6 +313,7 @@ func (c *Client) ActorGone(s Slot) (bool, error) {
 // de ceux à garder (adresses données ; 0 = aucun). Appelé juste avant d'en créer un : un suiveur
 // « montré de nouveau » pendant un chargement pouvait exister en double (relevé du Mac à Illumis le 02/12).
 func (c *Client) DropStrayFollowers(keep ...uint32) int {
+	defer c.lockGame()()
 	sl, err := c.Slots()
 	if err != nil {
 		return 0

@@ -117,6 +117,7 @@ func (c *Client) modelLoaded(model uint16) (bool, int, error) {
 // EnsureHeroModel ajoute au besoin le modèle du héros ou de l'héroïne à la table de la carte et
 // demande son chargement. Renvoie faux s'il ne sait pas le faire (modèle inconnu, table pleine).
 func (c *Client) EnsureHeroModel(model uint16) (bool, error) {
+	defer c.lockGame()()
 	ok, n, err := c.modelLoaded(model)
 	if err != nil || ok {
 		return ok, err
@@ -150,6 +151,11 @@ func (c *Client) EnsureHeroModel(model uint16) (bool, error) {
 // erreur : l'appelant se rabat alors sur SpawnGhost avec le modèle local. Jamais de gel.
 func (c *Client) SpawnGhostLook(player Slot, zone uint16, model uint16, look []byte) (Slot, error) {
 	var g Slot
+	unlock, err := c.lockCalm(player)
+	if err != nil {
+		return g, err
+	}
+	defer unlock()
 	if !LookOK(look) || binary.LittleEndian.Uint32(look[4:]) != 0xFFFFFFFF || binary.LittleEndian.Uint16(look[lookHead:]) == 0 {
 		return g, errors.New("apparence de l'ami incomplète ou inattendue") // on ne passe au jeu que ce qui ressemble à une vraie description
 	}
@@ -224,6 +230,7 @@ const fnDestroyNPC = 0x003D9A9C
 
 // DestroyGhost retire un fantôme créé : corps détruit par le jeu, puis emplacement libéré (bit 0 de +4).
 func (c *Client) DestroyGhost(g Slot) error {
+	defer c.lockGame()()
 	if !Ours(g.EventID) {
 		return errors.New("ce personnage n'est pas un fantôme de coop")
 	}
@@ -255,6 +262,8 @@ func (c *Client) dropFailed(addr uint32, id uint16) {
 // modèle n'est pas celui du joueur local. Un tel emplacement est dangereux : s'il part dans la
 // sauvegarde, le jeu cherchera son modèle au rechargement, ne le trouvera pas et se figera.
 func (c *Client) DropForeignGhostSlots(player Slot) int {
+	defer c.lockGame()()
+	own := c.IDs()
 	n := 0
 	for k := 0; k < slotCount; k++ {
 		a := uint32(pool + k*slotSize)
@@ -264,6 +273,13 @@ func (c *Client) DropForeignGhostSlots(player Slot) int {
 		}
 		id, model := u16(h[0x0C:]), u16(h[0x10:])
 		if !Ours(id) || model == player.Model {
+			continue
+		}
+		// Seulement les siens ; le pilote principal prend aussi ceux d'un ami en plus dont le pilote ne
+		// tourne plus (sauvegarde d'une partie à 3 ou 4). Jamais ceux d'un autre pilote en marche : un
+		// personnage qu'il vient de créer n'est pas encore affiché (vu sur le Mac à quatre le 02/12).
+		if id != own.Ghost && id != own.GhostLook && id != own.Follower &&
+			(c.friend != 0 || activeFriends[friendOf(id)].Load() > 0) {
 			continue
 		}
 		if p, err := c.Read(a+0x97C, 4); err != nil || u32(p) != 0 {

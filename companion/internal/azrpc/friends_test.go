@@ -4,6 +4,7 @@ import (
 	"errors"
 	"sync"
 	"testing"
+	"time"
 )
 
 func TestFriendIDs(t *testing.T) {
@@ -165,5 +166,92 @@ func TestTwoFriendsOneOutfit(t *testing.T) {
 	}
 	if g1.EventID != FriendIDs(1).GhostLook || f.Frozen() {
 		t.Fatalf("identifiant %02X, figé %v", g1.EventID, f.Frozen())
+	}
+}
+
+// friendsGame : faux jeu à plusieurs amis, n clients (ami 0 à n-1) et le joueur.
+func friendsGame(t *testing.T, n int) (*Fake, []*Client, Slot) {
+	t.Helper()
+	f := &Fake{Zone: 12, Multi: true, PlayerModel: 1, NPCModel: 0x30}
+	addr, err := StartFake("127.0.0.1:0", f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(f.Close)
+	cs := make([]*Client, n)
+	for k := range cs {
+		if cs[k], err = Dial(addr); err != nil {
+			t.Fatal(err)
+		}
+		c := cs[k]
+		t.Cleanup(c.Close)
+		c.SelectGame()
+		c.SetFriend(k)
+	}
+	if err := cs[0].InstallGate(); err != nil {
+		t.Fatal(err)
+	}
+	sl, _ := cs[0].Slots()
+	var player Slot
+	for _, s := range sl {
+		if s.EventID == 0xFF {
+			player = s
+		}
+	}
+	return f, cs, player
+}
+
+// Un pilote qui attend son tour (un autre charge ou crée) revérifie que le joueur a toujours la main :
+// s'il a ouvert un menu entre-temps, rien n'est créé (gel vu à quatre sur le Mac le 02/12).
+func TestWaitingPilotRechecksCalm(t *testing.T) {
+	f, cs, player := friendsGame(t, 2)
+	unlock := cs[0].lockGame() // l'ami 0 charge un modèle…
+	done := make(chan error, 1)
+	go func() {
+		_, err := cs[1].SpawnGhost(player, 12, player.Model)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("création pendant l'opération d'un autre pilote (%v)", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	f.SetBusy(true) // …et le joueur ouvre un menu pendant ce temps
+	unlock()
+	if err := <-done; !errors.Is(err, ErrNotCalm) {
+		t.Fatalf("création après l'attente : %v (attendu ErrNotCalm)", err)
+	}
+	f.SetBusy(false)
+	if f.Frozen() {
+		t.Fatal("jeu figé")
+	}
+	if ok, _ := f.Created(); ok {
+		t.Fatal("personnage créé malgré le menu")
+	}
+}
+
+// Ménage des emplacements sans personnage affiché : chaque pilote ne prend que les siens, jamais un
+// personnage qu'un autre pilote en marche vient de créer ; le pilote principal reprend ceux d'un ami
+// en plus dont le pilote est arrêté.
+func TestDropForeignOnlyOwn(t *testing.T) {
+	f, cs, player := friendsGame(t, 3)
+	g, err := cs[1].SpawnGhost(player, 12, f.NPCModel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs[1].Write(g.Addr+0x97C, []byte{0, 0, 0, 0}) // pas encore affiché
+	fl, _ := cs[1].Read(g.Addr+4, 4)
+	fl[0] |= 1 // emplacement en service (le faux jeu ne le marque pas)
+	cs[1].Write(g.Addr+4, fl)
+	alive := func() bool { h, _ := cs[0].Read(g.Addr+4, 1); return h[0]&1 != 0 }
+	if n := cs[0].DropForeignGhostSlots(player); n != 0 || !alive() {
+		t.Fatal("le pilote principal a pris le personnage d'un pilote en marche")
+	}
+	if n := cs[2].DropForeignGhostSlots(player); n != 0 || !alive() {
+		t.Fatal("un ami en plus a pris le personnage d'un autre")
+	}
+	cs[1].Close() // pilote de l'ami 1 arrêté
+	if n := cs[0].DropForeignGhostSlots(player); n != 1 || alive() {
+		t.Fatal("emplacement d'un ami parti laissé")
 	}
 }

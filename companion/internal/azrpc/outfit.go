@@ -152,6 +152,11 @@ func (c *Client) outfitState(rm uint32, head []byte) (byte, error) {
 // créé (ou l'emplacement est libéré) et l'appelant se rabat sur le double du joueur local.
 func (c *Client) SpawnGhostOutfit(player Slot, zone uint16, model uint16, look []byte) (Slot, error) {
 	var g Slot
+	unlock, err := c.lockCalm(player)
+	if err != nil {
+		return g, err
+	}
+	defer unlock()
 	l, err := friendOutfit(model, look)
 	if err != nil {
 		return g, err
@@ -244,6 +249,7 @@ func (c *Client) requestOutfit(rm uint32, l []byte, st *byte) error {
 
 // ReleaseOutfit rend au jeu une tenue demandée par SpawnGhostOutfit (après avoir libéré l'emplacement).
 func (c *Client) ReleaseOutfit(model uint16, look []byte) error {
+	defer c.lockGame()()
 	l, err := friendOutfit(model, look)
 	if err != nil {
 		return err

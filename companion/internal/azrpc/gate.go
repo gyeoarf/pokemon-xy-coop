@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -120,7 +121,56 @@ func FriendIDs(k int) IDs {
 }
 
 // SetFriend : ce client crée et reconnaît les personnages de l'ami k.
-func (c *Client) SetFriend(k int) { c.ids = FriendIDs(k) }
+func (c *Client) SetFriend(k int) {
+	if c.friend > 0 {
+		activeFriends[c.friend].Add(-1)
+	}
+	c.ids = FriendIDs(k)
+	c.friend = 0
+	if k > 0 && k < MaxFriends {
+		c.friend = k
+		activeFriends[k].Add(1)
+	}
+}
+
+// activeFriends : clients ouverts par ami en plus (pilote en marche) ; leurs personnages ne sont
+// nettoyés que par eux.
+var activeFriends [MaxFriends]atomic.Int32
+
+// friendOf : numéro de l'ami d'un identifiant de coop.
+func friendOf(id uint16) int { return int(id-0xF0) / 4 }
+
+// gameMu : une seule opération à la fois sur les tables du jeu (chargement de modèle, tenue, création,
+// retrait), de la première écriture à la fin de l'attente, tous pilotes confondus. Gel vu sur le Mac le
+// 02/12 à quatre joueurs : au retour du menu, trois pilotes rechargeaient et créaient en même temps
+// (table des modèles écrite par deux à la fois, personnage créé avec un modèle pas chargé).
+var gameMu sync.Mutex
+
+// lockGame prend gameMu (sans effet si ce client le tient déjà) ; appeler la fonction rendue pour le
+// rendre. Un client n'est utilisé que par une goroutine.
+func (c *Client) lockGame() func() {
+	if c.depth == 0 {
+		gameMu.Lock()
+	}
+	c.depth++
+	return func() {
+		c.depth--
+		if c.depth == 0 {
+			gameMu.Unlock()
+		}
+	}
+}
+
+// lockCalm : lockGame puis Calm. L'attente du verrou peut durer quelques secondes à plusieurs amis :
+// le joueur a pu ouvrir un menu entre-temps, on revérifie avant de toucher au jeu.
+func (c *Client) lockCalm(player Slot) (func(), error) {
+	unlock := c.lockGame()
+	if err := c.Calm(player); err != nil {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
+}
 
 // IDs : identifiants de l'ami suivi par ce client.
 func (c *Client) IDs() IDs {
@@ -198,6 +248,11 @@ func (c *Client) Calm(player Slot) error {
 // le modèle du joueur local (player.Model) : il est chargé partout, quel que soit le sexe du héros.
 // Conséquence : l'ami apparaît avec le modèle du joueur local, pas avec le sien.
 func (c *Client) SpawnGhost(player Slot, zone uint16, model uint16) (Slot, error) {
+	unlock, err := c.lockCalm(player)
+	if err != nil {
+		return Slot{}, err
+	}
+	defer unlock()
 	var g Slot
 	id := c.IDs().Ghost
 	addr, err := c.spawn(player, zone, model, id, 0)

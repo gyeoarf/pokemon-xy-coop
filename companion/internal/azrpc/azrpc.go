@@ -34,6 +34,8 @@ type Client struct {
 	lookAt  uint32 // adresse du bloc d'apparence posé (si lookOld)
 	held    bool   // ce client tient la place empruntée (scratchMu), voir holdScratch
 	ids     IDs    // identifiants de nos personnages pour l'ami suivi (zéro : ami 0)
+	friend  int    // ami suivi enregistré (SetFriend, k > 0), rendu par Close
+	depth   int    // profondeur des opérations sur les tables du jeu (lockGame)
 }
 
 func Dial(addr string) (*Client, error) {
@@ -44,7 +46,10 @@ func Dial(addr string) (*Client, error) {
 	return &Client{conn: c, buf: make([]byte, 33*1024)}, nil
 }
 
-func (c *Client) Close() { c.conn.Close() }
+func (c *Client) Close() {
+	c.SetFriend(0)
+	c.conn.Close()
+}
 
 func (c *Client) request(typ uint32, data []byte) ([]byte, error) {
 	id := rand.Uint32()
