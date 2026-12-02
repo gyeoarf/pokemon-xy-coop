@@ -21,6 +21,7 @@ import (
 	"log"
 	"math"
 	"net"
+	"os"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -404,6 +405,13 @@ func run(ctx context.Context, o Options) error {
 	var lastTeamSent time.Time
 	var lastLook string
 	lookRefused := false // remis à faux à chaque changement de carte
+	// Mémoire de la carte (gel des deux jeux reproduit sur le Mac le 02/12 à Neuvartault) : la tenue d'un ami
+	// de l'autre sexe, notre suiveur converti et le sien ne tiennent pas ensemble ; le jeu se fige pendant
+	// le chargement du dernier. Sur une même carte : pas de suiveur converti de l'ami si une tenue de l'autre
+	// sexe est chargée, et pas de tenue de l'autre sexe si son suiveur converti a été chargé (rien n'est
+	// déchargé avant le changement de carte). COOP_SUIVEUR_AMI_TENUE=1 rend l'ancien comportement (essais).
+	outfitHere, ffolLoadedHere := false, false
+	bothOK := os.Getenv("COOP_SUIVEUR_AMI_TENUE") == "1"
 	var lastLookSent time.Time
 	var settle azrpc.Slot // joueur candidat après un changement de carte (voir settleDelay)
 	var settleZone uint16
@@ -518,6 +526,7 @@ func run(ctx context.Context, o Options) error {
 			mapSince = time.Now()
 			hold(loadQuiet)
 			lookRefused = false
+			outfitHere, ffolLoadedHere = false, false
 			if n := wr.DropForeignGhostSlots(player); n > 0 {
 				lg.Printf("%d emplacement(s) de fantôme inutilisable(s) libéré(s)", n)
 			}
@@ -865,10 +874,21 @@ func run(ctx context.Context, o Options) error {
 				// D'abord le vrai personnage de l'ami (garçon ou fille, tenue, coiffure).
 				if (fm == 1 || fm == 2) && azrpc.LookOK(fl) && !lookRefused {
 					spawnLook := wr.SpawnGhostLook
-					if fm != player.Model && o.OppositeSex {
+					outfit := fm != player.Model && o.OppositeSex
+					if outfit {
 						spawnLook = wr.SpawnGhostOutfit // garçon chez une joueuse ou l'inverse
 					}
-					if g, err := spawnLook(player, st.Zone, fm, fl); err == nil {
+					var g azrpc.Slot
+					var err error
+					if outfit && ffolLoadedHere && !bothOK {
+						err = errors.New("pas assez de mémoire sur cette carte avec le Pokémon qui suit l'ami")
+					} else {
+						g, err = spawnLook(player, st.Zone, fm, fl)
+					}
+					if err == nil && outfit {
+						outfitHere = true
+					}
+					if err == nil {
 						if upgrade { // l'ancien fantôme simple est retiré (rangé sous le sol si le jeu refuse)
 							if err := wr.DestroyGhost(ghost); err != nil {
 								wr.PlaceGhost(ghost, [3]float32{st.Pos[0], st.Pos[1] - 3000, st.Pos[2]}, 0)
@@ -1071,11 +1091,21 @@ func run(ctx context.Context, o Options) error {
 					}
 					haveFFol, ffolAnim = false, 0
 				}
+				_, converted := o.FollowerCost[want]
+				if outfitHere && converted && !bothOK && !haveFFol {
+					if ffolFails < 3 {
+						ffolFails = 3 // pas d'essai sur cette carte : la tenue de l'ami prend la place
+						trace.Printf("suiveur de l'ami %04X pas chargé : tenue de l'autre sexe déjà sur la carte", want)
+					}
+				}
 				if !haveFFol && created && visible && !onFiches && want != 0 && o.FieldModels[want] != nil && ffolFails < 3 &&
 					!hideAnims[fanim] && time.Since(mapSince) > 700*time.Millisecond && time.Since(ffolTry) > 5*time.Second &&
 					time.Since(folTry) > time.Second && wr.Calm(player) == nil {
 					// Jamais dans la même seconde que le nôtre (un chargement à la fois).
 					ffolTry = time.Now()
+					if converted {
+						ffolLoadedHere = true // chargé (ou demandé) : reste en mémoire jusqu’au changement de carte
+					}
 					followerMu.Lock()
 					fits, at := true, -1
 					if _, c := o.FollowerCost[want]; c {
