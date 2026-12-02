@@ -869,6 +869,11 @@ func TestSoulLinkExportImport(t *testing.T) {
 	if f.Format != soulFileFormat || len(f.Events) < 3 || f.Players[b.client.Hello.PeerID] != "Tom" || !strings.Contains(f.Resume, "Marisson") {
 		t.Fatalf("export : %+v", f)
 	}
+	txt, err := os.ReadFile(file + ".txt") // résumé lisible à côté
+	if err != nil || !strings.Contains(string(txt), "Joueurs : Lea et Tom") || !strings.Contains(string(txt), "Gift : Bourg Croquis : vivant") ||
+		!strings.Contains(string(txt), "  Tom : Feunnec") {
+		t.Fatalf("résumé lisible : %v\n%s", err, txt)
+	}
 
 	k := pb.n()
 	a.command("soullink arreter")

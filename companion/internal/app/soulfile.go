@@ -15,7 +15,8 @@ import (
 
 // Fichier d'un Soul Link exporté : tout le run (création, captures, K.O., règles, tirage figé), pour le
 // garder et le reprendre plus tard, après avoir joué avec quelqu'un d'autre ou sur un autre ordinateur.
-// « resume » est là pour être lu par une personne ; seul « events » sert à la reprise.
+// « resume » est là pour être lu par une personne ; seul « events » sert à la reprise. Un résumé lisible
+// est aussi écrit à côté (même nom en .txt), à partager tel quel (choix de l'organisateur, 02/12).
 const soulFileFormat = "coop-soullink"
 
 type soulFile struct {
@@ -69,11 +70,15 @@ func (p *Player) soulExport(path string) string {
 		}
 		err = os.WriteFile(path, b, 0o644)
 	}
+	txt := strings.TrimSuffix(path, filepath.Ext(path)) + ".txt"
+	if err == nil {
+		err = os.WriteFile(txt, []byte(soulReadable(run, p.nameOf)), 0o644)
+	}
 	if err != nil {
 		return "Export impossible : " + err.Error()
 	}
-	p.Log.Printf("Soul Link « %s » exporté dans %s", run.Name, path)
-	return "Soul Link exporté : " + filepath.Base(path)
+	p.Log.Printf("Soul Link « %s » exporté dans %s (résumé : %s)", run.Name, path, txt)
+	return "Soul Link exporté : " + filepath.Base(path) + " (à reprendre) et " + filepath.Base(txt) + " (à lire)"
 }
 
 // soulImport reprend le run d'un fichier exporté : il redevient le run en cours, pour tous les joueurs
@@ -166,4 +171,63 @@ func (p *Player) soulFileCommand(c string) bool {
 		}
 	}
 	return false
+}
+
+// soulReadable : résumé du run pour une personne (fichier .txt à côté de l'export).
+func soulReadable(run *soullink.Run, names func(string) string) string {
+	var b strings.Builder
+	var ps []string
+	for _, pl := range run.Players {
+		ps = append(ps, names(pl))
+	}
+	alive, broken, waiting := 0, 0, 0
+	for _, l := range run.Links {
+		switch l.State {
+		case soullink.Alive:
+			alive++
+		case soullink.Broken:
+			broken++
+		default:
+			waiting++
+		}
+	}
+	fmt.Fprintf(&b, "Soul Link %s\r\n", run.Name)
+	fmt.Fprintf(&b, "Joueurs : %s\r\n", joinNames(ps))
+	if o := strings.Trim(run.Options(), " []"); o != "" {
+		fmt.Fprintf(&b, "Règles : %s\r\n", o)
+	}
+	fmt.Fprintf(&b, "Liens : %d vivant(s), %d rompu(s), %d en attente\r\n", alive, broken, waiting)
+	if run.Over {
+		fmt.Fprintf(&b, "Run terminé : toute l'équipe de %s est K.O.\r\n", names(run.OverWhy))
+	}
+	b.WriteString("\r\n")
+	for _, loc := range run.Locs() {
+		l := run.Links[loc]
+		state := "vivant"
+		switch l.State {
+		case soullink.Broken:
+			state = "rompu"
+			if l.Cause != "" {
+				state += " (" + l.Cause + ")"
+			}
+		case soullink.Waiting:
+			state = "en attente"
+		}
+		fmt.Fprintf(&b, "%s : %s\r\n", soullink.Place(loc), state)
+		for _, pl := range run.Players {
+			switch m := l.Mons[pl]; {
+			case m != nil:
+				ko := ""
+				if m.Fainted {
+					ko = ", K.O."
+				}
+				fmt.Fprintf(&b, "  %s : %s%s\r\n", names(pl), m.Name, ko)
+			case l.Missed[pl]:
+				fmt.Fprintf(&b, "  %s : rencontre ratée\r\n", names(pl))
+			default:
+				fmt.Fprintf(&b, "  %s : -\r\n", names(pl))
+			}
+		}
+	}
+	return b.String()
 }
