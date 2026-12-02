@@ -214,6 +214,10 @@ namespace Hud
         }
         wasBattle = battle;
         bool fresh = now - stateSince < 6000;
+        // Rien de permanent à l'écran : dans Azahar, le moindre pixel dessiné par le plugin oblige
+        // l'émulateur à relire toute l'image du jeu depuis la carte graphique, et le jeu passe de 30 à
+        // 20 images/s tant que ça dure (relevé du Mac le 02/12). Plus de témoin orange permanent quand
+        // le compagnon est absent : la ligne d'état s'affiche 6 s, le menu Select donne l'état.
         if (battle)
         {
         }
@@ -221,24 +225,31 @@ namespace Hud
         {
             if (fresh)
                 StatusLine(s, state.c_str(), false);
-            else
-                GameUi::RoundRect(s, 400 - 10, 4, 6, 6, 3, Color::Orange);
         }
         else if (!PlaceBanner(s, st, now) && fresh)
             StatusLine(s, state.c_str(), true);
 
-        // L'ami est juste devant : invite de la touche A, en bas à droite ; notifications au-dessus.
+        // L'ami est juste devant : invite de la touche A, en bas à droite, pendant 4 s seulement (même
+        // raison : elle restait à l'écran tant que les deux joueurs se faisaient face, à 20 images/s).
+        // Elle revient quand on s'éloigne puis revient devant l'ami ; A ouvre le menu dans tous les cas.
+        static constexpr uint64_t kPromptMs = 4000;
+        static bool wasNear = false;
+        static uint64_t nearSince = 0;
+        if (st.near && !wasNear)
+            nearSince = now;
+        wasNear = st.near;
+        bool showNear = st.near && !battle && now - nearSince < kPromptMs;
         int bottom = 240 - 2;
-        bool prompt = st.near && NearPrompt(s, st);
+        bool prompt = showNear && NearPrompt(s, st);
         if (prompt)
         {
             auto corner = GameUi::Ui("menu_win_lu");
             bottom = 240 - 4 - (corner && 2 * corner->h > 40 ? 2 * corner->h : 40) - 2;
         }
-        else if (st.near)
+        else if (showNear)
             bottom = 240 - 21; // invite de repli
         Toasts(s, st, now, bottom);
-        if (st.near && !prompt)
+        if (showNear && !prompt)
         {
             char hint[64];
             snprintf(hint, sizeof(hint), "A : %s", st.nearName.empty() ? "l'ami" : st.nearName.c_str());
