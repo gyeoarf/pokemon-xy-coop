@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version 0.9.27 (bêta). Pour commencer : LISEZMOI.txt, à côté de Coop XY (une page). Ce fichier-ci est l'aide détaillée.
+Version 0.9.28 (bêta). Pour commencer : LISEZMOI.txt, à côté de Coop XY (une page). Ce fichier-ci est l'aide détaillée.
 Vu dans le vrai jeu : les combats par le salon, le Soul Link automatique (captures, K.O. en combat,
 rencontre ratée, capture envoyée au PC, lien rompu annoncé, blocage à 0 PV gardé après sauvegarde),
 le randomiseur (Pokémon sauvages, dresseurs, starters, CT, objets), l'écran d'équipe de l'ami, et une

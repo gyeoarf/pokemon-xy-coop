@@ -54,7 +54,7 @@ func TestGhostFollowsFriendAtDifferentSpeeds(t *testing.T) {
 }
 
 func runEndToEnd(t *testing.T, noGate bool, periods [2]time.Duration) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 25*time.Second)
 	defer cancel()
 	quiet := log.New(io.Discard, "", 0)
 	if testing.Verbose() {
@@ -99,7 +99,14 @@ func runEndToEnd(t *testing.T, noGate bool, periods [2]time.Duration) {
 		go Run(ctx, Options{RPCAddr: raddr, Link: link, Log: quiet})
 	}
 
-	time.Sleep(6 * time.Second)
+	// Jusqu'à 10 s (machine lente : création après 0,5 s de carte stable + loadQuiet + quietDelay).
+	for t0 := time.Now(); time.Since(t0) < 10*time.Second; time.Sleep(200 * time.Millisecond) {
+		_, w0 := sides[0].fake.Ghost()
+		_, w1 := sides[1].fake.Ghost()
+		if w0 >= 50 && w1 >= 50 && time.Since(t0) > 6*time.Second {
+			break
+		}
+	}
 	for i, s := range sides {
 		other := sides[1-i].fake
 		if s.fake.Frozen() {
@@ -149,7 +156,7 @@ func runEndToEnd(t *testing.T, noGate bool, periods [2]time.Duration) {
 			t.Fatalf("menu ouvert : %d écritures du fantôme, attendu aucune", w1-w0)
 		}
 		f.SetBusy(false)
-		time.Sleep(2 * time.Second)
+		time.Sleep(3 * time.Second)
 		if _, w2 := f.Ghost(); w2 == w0 {
 			t.Fatal("retour du menu : le fantôme ne repart pas")
 		}

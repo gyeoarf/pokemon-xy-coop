@@ -623,12 +623,20 @@ func run(ctx context.Context, o Options) error {
 				want = 0 // retiré tout de suite, plus recréé tant qu'il est caché
 			}
 			if haveFol && (want != folModel || !rd.Alive(fol)) {
+				gone := true
 				if rd.Alive(fol) {
-					wr.DestroyGhost(fol)
+					// Jeu en pause (menu Coop du plugin ouvert par Select) : l'appel n'est pas exécuté.
+					// Le suiveur reste alors suivi et la destruction est retentée au tour suivant, sinon
+					// « caché » le laissait affiché chez soi (relevé du Mac, 02/12, 6 fois sur 6).
+					if err := wr.DestroyGhost(fol); err != nil && rd.Alive(fol) {
+						gone = false
+					}
 				}
-				haveFol, folAnim = false, 0
-				if _, c := o.FollowerCost[folModel]; c && want != folModel && o.FollowerRelease {
-					relPending, relSlot, relSince = true, fol, time.Now()
+				if gone {
+					haveFol, folAnim = false, 0
+					if _, c := o.FollowerCost[folModel]; c && want != folModel && o.FollowerRelease {
+						relPending, relSlot, relSince = true, fol, time.Now()
+					}
 				}
 			}
 			if relPending && time.Since(relSince) > releaseDelay && !battle.in && time.Since(battle.lastSeen) > releaseDelay {

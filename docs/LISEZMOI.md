@@ -28,7 +28,7 @@ JOUER (à chaque fois, dans cet ordre)
 5. Deux coches vertes dans la fenêtre : c'est bon. Laissez-la ouverte pendant toute la partie.
 
 Dans le jeu : allez sur la même carte que votre ami et appuyez sur A devant son personnage (équipe, discussion).
-Touche Select : menu Coop (par exemple pour cacher votre Pokémon qui suit).
+Touche Select : ouvre et referme le menu Coop (B ne le referme pas). On y cache aussi son Pokémon qui suit.
 Soul Link (facultatif) : l'un des deux clique « Commencer un Soul Link » dans la fenêtre. Si le jeu demande
 de se relancer, fermez-le dans Azahar et relancez-le, chacun de son côté.
 
