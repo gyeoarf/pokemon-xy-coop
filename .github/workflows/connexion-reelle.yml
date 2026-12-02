@@ -1,0 +1,31 @@
+name: connexion-reelle
+
+# Cas limites de connexion à travers un vrai tunnel Cloudflare (Linux seul, sans jeu, ~5 min) :
+# hôte qui plante, lien mort, hôte relancé, invité coupé sans fermeture. Voir scripts/connexion-reelle.sh.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: [scripts/connexion-reelle.sh, .github/workflows/connexion-reelle.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: companion/go.mod
+          cache-dependency-path: companion/go.sum
+      - name: Compilation
+        working-directory: companion
+        run: go build -o ../coop ./cmd/coop
+      - name: Essais
+        run: scripts/connexion-reelle.sh ./coop
+      - name: Résumé
+        if: always()
+        run: cat resume.md >> "$GITHUB_STEP_SUMMARY"
