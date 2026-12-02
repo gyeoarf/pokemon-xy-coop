@@ -6,7 +6,8 @@ namespace LocalLink
 {
     int TextField(const char *name, size_t len)
     {
-        static const char *const names[MonCard::kTexts] = {"nom", "sexe", "n", "niv", "pv", "slash", "pvmax"};
+        static const char *const names[MonCard::kTexts] = {"nom", "sexe", "n", "niv", "pv", "slash", "pvmax",
+            "espece", "nature", "talent", "objet", "att1", "att2", "att3", "att4"};
         for (int k = 0; k < MonCard::kTexts; k++)
             if (strlen(names[k]) == len && !strncmp(names[k], name, len))
                 return k;

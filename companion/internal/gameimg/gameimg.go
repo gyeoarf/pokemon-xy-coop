@@ -40,6 +40,11 @@ var uiWanted = map[string]bool{
 	"cursor": true, "menu_win_lu": true,
 	// Panneau du nom de lieu (a/0/6/6, place_name.bclyt) : ligne d'état de coop.
 	"panel00": true, "panel01": true,
+	// Résumé d'un Pokémon (a/0/0/0) : écran du haut de l'équipe de l'ami. Plaque du nom, filigrane de
+	// Poké Ball, fond des caractéristiques, plaques et cadre des attaques. Pas upper_back (400 x 240,
+	// 384 Ko sur les 2 Mo d'images du plugin) : le fond reprend celui de l'écran du bas.
+	"text_base": true, "bg_ballmark": true, "para_bg1": true, "para_bg2": true, "waza_plate": true,
+	"waza_base_lt": true, "waza_base_lb": true, "waza_base_line": true, "waza_base_c": true,
 }
 
 // Ordre des sous-fichiers par langue dans a/2/3/9 (vérifié sur hp_bar et les pastilles).
@@ -95,7 +100,7 @@ func Load(romPath, lang string) (*Source, error) {
 		entry int
 		sub   int
 	}{{"a/0/0/2", 1, 0}, {"a/2/3/9", 0, sub}, {"a/0/9/7", -1, 0}, {"a/0/9/8", -1, 0},
-		{"a/0/5/8", 0, 0}, {"a/1/6/6", 0, 0}, {"a/0/6/6", 0, 0}} {
+		{"a/0/5/8", 0, 0}, {"a/1/6/6", 0, 0}, {"a/0/6/6", 0, 0}, {"a/0/0/0", -1, 0}} {
 		if err := s.loadUI(r, src.path, src.entry, src.sub); err != nil {
 			miss = append(miss, src.path+" : "+err.Error())
 		}

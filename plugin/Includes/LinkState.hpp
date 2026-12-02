@@ -19,12 +19,15 @@ namespace LocalLink
         std::string detail;             // morceaux séparés par " | " (écran du haut)
         std::string icon;               // clé de l'image de l'icône (FMONI), vide si aucune
         // Textes rendus avec la police du jeu (FMONT), clés d'images : nom, sexe, « N. », niveau, PV,
-        // « / », PV max. Vides si le compagnon n'a pas la police : le plugin écrit alors lui-même.
-        enum { kName, kSex, kN, kLevel, kHp, kSlash, kHpMax, kTexts };
+        // « / », PV max, puis le détail de l'écran du haut (espèce si surnommé, nature, talent, objet,
+        // quatre attaques). Vides si le compagnon n'a pas la police : le plugin écrit alors lui-même.
+        enum { kName, kSex, kN, kLevel, kHp, kSlash, kHpMax, kSpecies, kNature, kAbility, kItem,
+               kMove1, kMove2, kMove3, kMove4, kTexts };
         std::string text[kTexts];
     };
 
-    // Champ de FMONT (« nom », « sexe », « n », « niv », « pv », « slash », « pvmax ») -> indice, -1 sinon.
+    // Champ de FMONT (« nom », « sexe », « n », « niv », « pv », « slash », « pvmax », « espece »,
+    // « nature », « talent », « objet », « att1 » à « att4 ») -> indice, -1 sinon.
     int TextField(const char *name, size_t len);
 
     // État partagé, lu par le dessin (OSD) et écrit par le fil réseau.

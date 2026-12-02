@@ -87,7 +87,8 @@ func (p *Player) sendUI() {
 
 // Champs de texte d'une carte rendus avec la police du jeu (FMONT <i> <champ> <clé>) : nom (blanc, teint
 // en noir par le plugin), sexe (blanc, teint en bleu ou rose), niveau et PV (blancs cernés de noir).
-// Tailles de la mise en page du jeu : nom et sexe 19 px, niveau et PV 16 px.
+// Tailles de la mise en page du jeu : nom et sexe 19 px, niveau et PV 16 px ; détail de l'écran du haut
+// (espèce si surnommé, nature, talent, objet, attaques att1 à att4) 15 px.
 func (p *Player) textFields(i int, m proto.TeamMon, name string) []string {
 	if p.Text == nil {
 		return nil
@@ -103,6 +104,25 @@ func (p *Player) textFields(i int, m proto.TeamMon, name string) []string {
 		}
 		fs = append(fs, field{"n", "N.", 16, 1}, field{"niv", fmt.Sprint(m.Level), 16, 1},
 			field{"pv", fmt.Sprint(m.HP), 16, 1}, field{"slash", "/", 16, 1}, field{"pvmax", fmt.Sprint(m.HPMax), 16, 1})
+		// Écran du haut (détail du Pokémon choisi), 15 px : espèce si surnommé, nature, talent,
+		// objet et attaques, chacun à sa place dans la mise en page du plugin.
+		if sp := gametext.Species(m.Species); sp != name && !strings.HasPrefix(sp, "n° ") {
+			fs = append(fs, field{"espece", sp, 15, 0})
+		}
+		if m.EC != 0 || len(m.Moves) > 0 {
+			nat := ""
+			if int(m.Nature) < len(natures) {
+				nat = natures[m.Nature]
+			}
+			fs = append(fs, field{"nature", "Nature : " + gametext.Nature(m.Nature, nat), 15, 0},
+				field{"talent", "Talent : " + gametext.Ability(m.Ability), 15, 0},
+				field{"objet", "Objet : " + gametext.Item(m.Item), 15, 0})
+			for k, mv := range m.Moves {
+				if k < 4 {
+					fs = append(fs, field{fmt.Sprintf("att%d", k+1), gametext.Move(mv), 15, 0})
+				}
+			}
+		}
 	}
 	var out []string
 	for _, f := range fs {

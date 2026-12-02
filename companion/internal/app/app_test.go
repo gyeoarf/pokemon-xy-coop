@@ -232,6 +232,8 @@ func TestStep2Syncs(t *testing.T) {
 	pb.wait(t, 0, "NOTE txt:15:0:", 5*time.Second)                          // notification rendue avec la police du jeu
 	pb.wait(t, i, "FMONT 0 nom txt:19:0:4772656e6f75737365", 2*time.Second) // « Grenousse »
 	pb.wait(t, i, "FMONT 0 pvmax txt:16:1:3334", 2*time.Second)
+	pb.wait(t, i, "FMONT 0 talent txt:15:0:", 2*time.Second) // écran du haut
+	pb.wait(t, i, "FMONT 0 att2 txt:15:0:", 2*time.Second)
 	pb.wait(t, 0, "IMGE txt:19:0:4772656e6f75737365", 2*time.Second)
 	if l := pb.line(pb.wait(t, i, "FMON 0 ", 2*time.Second)); l != "FMON 0 Grenousse N12 PV 0/34 KO, Rigide, 2 attaque(s)" {
 		t.Fatalf("ligne d'équipe : %q", l)
@@ -325,6 +327,11 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	a.command("soullink nouveau")
 	pb.wait(t, 0, "SLL 1 Gift : Bourg Croquis : vivant | Lea Marisson, Moi Feunnec", 5*time.Second)
 	pa.wait(t, 0, "SLL 1 Gift : Bourg Croquis : vivant | Moi Marisson, Tom Feunnec", 5*time.Second)
+	// Avant le tuto de capture (starter seul, aucune Ball) : la rencontre ne compte pas, le lieu reste libre.
+	k0 := pa.n()
+	pa.send("BATTLE 6 sauvage 16:3 mode:100 balls:0")
+	pa.wait(t, k0, "NOTIFY Soul Link : pas encore de Poke Balls, cette rencontre de Route 2 ne compte pas", 5*time.Second)
+	pa.send("BATTLEEND fuite 16 3")
 
 	// K.O. de Marisson chez Léa : le lien rompt, Tom est prévenu en jeu et doit mettre Feunnec au PC.
 	k := pb.n()
@@ -378,11 +385,6 @@ func TestSoulLinkFromTeams(t *testing.T) {
 		t.Fatalf("Pokémon échangé noté dans le run : %s", r)
 	}
 
-	// Avant le tuto de capture (aucune Ball dans le sac) : la rencontre ne compte pas, le lieu reste libre.
-	k = pa.n()
-	pa.send("BATTLE 6 sauvage 16:3 mode:100 balls:0")
-	pa.wait(t, k, "NOTIFY Soul Link : pas encore de Poke Balls, cette rencontre de Route 2 ne compte pas", 5*time.Second)
-	pa.send("BATTLEEND fuite 16 3")
 	// Combats lus par le pilote. Horde sur la Route 2 : 1re rencontre de Léa, elle fuit -> ratée.
 	k = pa.n()
 	pa.send("BATTLE 6 horde 16:3 16:3 16:3 16:3 16:3 mode:200 balls:10")
@@ -402,9 +404,10 @@ func TestSoulLinkFromTeams(t *testing.T) {
 	if r := a.soulLinkStatus(); strings.Contains(r, "Route 3") {
 		t.Fatalf("doublon noté comme rencontre : %s", r)
 	}
-	// Un seul adversaire (peut-être un dresseur) battu : rien n'est noté, le joueur est prévenu.
+	// Un seul adversaire (peut-être un dresseur) battu : rien n'est noté, le joueur est prévenu. Plus
+	// aucune Ball, mais Léa en a déjà eu : la rencontre compte quand même.
 	k = pa.n()
-	pa.send("BATTLE 5 ? 263:3")
+	pa.send("BATTLE 5 ? 263:3 balls:0")
 	pa.wait(t, k, "NOTIFY Soul Link : 1re rencontre de Bourg Croquis (si sauvage), c'est elle qui compte", 5*time.Second)
 	pa.send("BATTLEEND ko 263 3")
 	pa.wait(t, k, "NOTIFY Soul Link : si c'etait un Pokemon sauvage, menu Soul Link > Rencontre ratee ici", 5*time.Second)
@@ -921,5 +924,23 @@ func TestMessageLevel(t *testing.T) {
 		if got := messageLevel(); got != c.want {
 			t.Fatalf("COOP_MESSAGES=%q : %q, attendu %q", c.env, got, c.want)
 		}
+	}
+}
+
+func TestPastFirstBall(t *testing.T) {
+	run := &soullink.Run{Links: map[uint16]*soullink.Link{8: {Mons: map[string]*soullink.Mon{}, Missed: map[string]bool{}}}}
+	if pastFirstBall(run, "a", 1) {
+		t.Fatal("starter seul, rien noté : avant le tuto de capture")
+	}
+	run.Links[8].Mons["a"] = &soullink.Mon{Name: "starter"}
+	if pastFirstBall(run, "a", 1) {
+		t.Fatal("starter lié : pas une preuve du tuto")
+	}
+	if !pastFirstBall(run, "a", 2) {
+		t.Fatal("deux Pokémon : tuto passé")
+	}
+	run.Links[8].Missed["a"] = true
+	if !pastFirstBall(run, "a", 1) || pastFirstBall(run, "b", 1) {
+		t.Fatal("rencontre ratée de a : tuto passé pour a seulement")
 	}
 }

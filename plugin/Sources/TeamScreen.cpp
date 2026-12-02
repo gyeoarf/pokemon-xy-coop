@@ -2,7 +2,8 @@
 // barre de PV, pastilles de statut, icônes) lues par le compagnon dans le jeu du joueur et envoyées par
 // le lien local (lignes IMG), placées comme dans la mise en page du jeu (pokelist_lower.bclyt). Sans
 // ces images (jeu non donné à coop), un dessin de repli aux mêmes places. Écran du haut : détail du
-// Pokémon choisi (nature, talent, objet, attaques) et son icône en grand. Jeu en pause pendant
+// Pokémon choisi (nature, talent, objet, attaques) et son icône en grand, sur les plaques et le
+// filigrane du résumé du jeu. Jeu en pause pendant
 // l'affichage ; les deux écrans sont redessinés en entier, puis les tampons échangés (pas de
 // scintillement), seulement quand quelque chose change.
 #include "TeamScreen.hpp"
@@ -11,6 +12,7 @@
 #include "LocalLink.hpp"
 #include <CTRPluginFramework.hpp>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -169,17 +171,6 @@ namespace TeamScreen
         }
     }
 
-    // Dégradé vertical simple (écran du haut du jeu sur cet écran).
-    static void VerticalGradient(const Screen &s, int w, int h, const Color &top, const Color &bottom)
-    {
-        for (int y = 0; y < h; y++)
-        {
-            int t = y * 255 / (h - 1);
-            s.DrawRect(0, y, w, 1, Color((top.r * (255 - t) + bottom.r * t) / 255, (top.g * (255 - t) + bottom.g * t) / 255,
-                                         (top.b * (255 - t) + bottom.b * t) / 255));
-        }
-    }
-
     // Texte avec contour noir d'un pixel et léger gras (niveau, PV : blanc cerné de noir comme le jeu).
     static void OutlinedText(const Screen &s, const std::string &t, int x, int y, const Color &fg, bool sys)
     {
@@ -319,6 +310,56 @@ namespace TeamScreen
         }
     }
 
+    // Barre de PV du jeu (cadre 80 x 10 en (bx, by), jauge 64 x 4) et PV « actuels / max » dessous.
+    static void DrawHpBar(const Screen &s, const LocalLink::MonCard &m, int bx, int by)
+    {
+        if (auto bar = Ui("hp_bar"))
+            Blit(s, *bar, bx, by, 80, 10);
+        else
+        {
+            s.DrawRect(bx, by, 80, 10, kDark);
+            s.Draw("PV", bx + 1, by, Color::White, Color(0, 0, 0, 0));
+        }
+        const int fw = TeamLayout::HpWidth(m.hp, m.hpMax, 64);
+        auto filler = Ui("hp_bar_filler");
+        static const Color kTrough(64, 72, 72);
+        if (filler)
+            Blit(s, *filler, bx + 13, by + 3, 64, 5, 255, &kTrough);
+        else
+            s.DrawRect(bx + 13, by + 3, 64, 5, kTrough);
+        if (fw > 0)
+        {
+            const Color &c = kHp[TeamLayout::HpColor(m.hp, m.hpMax)];
+            if (filler) // couleurs de sommet du jeu : blanc en haut, 969696 en bas, puis teinte des PV
+                for (int row = 0; row < 4; row++)
+                {
+                    int f = 255 - (255 - 0x96) * row / 3;
+                    Color rc(c.r * f / 255, c.g * f / 255, c.b * f / 255);
+                    Blit(s, *filler, bx + 14, by + 3 + row, fw, 1, 255, &rc);
+                }
+            else
+                s.DrawRect(bx + 14, by + 3, fw, 4, c);
+        }
+        // PV : « / » centré en bx + 40 (ligne by + 15) ; les PV actuels finissent 5 px avant, les PV max
+        // commencent 5 px après (mesuré sur le jeu), quel que soit le nombre de chiffres (« 60 / 120 » restait collé).
+        auto hpImg = m.text[LocalLink::MonCard::kHp].empty() ? nullptr : LocalLink::GetImage(m.text[LocalLink::MonCard::kHp]);
+        auto slImg = m.text[LocalLink::MonCard::kSlash].empty() ? nullptr : LocalLink::GetImage(m.text[LocalLink::MonCard::kSlash]);
+        auto mxImg = m.text[LocalLink::MonCard::kHpMax].empty() ? nullptr : LocalLink::GetImage(m.text[LocalLink::MonCard::kHpMax]);
+        if (hpImg && slImg && mxImg)
+        {
+            const int sx = bx + 40, y = by + 15, half = slImg->w / 2;
+            Blit(s, *slImg, sx - half, y - slImg->h / 2, slImg->w, slImg->h);
+            Blit(s, *hpImg, sx - half - 5 - hpImg->w, y - hpImg->h / 2, hpImg->w, hpImg->h);
+            Blit(s, *mxImg, sx - half + slImg->w + 5, y - mxImg->h / 2, mxImg->w, mxImg->h);
+        }
+        else
+        {
+            OutlinedCenter(s, std::to_string(m.hp), bx + 20, by + 15, Color::White);
+            OutlinedCenter(s, "/", bx + 40, by + 15, Color::White);
+            OutlinedCenter(s, std::to_string(m.hpMax), bx + 60, by + 15, Color::White);
+        }
+    }
+
     static void DrawCard(const Screen &s, int slot, const LocalLink::MonCard &m, bool selected)
     {
         if (!m.valid)
@@ -368,51 +409,7 @@ namespace TeamScreen
                 OutlinedText(s, std::to_string(m.level), cx + 20, cy - 31, Color::White, true);
         }
         // Barre de PV : cadre 80 x 10 en (-15, +10) ; jauge 64 x 4 partant de x = -41.
-        if (auto bar = Ui("hp_bar"))
-            Blit(s, *bar, cx - 55, cy + 5, 80, 10);
-        else
-        {
-            s.DrawRect(cx - 55, cy + 5, 80, 10, kDark);
-            s.Draw("PV", cx - 54, cy + 5, Color::White, Color(0, 0, 0, 0));
-        }
-        const int fw = TeamLayout::HpWidth(m.hp, m.hpMax, 64);
-        auto filler = Ui("hp_bar_filler");
-        static const Color kTrough(64, 72, 72);
-        if (filler)
-            Blit(s, *filler, cx - 42, cy + 8, 64, 5, 255, &kTrough);
-        else
-            s.DrawRect(cx - 42, cy + 8, 64, 5, kTrough);
-        if (fw > 0)
-        {
-            const Color &c = kHp[TeamLayout::HpColor(m.hp, m.hpMax)];
-            if (filler) // couleurs de sommet du jeu : blanc en haut, 969696 en bas, puis teinte des PV
-                for (int row = 0; row < 4; row++)
-                {
-                    int f = 255 - (255 - 0x96) * row / 3;
-                    Color rc(c.r * f / 255, c.g * f / 255, c.b * f / 255);
-                    Blit(s, *filler, cx - 41, cy + 8 + row, fw, 1, 255, &rc);
-                }
-            else
-                s.DrawRect(cx - 41, cy + 8, fw, 4, c);
-        }
-        // PV : « / » centré en -15 (ligne cy + 20) ; les PV actuels finissent 5 px avant, les PV max
-        // commencent 5 px après (mesuré sur le jeu), quel que soit le nombre de chiffres (« 60 / 120 » restait collé).
-        auto hpImg = m.text[LocalLink::MonCard::kHp].empty() ? nullptr : LocalLink::GetImage(m.text[LocalLink::MonCard::kHp]);
-        auto slImg = m.text[LocalLink::MonCard::kSlash].empty() ? nullptr : LocalLink::GetImage(m.text[LocalLink::MonCard::kSlash]);
-        auto mxImg = m.text[LocalLink::MonCard::kHpMax].empty() ? nullptr : LocalLink::GetImage(m.text[LocalLink::MonCard::kHpMax]);
-        if (hpImg && slImg && mxImg)
-        {
-            const int sx = cx - 15, y = cy + 20, half = slImg->w / 2;
-            Blit(s, *slImg, sx - half, y - slImg->h / 2, slImg->w, slImg->h);
-            Blit(s, *hpImg, sx - half - 5 - hpImg->w, y - hpImg->h / 2, hpImg->w, hpImg->h);
-            Blit(s, *mxImg, sx - half + slImg->w + 5, y - mxImg->h / 2, mxImg->w, mxImg->h);
-        }
-        else
-        {
-            OutlinedCenter(s, std::to_string(m.hp), cx - 35, cy + 20, Color::White);
-            OutlinedCenter(s, "/", cx - 15, cy + 20, Color::White);
-            OutlinedCenter(s, std::to_string(m.hpMax), cx + 5, cy + 20, Color::White);
-        }
+        DrawHpBar(s, m, cx - 55, cy + 5);
         if (selected) // curseur du jeu : quatre crochets rouges arrondis et épais, débordant un peu de la carte
         {
             static const Color kCursor(230, 40, 40);
@@ -424,37 +421,205 @@ namespace TeamScreen
         }
     }
 
+    // Encre lisible sur une image du jeu : noir sur une plaque claire, blanc sur une plaque sombre
+    // (couleurs des textures inconnues d'avance, elles viennent du jeu du joueur).
+    static Color InkOn(const Image *img)
+    {
+        static const Color kInk(40, 40, 40);
+        if (!img)
+            return kInk;
+        long sum = 0, n = 0;
+        for (int y = 0; y < img->h; y++)
+            for (int x = 0; x < img->w; x++)
+            {
+                const uint8_t *p = img->At(x, y);
+                if (p[3] < 128)
+                    continue;
+                sum += (p[0] * 30 + p[1] * 59 + p[2] * 11) / 100;
+                n++;
+            }
+        return n && sum / n < 110 ? Color::White : kInk;
+    }
+
+    // Plaque étirée en largeur sans déformer ses bouts arrondis : bouts de la moitié de sa hauteur,
+    // milieu étiré (text_base du résumé du jeu).
+    static void Plate(const Screen &s, const Image &img, int x, int y, int w, int h)
+    {
+        const int cap = img.w >= 2 * (img.h / 2) + 2 ? img.h / 2 : img.w / 3; // largeur du bout (source)
+        const int dcap = cap * h / img.h;                                          // à l'écran
+        for (int dy = 0; dy < h; dy++)
+        {
+            int sy = dy * img.h / h;
+            for (int dx = 0; dx < w; dx++)
+            {
+                int sx;
+                if (dx < dcap)
+                    sx = dx * cap / (dcap ? dcap : 1);
+                else if (dx >= w - dcap)
+                    sx = img.w - cap + (dx - (w - dcap)) * cap / (dcap ? dcap : 1);
+                else
+                    sx = cap + (dx - dcap) * (img.w - 2 * cap) / (w - 2 * dcap > 0 ? w - 2 * dcap : 1);
+                const uint8_t *p = img.At(sx < img.w ? sx : img.w - 1, sy);
+                if (p[3] == 0)
+                    continue;
+                Color c(p[0], p[1], p[2]);
+                if (p[3] < 255)
+                {
+                    Color bg;
+                    s.ReadPixel(x + dx, y + dy, bg);
+                    c = Color((p[0] * p[3] + bg.r * (255 - p[3])) / 255, (p[1] * p[3] + bg.g * (255 - p[3])) / 255,
+                              (p[2] * p[3] + bg.b * (255 - p[3])) / 255);
+                }
+                s.DrawPixel(x + dx, y + dy, c);
+            }
+        }
+    }
+
+    // Panneau aux coins arrondis rempli d'une texture du jeu répétée (para_bg1), sinon d'une couleur.
+    static void Panel(const Screen &s, int x, int y, int w, int h, const Image *tex, const Color &fill)
+    {
+        const int r = 8;
+        for (int dy = 0; dy < h; dy++)
+            for (int dx = 0; dx < w; dx++)
+            {
+                int ex = dx < r ? r - dx - 1 : (dx >= w - r ? dx - (w - r) : -1);
+                int ey = dy < r ? r - dy - 1 : (dy >= h - r ? dy - (h - r) : -1);
+                if (ex >= 0 && ey >= 0 && ex * ex + ey * ey > r * r)
+                    continue;
+                if (tex)
+                {
+                    const uint8_t *p = tex->At(dx % tex->w, dy % tex->h);
+                    s.DrawPixel(x + dx, y + dy, Color(p[0], p[1], p[2]));
+                }
+                else
+                    s.DrawPixel(x + dx, y + dy, fill);
+            }
+    }
+
+    // Un texte du détail : image rendue avec la police du jeu (teinte ink), sinon police système.
+    static void Field(const Screen &s, const LocalLink::MonCard &m, int k, const std::string &fallback, int x, int y,
+                      int align, const Color &ink)
+    {
+        if (TextImg(s, m.text[k], x, y, align, &ink) || fallback.empty())
+            return;
+        std::string t = fallback.substr(0, 28);
+        int w = (int)OSD::GetTextWidth(true, t);
+        s.DrawSysfont(t, align == 1 ? x - w / 2 : x, y - 8, ink);
+    }
+
+    // Écran du haut : détail du Pokémon choisi, avec les images du résumé du jeu (a/0/0/0) quand le
+    // compagnon les a envoyées. Fond de l'écran du bas (même texture et mêmes couleurs) ; à gauche, plaque
+    // du nom, niveau et PV, grande icône sur le filigrane de Poké Ball ; à droite, nature, talent et objet
+    // sur le fond des caractéristiques, puis les quatre attaques sur leurs plaques.
     static void DrawTop(const Screen &s, const LocalLink::Snapshot &st, int sel)
     {
-        // Écran du haut du jeu sur cet écran : dégradé vert (haut 85,147,122 ; bas 140,193,156).
-        VerticalGradient(s, 400, 240, Color(85, 147, 122), Color(140, 193, 156));
-        RoundRect(s, 10, 8, 380, 26, 10, kDark);
-        std::string title = "Equipe de " + (st.nearName.empty() ? std::string("l'ami") : st.nearName);
-        s.DrawSysfont(title, 22, 13, Color::White);
-        if (st.teamCount < 0)
-            OutlinedText(s, "Equipe pas encore recue.", 26, 60, Color::White, true);
-        else if (st.teamCount == 0)
-            OutlinedText(s, "Aucun Pokemon.", 26, 60, Color::White, true);
-        else if (sel >= 0 && sel < 6 && st.cards[sel].valid)
+        auto bg = Ui("pokelist_bg");
+        LayoutBackground(s, 400, 240, bg.get());
+        static const Color kPlateFill(250, 250, 246);
+        if (st.teamCount <= 0 || sel < 0 || sel >= 6 || !st.cards[sel].valid)
         {
-            const std::string &d = !st.cards[sel].detail.empty() ? st.cards[sel].detail : st.team[sel];
-            std::vector<std::string> parts; // une ligne par morceau « | »
-            size_t pos = 0;
-            while (pos <= d.size() && parts.size() < 10)
-            {
-                size_t sep = d.find(" | ", pos);
-                parts.push_back(d.substr(pos, sep == std::string::npos ? std::string::npos : sep - pos));
-                if (sep == std::string::npos) break;
-                pos = sep + 3;
-            }
-            if (auto icon = IconFor(st.cards[sel])) // icône en grand (pixels nets), à droite
-                Blit(s, *icon, 266, 70, 120, 90);
-            int y = 52;
-            for (size_t i = 0; i < parts.size(); i++)
-            {
-                OutlinedText(s, parts[i].substr(0, 34), 22, y, Color::White, true);
-                y += (i == 0 ? 22 : 17);
-            }
+            Panel(s, 60, 100, 280, 40, nullptr, kPlateFill);
+            TextCenter(s, st.teamCount < 0 ? "Equipe pas encore recue." : "Aucun Pokemon.", 200, 120, kText, true);
+            return;
+        }
+        const LocalLink::MonCard &m = st.cards[sel];
+        typedef LocalLink::MonCard MC;
+        // Morceaux du détail (« | ») : repli en police système quand une image manque.
+        const std::string &d = !m.detail.empty() ? m.detail : st.team[sel];
+        std::vector<std::string> parts;
+        for (size_t pos = 0; pos <= d.size() && parts.size() < 12;)
+        {
+            size_t sep = d.find(" | ", pos);
+            parts.push_back(d.substr(pos, sep == std::string::npos ? std::string::npos : sep - pos));
+            if (sep == std::string::npos) break;
+            pos = sep + 3;
+        }
+        auto find = [&](const char *prefix) {
+            for (auto &p : parts)
+                if (!p.compare(0, strlen(prefix), prefix))
+                    return p;
+            return std::string();
+        };
+        std::vector<std::string> moves;
+        for (auto &p : parts)
+            if (!p.compare(0, 2, "- "))
+                moves.push_back(p.substr(2));
+
+        // Filigrane et grande icône (pixels nets), à gauche.
+        if (auto mark = Ui("bg_ballmark"))
+            Blit(s, *mark, 14, 96, 180, 120, 200);
+        if (auto icon = IconFor(m))
+            Blit(s, *icon, 44, 106, 120, 90);
+
+        // Plaque du nom : nom et sexe (police du jeu), étoile des chromatiques.
+        auto plate = Ui("text_base");
+        if (plate)
+            Plate(s, *plate, 8, 10, 196, 26);
+        else
+            Panel(s, 8, 10, 196, 26, nullptr, kPlateFill);
+        const Color ink = InkOn(plate.get());
+        static const Color kBlue(0, 112, 248), kPink(248, 72, 128);
+        Field(s, m, MC::kName, m.name, 20, 23, 0, ink);
+        if (!m.egg && m.gender < 2)
+        {
+            const Color &gc = m.gender == 0 ? kBlue : kPink;
+            if (!TextImg(s, m.text[MC::kSex], 190, 23, 1, &gc))
+                GenderMark(s, 190, 23, m.gender == 0, gc);
+        }
+        if (m.shiny)
+            if (auto star = Ui("rare_icon"))
+                Blit(s, *star, 166, 23 - star->h / 2, star->w, star->h);
+        if (m.egg)
+        {
+            Panel(s, 212, 10, 180, 30, nullptr, kPlateFill);
+            TextCenter(s, "Il eclora bientot ?", 302, 25, kText, true);
+            return;
+        }
+        // Espèce (Pokémon surnommé) sur une petite plaque, sous le nom.
+        if (!m.text[MC::kSpecies].empty() || parts[0].find(" (") != std::string::npos)
+        {
+            if (plate)
+                Plate(s, *plate, 16, 40, 150, 20);
+            else
+                Panel(s, 16, 40, 150, 20, nullptr, kPlateFill);
+            std::string sp = parts[0].find(" (") != std::string::npos ? parts[0].substr(parts[0].find(" (") + 2) : "";
+            if (!sp.empty() && sp.back() == ')') sp.pop_back();
+            Field(s, m, MC::kSpecies, sp, 26, 50, 0, ink);
+        }
+        // Niveau (ou pastille de statut) et barre de PV, cernés de noir comme dans le jeu.
+        auto status = m.status.empty() ? nullptr : StatusIcon(m.status);
+        if (status)
+            Blit(s, *status, 18, 70, 50, 10);
+        else
+        {
+            if (!TextImg(s, m.text[MC::kN], 24, 75, 1))
+                OutlinedCenter(s, "N.", 24, 75, Color::White);
+            if (!TextImg(s, m.text[MC::kLevel], 34, 75, 0))
+                OutlinedText(s, std::to_string(m.level), 34, 67, Color::White, true);
+        }
+        DrawHpBar(s, m, 96, 70);
+
+        // Nature, talent, objet.
+        auto para = Ui("para_bg1");
+        Panel(s, 212, 10, 180, 72, para.get(), kPlateFill);
+        const Color pInk = InkOn(para.get());
+        Field(s, m, MC::kNature, find("Nature : "), 222, 24, 0, pInk);
+        Field(s, m, MC::kAbility, find("Talent : "), 222, 46, 0, pInk);
+        Field(s, m, MC::kItem, find("Objet : "), 222, 68, 0, pInk);
+
+        // Attaques : plaques du jeu (waza_plate), nom centré.
+        auto wp = Ui("waza_plate");
+        const Color wink = InkOn(wp.get());
+        for (int k = 0; k < 4; k++)
+        {
+            const int y = 90 + k * 37;
+            const bool has = !m.text[MC::kMove1 + k].empty() || k < (int)moves.size();
+            if (wp)
+                Blit(s, *wp, 212, y, 180, 34, has ? 255 : 110);
+            else
+                Panel(s, 212, y, 180, 34, nullptr, has ? kPlateFill : Color(200, 214, 200));
+            if (has)
+                Field(s, m, MC::kMove1 + k, k < (int)moves.size() ? moves[k] : "", 302, y + 17, 1, wink);
         }
     }
 
@@ -527,6 +692,10 @@ namespace TeamScreen
             sig += Ui("pokelist_0") ? "T" : "t";
             sig += Ui("hp_bar") ? "H" : "h";
             sig += Ui("return_pss") ? "R" : "r";
+            sig += Ui("text_base") ? "P" : "p"; // images du résumé (écran du haut)
+            sig += Ui("waza_plate") ? "W" : "w";
+            sig += Ui("para_bg1") ? "S" : "s";
+            sig += Ui("bg_ballmark") ? "M" : "m";
             if (sig != lastSig)
             {
                 lastSig = sig;

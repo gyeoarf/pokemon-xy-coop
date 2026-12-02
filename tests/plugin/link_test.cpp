@@ -65,6 +65,9 @@ int main()
     CHECK(s.cards[0].icon == "icon:812" && s.cards[2].icon.empty());
     L(s, "FMONT 0 nom txt:19:0:466575");
     L(s, "FMONT 0 pvmax txt:16:1:3231");
+    L(s, "FMONT 0 att4 txt:15:0:4a6574");
+    L(s, "FMONT 0 att5 txt:15:0:4a6574"); // quatre attaques au plus
+    CHECK(s.cards[0].text[MonCard::kMove4] == "txt:15:0:4a6574");
     L(s, "FMONT 0 inconnu txt:x");
     L(s, "FMONT 0 niv");          // sans clé
     L(s, "FMONT 3 nom txt:y");    // emplacement vide

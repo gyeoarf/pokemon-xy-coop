@@ -27,6 +27,8 @@ type soulState struct {
 	refusedAt map[uint32]time.Time
 	over      *bool     // run terminé déjà annoncé (nil = pas encore initialisé)
 	bt        *slBattle // combat en cours (BATTLE du pilote)
+	hadBalls  bool      // une Ball vue dans le sac pendant cette session (tuto de capture passé)
+	teamSize  int       // taille de l'équipe du joueur au début du combat
 	btEnd     time.Time // fin du dernier combat
 	lastCatch time.Time // dernière capture notée (équipe ou PC)
 	randSeed  string    // graine et options du randomiseur déjà demandées
@@ -617,9 +619,29 @@ func (p *Player) catchNote(run *soullink.Run, d soullink.CatchData) string {
 	return ""
 }
 
+// pastFirstBall : le joueur a forcément déjà eu des Balls (tuto de capture passé) : plus d'un Pokémon
+// dans l'équipe (avant le tuto, il n'a que son starter), ou une rencontre ratée dans ce run (elle n'a
+// pu compter qu'avec des Balls). Couvre une relance du compagnon après avoir tout vendu. Les liens notés
+// ne suffisent pas : le starter et l'équipe d'avant le run en ont aussi.
+func pastFirstBall(run *soullink.Run, me string, teamSize int) bool {
+	if teamSize > 1 {
+		return true
+	}
+	for _, l := range run.Links {
+		if l.Missed[me] {
+			return true
+		}
+	}
+	return false
+}
+
 // soulBattle : début de combat (BATTLE du pilote). Signale la première rencontre du lieu.
 func (p *Player) soulBattle(zone int, kind string, foes []string) {
+	p.mu.Lock()
+	n := len(p.myTeam)
+	p.mu.Unlock()
 	p.sl.mu.Lock()
+	p.sl.teamSize = n
 	msg := p.soulBattleLocked(zone, kind, foes)
 	p.sl.mu.Unlock()
 	if msg != "" {
@@ -646,10 +668,18 @@ func (p *Player) soulBattleLocked(zone int, kind string, foes []string) string {
 	}
 	bt.loc, bt.sure = loc, kind == "horde" || kind == "sauvage"
 	place := zones.Place(loc)
-	// Pas encore de Ball dans le sac (avant le tuto de capture) : la rencontre ne compte pas, et le lieu
-	// reste libre (règle de l'organisateur, 02/12). Nombre inconnu (ancien pilote) : elle compte.
+	// Avant le tuto de capture (aucune Ball dans le sac et jamais eu) : la rencontre ne compte pas, et le
+	// lieu reste libre. Plus de Ball APRÈS en avoir eu (toutes vendues ou lancées) : elle compte quand
+	// même, tant pis pour la capture (règles de l'organisateur, 02/12). Nombre inconnu (ancien pilote) :
+	// elle compte.
 	for _, f := range foes {
-		if n, err := strconv.Atoi(strings.TrimPrefix(f, "balls:")); err == nil && strings.HasPrefix(f, "balls:") && n == 0 {
+		n, err := strconv.Atoi(strings.TrimPrefix(f, "balls:"))
+		if err != nil || !strings.HasPrefix(f, "balls:") {
+			continue
+		}
+		if n > 0 {
+			p.sl.hadBalls = true
+		} else if !p.sl.hadBalls && !pastFirstBall(run, me, p.sl.teamSize) {
 			return "Soul Link : pas encore de Poke Balls, cette rencontre de " + place + " ne compte pas"
 		}
 	}
