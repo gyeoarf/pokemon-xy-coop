@@ -269,7 +269,7 @@ func (p *Player) Run(ctx context.Context) error {
 			}
 			p.status()
 			p.replayToLocal()
-			p.notify("Coop XY est prêt") // après les images du jeu : la fenêtre de la notification est là
+			p.notifyInfo("Coop XY est prêt") // après les images du jeu : la fenêtre de la notification est là
 		}
 		p.br.OnLine = func(cmd string, args []string) {
 			switch cmd {
@@ -484,7 +484,7 @@ func (p *Player) Run(ctx context.Context) error {
 		p.mu.Unlock()
 		p.Log.Printf("%s a rejoint la partie (jeu %s)", pi.Name, pi.Game)
 		if p.br != nil {
-			p.notify(pi.Name + " a rejoint la partie")
+			p.notifyInfo(pi.Name + " a rejoint la partie")
 		}
 		p.status()
 		p.resendMine() // le nouveau venu ne connaît pas encore notre apparence ni notre équipe
@@ -520,7 +520,7 @@ func (p *Player) Run(ctx context.Context) error {
 			p.br.Send("FTEAM 0")
 		}
 		if p.br != nil {
-			p.notify(pi.Name + " est parti")
+			p.notifyInfo(pi.Name + " est parti")
 		}
 		if wasFriend {
 			p.setNear(false)

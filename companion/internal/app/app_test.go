@@ -670,6 +670,7 @@ func TestFriendFollower(t *testing.T) {
 // positions de Zoé ne le font plus sauter. Léa partie, Zoé prend sa place avec son apparence et sa
 // dernière position.
 func TestThreePlayersOneFriendShown(t *testing.T) {
+	t.Setenv("COOP_MESSAGES", "tous") // « Zoe a rejoint » affiché en jeu
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 	quiet := log.New(io.Discard, "", 0)
@@ -739,6 +740,7 @@ func TestThreePlayersOneFriendShown(t *testing.T) {
 // apparence, son suiveur et ses positions, jamais celles de Léa. Léa partie, Zoé passe au pilote
 // principal et disparaît du pilote en plus.
 func TestThreePlayersExtraPilot(t *testing.T) {
+	t.Setenv("COOP_MESSAGES", "tous") // « Zoe a rejoint » affiché en jeu
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 	quiet := log.New(io.Discard, "", 0)
@@ -903,5 +905,16 @@ func TestSoulLinkExportImport(t *testing.T) {
 	os.WriteFile(other, raw, 0o644)
 	if _, err := b.soulImport(other); err == nil {
 		t.Fatal("run d'autres joueurs repris")
+	}
+}
+
+// Niveaux des messages en jeu : par défaut Soul Link et discussion seulement, « tous » ajoute les
+// connexions et réglages, « aucun » n'affiche rien en jeu.
+func TestMessageLevel(t *testing.T) {
+	for _, c := range []struct{ env, want string }{{"", "jeu"}, {"tous", "tous"}, {"aucun", "aucun"}, {"x", "jeu"}} {
+		t.Setenv("COOP_MESSAGES", c.env)
+		if got := messageLevel(); got != c.want {
+			t.Fatalf("COOP_MESSAGES=%q : %q, attendu %q", c.env, got, c.want)
+		}
 	}
 }

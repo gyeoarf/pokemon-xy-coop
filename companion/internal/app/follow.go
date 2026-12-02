@@ -137,7 +137,7 @@ func (p *Player) setFollowerMode(mode string) string {
 	case "aucun":
 		msg = "Aucun Pokémon qui suit dans votre jeu"
 	}
-	p.notify(msg)
+	p.notifyInfo(msg)
 	return msg + "."
 }
 
@@ -212,7 +212,7 @@ func (p *Player) friendFolTooBig() {
 	}
 	p.mu.Unlock()
 	if say {
-		p.notify("Pokemon de l'ami pas affiche ici : trop lourd avec le votre")
+		p.notifyInfo("Pokemon de l'ami pas affiche ici : trop lourd avec le votre")
 	}
 }
 

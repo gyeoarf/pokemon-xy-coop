@@ -829,7 +829,8 @@ func (p *Player) applyRandom(seed uint64, opts string, algo int) {
 			what = "tirage posé (" + o.Describe() + ")"
 		}
 		p.Log.Printf("Randomiseur : %s pour ce run, prêt pour Azahar", what)
-		p.showChat("Tirage aleatoire pret : fermez le jeu dans Azahar et relancez-le", true)
+		p.showChat("Tirage aleatoire pret : fermez le jeu dans Azahar et relancez-le", false)
+		p.notifyInfo("Tirage aleatoire pret : fermez le jeu dans Azahar et relancez-le")
 		p.Log.Printf("@relancer %s", relancerTirage) // bandeau de la fenêtre, jusqu'au prochain lancement du jeu
 	}
 }
@@ -865,7 +866,8 @@ func (p *Player) removeRandom(reg *soullink.Registry, me string) {
 		p.Log.Printf("Randomiseur : %v", err)
 	} else if ok {
 		p.Log.Printf("Randomiseur : run arrêté, rencontres normales rétablies")
-		p.showChat("Jeu normal retabli (plus de tirage aleatoire) : fermez le jeu dans Azahar et relancez-le", true)
+		p.showChat("Jeu normal retabli (plus de tirage aleatoire) : fermez le jeu dans Azahar et relancez-le", false)
+		p.notifyInfo("Jeu normal retabli (plus de tirage aleatoire) : fermez le jeu dans Azahar et relancez-le")
 		p.Log.Printf("@relancer %s", relancerNormal)
 	}
 }

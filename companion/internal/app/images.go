@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"hash/fnv"
 	"image"
+	"os"
 	"sort"
 	"strings"
 
@@ -207,6 +208,10 @@ func (p *Player) notify(text string) {
 	if p.br == nil {
 		return
 	}
+	if messageLevel() == "aucun" { // rien en jeu : dans le journal (fenêtre Coop XY) seulement
+		p.Log.Printf("%s", text)
+		return
+	}
 	p.noteMu.Lock()
 	defer p.noteMu.Unlock()
 	lines := []string{text}
@@ -231,6 +236,27 @@ func (p *Player) notify(text string) {
 		p.br.Send("NOTE " + strings.Join(keys, " "))
 	}
 	p.br.Send("NOTIFY " + text)
+}
+
+// notifyInfo : message de connexion ou de réglage (ami arrivé ou parti, Coop prêt, tirage posé…). En
+// jeu seulement au niveau « tous » ; sinon dans le journal (fenêtre Coop XY) : chaque message dessiné
+// fait tomber le jeu à 20 images/s pendant qu'il est affiché (mesuré sur le Mac le 02/12).
+func (p *Player) notifyInfo(text string) {
+	if messageLevel() == "tous" {
+		p.notify(text)
+		return
+	}
+	p.Log.Printf("%s", text)
+}
+
+// messageLevel : messages en jeu (COOP_MESSAGES) : « tous », « jeu » (Soul Link et discussion, par
+// défaut) ou « aucun ».
+func messageLevel() string {
+	switch v := os.Getenv("COOP_MESSAGES"); v {
+	case "tous", "aucun":
+		return v
+	}
+	return "jeu"
 }
 
 // noteWidth : largeur (px) d'une ligne de notification ; noteLines : lignes au plus (le plugin en
