@@ -102,8 +102,9 @@ type Result struct {
 const fieldSlots = 173
 
 // Convert fabrique le modèle de carte de la forme dont le modèle de combat est à l'entrée e ; les
-// textures RGBA8 sont réduites d'un facteur f (1 : pas de réduction).
-func Convert(g Entries, e, f int) (*Result, error) {
+// textures RGBA8 sont réduites d'un facteur f, les autres formats à octets entiers (RGB8, LA8, L8…)
+// d'un facteur body (1 : pas de réduction).
+func Convert(g Entries, e, f, body int) (*Result, error) {
 	model, err := sub0(g, e, "PC")
 	if err != nil {
 		return nil, err
@@ -143,8 +144,8 @@ func Convert(g Entries, e, f int) (*Result, error) {
 		walk = pb[1]
 	}
 	t := tex
-	if f > 1 {
-		if t, err = ShrinkTextures(tex, f); err != nil {
+	if f > 1 || body > 1 {
+		if t, err = ShrinkTextures(tex, f, body); err != nil {
 			return nil, err
 		}
 	}

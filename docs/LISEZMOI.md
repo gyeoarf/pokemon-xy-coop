@@ -43,6 +43,7 @@ SI ÇA NE MARCHE PAS
 
 METTRE À JOUR
 Supprimez l'ancien dossier du kit, décompressez le nouveau et ouvrez Coop XY. Cliquez sur les pastilles rouges
-s'il y en a. Vos réglages et votre Soul Link sont gardés. Votre ami doit prendre la même version.
+s'il y en a. Si la pastille « Pokémon qui suit » se remet en préparation, attendez qu'elle soit verte avant de
+lancer le jeu. Vos réglages et votre Soul Link sont gardés. Votre ami doit prendre la même version.
 
 Échanges et combats entre vous, et tout le détail : fichiers/aide-detaillee.txt.

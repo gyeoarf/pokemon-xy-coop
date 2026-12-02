@@ -183,54 +183,76 @@ var morton = func() (m [64]int) {
 	return
 }()
 
-// shrinkRGBA8 réduit d'un facteur f une texture RGBA8 en tuiles (moyenne de blocs f×f, arrondie vers le bas).
-func shrinkRGBA8(px []byte, w, h, f int) []byte {
+// shrinkTiled réduit d'un facteur f une texture en tuiles 8×8 (ordre de Morton) dont chaque pixel fait
+// bpp octets, un octet par canal (RGBA8, RGB8, LA8, HiLo8, L8, A8) : moyenne de blocs f×f par canal,
+// arrondie vers le bas.
+func shrinkTiled(px []byte, w, h, f, bpp int) []byte {
 	nw, nh := w/f, h/f
-	img := make([]byte, w*h*4)
+	img := make([]byte, w*h*bpp)
 	o := 0
 	for ty := 0; ty < h; ty += 8 {
 		for tx := 0; tx < w; tx += 8 {
 			for i := 0; i < 64; i++ {
 				x, y := tx+morton[i]%8, ty+morton[i]/8
-				copy(img[(y*w+x)*4:(y*w+x)*4+4], px[o:o+4])
-				o += 4
+				copy(img[(y*w+x)*bpp:(y*w+x)*bpp+bpp], px[o:o+bpp])
+				o += bpp
 			}
 		}
 	}
-	np := make([]byte, nw*nh*4)
+	np := make([]byte, nw*nh*bpp)
 	for y := 0; y < nh; y++ {
 		for x := 0; x < nw; x++ {
-			for c := 0; c < 4; c++ {
+			for c := 0; c < bpp; c++ {
 				s := 0
 				for dy := 0; dy < f; dy++ {
-					r := ((y*f+dy)*w+x*f)*4 + c
+					r := ((y*f+dy)*w+x*f)*bpp + c
 					for dx := 0; dx < f; dx++ {
-						s += int(img[r+dx*4])
+						s += int(img[r+dx*bpp])
 					}
 				}
-				np[(y*nw+x)*4+c] = byte(s / (f * f))
+				np[(y*nw+x)*bpp+c] = byte(s / (f * f))
 			}
 		}
 	}
-	out := make([]byte, nw*nh*4)
+	out := make([]byte, nw*nh*bpp)
 	o = 0
 	for ty := 0; ty < nh; ty += 8 {
 		for tx := 0; tx < nw; tx += 8 {
 			for i := 0; i < 64; i++ {
 				x, y := tx+morton[i]%8, ty+morton[i]/8
-				copy(out[o:o+4], np[(y*nw+x)*4:(y*nw+x)*4+4])
-				o += 4
+				copy(out[o:o+bpp], np[(y*nw+x)*bpp:(y*nw+x)*bpp+bpp])
+				o += bpp
 			}
 		}
 	}
 	return out
 }
 
+// shrinkRGBA8 : shrinkTiled pour RGBA8 (gardée pour les essais).
+func shrinkRGBA8(px []byte, w, h, f int) []byte { return shrinkTiled(px, w, h, f, 4) }
+
+// byteFormats : formats à un octet par canal, réductibles par shrinkTiled (octets par pixel).
+var byteFormats = map[byte]int{0: 4, 1: 3, 5: 2, 6: 2, 7: 1, 8: 1}
+
+// shrinkFactor : facteur appliqué à une texture (RGBA8 : f ; autres formats à octets : body ; 1 si non
+// réductible ou si elle ferait moins de 8×8).
+func shrinkFactor(format byte, w, h, f, body int) int {
+	k := body
+	if format == 0 {
+		k = f
+	}
+	if _, ok := byteFormats[format]; !ok || k <= 1 || w/k < 8 || h/k < 8 {
+		return 1
+	}
+	return k
+}
+
 var texBits = map[byte]int{0: 32, 1: 24, 2: 16, 3: 16, 4: 16, 5: 16, 6: 16, 7: 8, 8: 8, 9: 8, 10: 4, 11: 4, 12: 4, 13: 8}
 
-// ShrinkTextures réduit d'un facteur f les textures RGBA8 d'un BCH de textures seul (au moins 8×8 après
-// réduction) ; la section brute est reconstruite et les registres de taille et d'adresse réécrits.
-func ShrinkTextures(b []byte, f int) ([]byte, error) {
+// ShrinkTextures réduit les textures d'un BCH de textures seul : RGBA8 d'un facteur f, RGB8, LA8, HiLo8,
+// L8 et A8 d'un facteur body (au moins 8×8 après réduction) ; la section brute est reconstruite et les
+// registres de taille et d'adresse réécrits. Les formats compressés ou 16 bits restent tels quels.
+func ShrinkTextures(b []byte, f, body int) ([]byte, error) {
 	h, err := parseBCH(b)
 	if err != nil {
 		return nil, err
@@ -297,9 +319,9 @@ func ShrinkTextures(b []byte, f int) ([]byte, error) {
 		end := min(x.addr+size, len(h.sec[secRaw]))
 		px := append([]byte{}, h.sec[secRaw][min(x.addr, end):end]...)
 		nw, nh := x.w, x.h
-		if x.fmt == 0 && f > 1 && x.w/f >= 8 && x.h/f >= 8 && len(px) == size {
-			px = shrinkRGBA8(px, x.w, x.h, f)
-			nw, nh = x.w/f, x.h/f
+		if k := shrinkFactor(x.fmt, x.w, x.h, f, body); k > 1 && len(px) == size {
+			px = shrinkTiled(px, x.w, x.h, k, byteFormats[x.fmt])
+			nw, nh = x.w/k, x.h/k
 		}
 		for len(raw)%0x80 != 0 {
 			raw = append(raw, 0)
@@ -382,8 +404,8 @@ func Scale(model []byte) (k float64, top float32, err error) {
 type TexInfo struct {
 	Format byte
 	W, H   int
-	Bytes  int  // taille dans la section brute
-	Shrunk bool // réduite par ShrinkTextures (RGBA8 seulement)
+	Bytes  int // taille dans la section brute
+	Factor int // réduction que ShrinkTextures lui applique (1 : gardée telle quelle)
 }
 
 // FormatName : nom du format de texture PICA200.
@@ -405,8 +427,8 @@ func SectionSizes(b []byte) ([4]int, int, error) {
 }
 
 // TextureList décrit les textures d'un BCH de textures seul, telles que ShrinkTextures les verrait avec
-// la réduction f (lecture seule).
-func TextureList(b []byte, f int) ([]TexInfo, error) {
+// les réductions f et body (lecture seule).
+func TextureList(b []byte, f, body int) ([]TexInfo, error) {
 	h, err := parseBCH(b)
 	if err != nil {
 		return nil, err
@@ -439,7 +461,7 @@ func TextureList(b []byte, f int) ([]TexInfo, error) {
 		if bits, ok := texBits[x.Format]; ok {
 			x.Bytes = x.W * x.H * bits / 8
 		}
-		x.Shrunk = x.Format == 0 && f > 1 && x.W/f >= 8 && x.H/f >= 8
+		x.Factor = shrinkFactor(x.Format, x.W, x.H, f, body)
 		out = append(out, x)
 	}
 	return out, nil

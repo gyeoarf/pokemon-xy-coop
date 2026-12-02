@@ -257,6 +257,8 @@ func (a *App) Etat() Etat {
 			e.Suiveurs, e.SuiveursNb = "pret", len(in.Forms)
 		case suivErreur != "":
 			e.Suiveurs, e.SuiveursMsg = "erreur", suivErreur
+		case errors.Is(err, battlemodel.ErrOutdated):
+			e.Suiveurs = "absent" // version précédente : refaits d'eux-mêmes, comme une première fois
 		case err != nil:
 			e.Suiveurs, e.SuiveursMsg = "erreur", err.Error()
 		default:

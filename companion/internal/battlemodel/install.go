@@ -23,11 +23,15 @@ import (
 // d'Azahar. Le pilote charge ensuite n'importe quel Pokémon de tête sans relancer le jeu. Le marqueur
 // donne le rang de chaque forme : modèle 0x1800 + rang, ressource Base + rang.
 
+// ErrOutdated : modèles préparés par une version précédente (ou avec un autre réglage) ; la fenêtre les
+// refait d'elle-même.
+var ErrOutdated = errors.New("modèles des Pokémon qui suivent d'une version précédente : refaites-les depuis la fenêtre Coop")
+
 // Marker : fichier posé à côté du mod (distinct de celui du randomiseur).
 const Marker = "coop-suiveurs.json"
 
 // algo : version de la conversion ; une installation plus ancienne est refaite.
-const algo = 3 // 2 : index par la table du jeu (Kalos compris) ; 3 : taille de chaque modèle
+const algo = 4 // 2 : index par la table du jeu (Kalos compris) ; 3 : taille de chaque modèle ; 4 : textures RGB8, LA8, L8… réduites aussi
 
 // ModelBase : numéro de modèle du premier Pokémon converti (le jeu n'en utilise pas à partir de là).
 const ModelBase = 0x1800
@@ -44,9 +48,24 @@ const DefaultShrink = 4
 // le pilote ; un passage de porte rend la mémoire, vérifié en jeu). COOP_SUIVEURS_CONVERTIS=0 les coupe.
 func Enabled() bool { return os.Getenv("COOP_SUIVEURS_CONVERTIS") != "0" }
 
+// BodyShrink : réduction des textures autres que RGBA8 (RGB8, LA8, L8… : surtout le corps). Mesure du Mac
+// le 02/12 : laissées entières, elles faisaient 60 à 90 % du poids (Feunnec 1,4 Mo, deux starters ne
+// tenaient pas ensemble sous la limite de 2 Mo). Quart par défaut ; COOP_SUIVEURS_REDUCTION_CORPS=1, 2
+// ou 4 pour comparer le rendu (les modèles sont alors refaits).
+func BodyShrink() int {
+	switch os.Getenv("COOP_SUIVEURS_REDUCTION_CORPS") {
+	case "1":
+		return 1
+	case "2":
+		return 2
+	}
+	return 4
+}
+
 type marker struct {
 	Algo   int            `json:"algo"`
 	Shrink int            `json:"reduction"`
+	Body   int            `json:"reductionCorps,omitempty"`
 	Base   int            `json:"base"`  // nombre d'entrées de a/0/2/1 dans le jeu
 	Size   int64          `json:"size"`  // taille du fichier posé (pour voir s'il a été remplacé)
 	Forms  map[string]int `json:"forms"` // "espèce_forme" -> rang
@@ -101,8 +120,8 @@ func Load(userDir, rom string) (*Installed, error) {
 	if err != nil || st.Size() != m.Size {
 		return nil, errors.New("modèles des Pokémon qui suivent absents ou remplacés : refaites-les depuis la fenêtre Coop")
 	}
-	if m.Algo != algo {
-		return nil, errors.New("modèles des Pokémon qui suivent d'une version précédente : refaites-les depuis la fenêtre Coop")
+	if m.Algo != algo || m.Body != BodyShrink() && m.Algo >= 4 {
+		return nil, ErrOutdated
 	}
 	in := &Installed{Base: m.Base, Shrink: m.Shrink, Forms: map[Form]int{}, Sizes: map[Form]int{}}
 	for k, r := range m.Forms {
@@ -161,7 +180,8 @@ func Install(userDir, rom string, shrink int, progress Progress) (bool, int, err
 	dir := modDir(userDir, title)
 	dst := fieldFile(dir)
 	m, ours := readMarker(dir)
-	if ours && m.Algo == algo && m.Shrink == shrink {
+	body := BodyShrink()
+	if ours && m.Algo == algo && m.Shrink == shrink && m.Body == body {
 		if st, err := os.Stat(dst); err == nil && st.Size() == m.Size {
 			return false, len(m.Forms), nil
 		}
@@ -224,7 +244,7 @@ func Install(userDir, rom string, shrink int, progress Progress) (bool, int, err
 		go func() {
 			defer wg.Done()
 			for i := range jobs {
-				res, err := Convert(g, idx[forms[i]], shrink)
+				res, err := Convert(g, idx[forms[i]], shrink, body)
 				if err != nil {
 					results <- result{i: i, err: err}
 					continue
@@ -321,7 +341,7 @@ func Install(userDir, rom string, shrink int, progress Progress) (bool, int, err
 	if err := os.Rename(out.Name(), dst); err != nil {
 		return false, 0, fmt.Errorf("écriture de %s impossible (fermez le jeu dans Azahar) : %w", dst, err)
 	}
-	mb, _ := json.Marshal(marker{Algo: algo, Shrink: shrink, Base: base, Size: size, Forms: ranks, Sizes: msizes})
+	mb, _ := json.Marshal(marker{Algo: algo, Shrink: shrink, Body: body, Base: base, Size: size, Forms: ranks, Sizes: msizes})
 	if err := os.WriteFile(filepath.Join(dir, Marker), mb, 0o644); err != nil {
 		return false, 0, err
 	}

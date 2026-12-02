@@ -17,7 +17,7 @@ import (
 //	coop suiveurs                 état
 //	coop suiveurs preparer [réduction]  convertit (textures réduites de 2 par défaut, ou 1, 4), toutes les formes (lignes « @progression suiveurs <fait> <total> »)
 //	coop suiveurs retirer         retire ce qui a été posé
-//	coop suiveurs essai <espèce> [forme] [réduction]   tailles et SHA-256 des étapes (comparaison), rien d'écrit
+//	coop suiveurs essai <espèce> [forme] [réduction] [corps]   tailles, SHA-256 et poids des textures, rien d'écrit
 func cmdFollowers(args []string) error {
 	rom, err := rememberedRom()
 	if err != nil {
@@ -95,7 +95,7 @@ func cmdFollowers(args []string) error {
 
 func followerTrial(rom string, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage : coop suiveurs essai <espèce> [forme] [réduction]")
+		return errors.New("usage : coop suiveurs essai <espèce> [forme] [réduction] [réduction du corps]")
 	}
 	num := func(i, def int) (int, error) {
 		if len(args) <= i {
@@ -112,6 +112,10 @@ func followerTrial(rom string, args []string) error {
 		return err
 	}
 	shrink, err := num(2, battlemodel.DefaultShrink)
+	if err != nil {
+		return err
+	}
+	body, err := num(3, battlemodel.BodyShrink())
 	if err != nil {
 		return err
 	}
@@ -135,7 +139,7 @@ func followerTrial(rom string, args []string) error {
 		return fmt.Errorf("forme %d_%d absente de %s", sp, fo, battlemodel.BattlePath)
 	}
 	t0 = time.Now()
-	res, err := battlemodel.Convert(g, e, shrink)
+	res, err := battlemodel.Convert(g, e, shrink, body)
 	if err != nil {
 		return err
 	}
@@ -155,18 +159,15 @@ func followerTrial(rom string, args []string) error {
 			fmt.Printf("%-9s contenu %d, chaînes %d, commandes %d, brut %d, relocations %d\n", s.n, sz[0], sz[1], sz[2], sz[3], nrel)
 		}
 	}
-	if list, err := battlemodel.TextureList(res.Tex, shrink); err != nil {
+	if list, err := battlemodel.TextureList(res.Tex, shrink, body); err != nil {
 		fmt.Println("textures illisibles :", err)
 	} else {
 		tot, kept := 0, 0
 		for i, x := range list {
-			after := x.Bytes
-			if x.Shrunk {
-				after = x.Bytes / (shrink * shrink)
-			}
+			after := x.Bytes / (x.Factor * x.Factor)
 			tot += x.Bytes
 			kept += after
-			fmt.Printf("texture %2d : %-7s %4dx%-4d %8d octets -> %8d%s\n", i, battlemodel.FormatName(x.Format), x.W, x.H, x.Bytes, after, map[bool]string{true: " (réduite)", false: ""}[x.Shrunk])
+			fmt.Printf("texture %2d : %-7s %4dx%-4d %8d octets -> %8d%s\n", i, battlemodel.FormatName(x.Format), x.W, x.H, x.Bytes, after, map[bool]string{true: fmt.Sprintf(" (réduite de %d)", x.Factor), false: ""}[x.Factor > 1])
 		}
 		fmt.Printf("textures : %d au total, %d après réduction\n", tot, kept)
 	}

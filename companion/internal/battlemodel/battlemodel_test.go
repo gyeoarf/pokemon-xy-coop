@@ -265,13 +265,13 @@ func TestEntries(t *testing.T) {
 	}
 }
 
-// BCH de textures fabriqué : une RGBA8 64×64 (réduite) et une ETC1 32×32 (gardée telle quelle).
+// BCH de textures fabriqué : RGBA8 64×64 (réduite de f), ETC1 32×32 (gardée), RGB8 64×64 (réduite de body).
 func TestTextureList(t *testing.T) {
 	h := &bch{}
 	copy(h.ver[:], []byte{7, 0, 0, 0})
-	c := make([]byte, 0x80)
+	c := make([]byte, 0xA0)
 	le.PutUint32(c[0x24:], 0x30) // table des textures
-	le.PutUint32(c[0x28:], 2)
+	le.PutUint32(c[0x28:], 3)
 	var cmd []byte
 	put := func(v ...uint32) int {
 		o := len(cmd)
@@ -284,7 +284,7 @@ func TestTextureList(t *testing.T) {
 		f    byte
 		w, h int
 		addr uint32
-	}{{0, 64, 64, 0}, {12, 32, 32, 64 * 64 * 4}}
+	}{{0, 64, 64, 0}, {12, 32, 32, 64 * 64 * 4}, {1, 64, 64, 64*64*4 + 512}}
 	for i, x := range tex {
 		rec := 0x40 + i*0x20
 		le.PutUint32(c[0x30+4*i:], uint32(rec))
@@ -296,20 +296,43 @@ func TestTextureList(t *testing.T) {
 		c[rec+24] = x.f
 	}
 	h.sec[secContents], h.sec[secCommands] = c, cmd
-	h.sec[secRaw] = make([]byte, 64*64*4+32*32/2)
+	h.sec[secRaw] = make([]byte, 64*64*4+32*32/2+64*64*3)
+	for i := range h.sec[secRaw] {
+		h.sec[secRaw][i] = byte(i * 7)
+	}
 	b := h.build()
-	list, err := TextureList(b, 4)
+	list, err := TextureList(b, 4, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 2 || list[0].Bytes != 16384 || !list[0].Shrunk || list[1].Bytes != 512 || list[1].Shrunk || FormatName(list[1].Format) != "ETC1" {
+	if len(list) != 3 || list[0].Bytes != 16384 || list[0].Factor != 4 || list[1].Bytes != 512 || list[1].Factor != 1 || FormatName(list[1].Format) != "ETC1" || list[2].Factor != 2 || FormatName(list[2].Format) != "RGB8" {
 		t.Fatalf("textures : %+v", list)
 	}
-	s, err := ShrinkTextures(b, 4)
+	s, err := ShrinkTextures(b, 4, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sz, _, _ := SectionSizes(s); sz[secRaw] != 16*16*4+512 { // RGBA8 réduite au quart de côté, ETC1 gardée
+	// RGBA8 au quart de côté (1024), ETC1 gardée (512, alignée sur 0x80), RGB8 à la moitié (32×32×3).
+	if sz, _, _ := SectionSizes(s); sz[secRaw] != 1024+512+32*32*3 {
 		t.Fatalf("section brute après réduction : %d", sz[secRaw])
+	}
+}
+
+// Une texture unie reste unie après réduction, quel que soit le nombre d'octets par pixel.
+func TestShrinkTiledUniform(t *testing.T) {
+	for _, bpp := range []int{1, 2, 3, 4} {
+		px := make([]byte, 32*32*bpp)
+		for i := range px {
+			px[i] = byte(10 * (i%bpp + 1))
+		}
+		out := shrinkTiled(px, 32, 32, 4, bpp)
+		if len(out) != 8*8*bpp {
+			t.Fatalf("%d octets par pixel : taille %d", bpp, len(out))
+		}
+		for i, v := range out {
+			if v != byte(10*(i%bpp+1)) {
+				t.Fatalf("%d octets par pixel : octet %d = %d", bpp, i, v)
+			}
+		}
 	}
 }
