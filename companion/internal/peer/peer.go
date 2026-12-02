@@ -3,6 +3,8 @@ package peer
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +20,11 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/netx"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proto"
 )
+
+// ReadTimeout : sans rien recevoir de l'hôte pendant ce temps (il répond à un ping par seconde),
+// la connexion est tenue pour morte et on se reconnecte. Sans ça, un Wi-Fi perdu ou un tunnel
+// figé sans fermeture laisse le joueur « connecté » à une partie qui ne lui parle plus.
+var ReadTimeout = 10 * time.Second
 
 // Callbacks : tout est optionnel. Appelés depuis le fil de lecture.
 type Callbacks struct {
@@ -45,6 +52,7 @@ type Client struct {
 	stateSeq   atomic.Uint32
 	stopped    atomic.Bool
 	Reconnects atomic.Int64
+	instance   string // tiré au premier Run : distingue une reconnexion d'un second compagnon à la même identité
 }
 
 // NormalizeURL accepte un lien trycloudflare collé tel quel (https://xxx.trycloudflare.com),
@@ -126,6 +134,9 @@ func (c *Client) Emit(kind string, data any) proto.Event {
 	return ev
 }
 
+// errSilent : l'hôte ne répond plus (connexion ouverte mais muette).
+var errSilent = errors.New("l'hôte ne répond plus")
+
 // RejectedError : l'hôte a refusé la connexion.
 type RejectedError struct{ proto.Reject }
 
@@ -139,6 +150,11 @@ func (e *RejectedError) Final() bool {
 // Run se connecte et se reconnecte jusqu'à l'annulation de ctx, ou jusqu'à un refus définitif de l'hôte
 // (versions différentes : réessayer ne changerait rien).
 func (c *Client) Run(ctx context.Context) {
+	if c.instance == "" {
+		b := make([]byte, 8)
+		rand.Read(b)
+		c.instance = hex.EncodeToString(b)
+	}
 	backoff := time.Second
 	for ctx.Err() == nil {
 		start := time.Now()
@@ -182,6 +198,7 @@ func (c *Client) session(ctx context.Context) error {
 	hello := c.Hello
 	c.helloMu.Unlock()
 	hello.Proto = proto.Version
+	hello.Instance = c.instance
 	hello.Known = c.Journal.Known()
 	wctx, wcancel := context.WithTimeout(ctx, 10*time.Second)
 	err = ws.Write(wctx, websocket.MessageText, proto.MustEncode(proto.THello, hello.PeerID, hello))
@@ -204,8 +221,13 @@ func (c *Client) session(ctx context.Context) error {
 	defer scancel()
 
 	for {
-		_, data, err := ws.Read(sctx)
+		rctx, rcancel := context.WithTimeout(sctx, ReadTimeout)
+		_, data, err := ws.Read(rctx)
+		rcancel()
 		if err != nil {
+			if ctx.Err() == nil && rctx.Err() != nil {
+				return errSilent
+			}
 			return err
 		}
 		env, err := proto.Decode(data)

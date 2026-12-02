@@ -51,6 +51,9 @@ type Hello struct {
 	Name    string `json:"name"`
 	Game    string `json:"game"`     // "X", "Y" ou "" si inconnu
 	GameVer int    `json:"game_ver"` // version du jeu (0 = 1.0)
+	// Instance : tirée au hasard à chaque lancement du compagnon. Même peer_id et même instance =
+	// le même compagnon qui se reconnecte ; même peer_id, autre instance = relance ou dossier copié.
+	Instance string `json:"instance,omitempty"`
 	// Pour la resynchronisation : dernier numéro d'événement connu, par émetteur.
 	Known map[string]uint64 `json:"known,omitempty"`
 }
