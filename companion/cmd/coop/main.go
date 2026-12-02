@@ -249,8 +249,8 @@ func pilotFlags(fs *flag.FlagSet) pilotOpts {
 }
 
 // start lance le pilote principal. À 3 ou 4 joueurs, la fonction renvoyée lance le pilote d'un ami en
-// plus (mêmes réglages, une fois ceux du principal prêts) ; nil si le pilote est coupé, ou tant que
-// l'affichage de plusieurs amis n'a pas été vu marcher dans le jeu (COOP_PLUSIEURS_AMIS=1 l'active).
+// plus (mêmes réglages, une fois ceux du principal prêts) ; nil si le pilote est coupé. Vu marcher à 3
+// et 4 sur le Mac le 02/12 ; COOP_PLUSIEURS_AMIS=0 n'affiche que le premier ami (secours).
 func (o pilotOpts) start(ctx context.Context, bridge bool, link string) func(context.Context, int, string) {
 	if !*o.on || !bridge {
 		return nil
@@ -307,7 +307,7 @@ func (o pilotOpts) start(ctx context.Context, bridge bool, link string) func(con
 			lg.Printf("pilote arrêté : %v", err)
 		}
 	}()
-	if os.Getenv("COOP_PLUSIEURS_AMIS") != "1" {
+	if os.Getenv("COOP_PLUSIEURS_AMIS") == "0" {
 		return nil
 	}
 	return extra

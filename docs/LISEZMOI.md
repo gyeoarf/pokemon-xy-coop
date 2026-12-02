@@ -1,5 +1,5 @@
 COOP POKÉMON X/Y : version @VERSION@ (bêta)
-Jouer à deux à Pokémon X ou Y, chacun sur son ordinateur, avec l'émulateur Azahar.
+Jouer à deux (jusqu'à quatre) à Pokémon X ou Y, chacun sur son ordinateur, avec l'émulateur Azahar.
 
 
 CE QU'IL FAUT (chacun)

@@ -1,7 +1,7 @@
 ESSAYER LE MOD COOP POKÉMON X/Y AVEC UN AMI
 ============================================
 
-Version 0.9.30 (bêta). Pour commencer : LISEZMOI.txt, à côté de Coop XY (une page). Ce fichier-ci est l'aide détaillée.
+Version 0.9.31 (bêta). Pour commencer : LISEZMOI.txt, à côté de Coop XY (une page). Ce fichier-ci est l'aide détaillée.
 Vu dans le vrai jeu : les combats par le salon, le Soul Link automatique (captures, K.O. en combat,
 rencontre ratée, capture envoyée au PC, lien rompu annoncé, blocage à 0 PV gardé après sauvegarde),
 le randomiseur (Pokémon sauvages, dresseurs, starters, CT, objets), l'écran d'équipe de l'ami, et une
@@ -10,6 +10,21 @@ Deux joueurs, chacun sur son ordinateur
 (Windows ou Mac), chacun avec son propre jeu. L'un « héberge » et crée un lien, l'autre
 « rejoint » en collant ce lien. Quand vous êtes sur la même carte du jeu, le héros de
 l'autre joueur apparaît et reproduit ses déplacements.
+
+NOUVEAU DANS LE KIT 0.9.31
+--------------------------
+- Jusqu'à 4 joueurs : chacun voit tous les autres (et leur Pokémon qui suit), le menu A s'ouvre
+  devant n'importe lequel, le Soul Link lie un Pokémon de chaque joueur par lieu. Vu sur le Mac à
+  3 et à 4 (Mac seulement, pas encore sous Windows). Limite : sur une même carte, un seul ami de
+  l'autre sexe que vous a sa vraie tenue ; un second apparaît avec votre personnage jusqu'au
+  prochain changement de carte.
+- Soul Link commencé en cours de partie : l'équipe déjà en main est liée quand c'est possible, mais
+  jamais mise à 0 PV (un second Pokémon du même lieu ou un doublon reste utilisable, « hors lien »).
+- « Arrêter » un Soul Link aléatoire remet le jeu normal (relancez le jeu dans Azahar).
+- Garder un Soul Link : bouton « ⋯ » de la carte Soul Link, « Garder ce Soul Link dans un fichier »
+  (un fichier pour le reprendre, un résumé .txt à lire), puis « Reprendre un Soul Link gardé ».
+  Pour jouer avec quelqu'un d'autre entre-temps : Garder, Arrêter (vous étant tous connectés),
+  puis plus tard Reprendre.
 
 NOUVEAU DEPUIS LE KIT 0.9.8 : SOUL LINK AUTOMATIQUE ET RANDOMISEUR
 ------------------------------------------------------------------
