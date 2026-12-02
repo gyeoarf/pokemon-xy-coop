@@ -581,6 +581,9 @@ func (p *Player) catchNote(run *soullink.Run, d soullink.CatchData) string {
 		return ""
 	}
 	me := p.client.Hello.PeerID
+	if run.Bonus[d.EC] == me && run.Why[d.EC] == soullink.WhyBefore {
+		return "Soul Link : " + d.Name + " etait la avant le run, garde hors lien (utilisable)"
+	}
 	if run.Bonus[d.EC] == me {
 		return "Soul Link : " + d.Name + " chromatique, garde hors lien"
 	}

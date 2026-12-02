@@ -75,7 +75,15 @@ type CatchData struct {
 	Name    string `json:"name,omitempty"`
 	Shiny   bool   `json:"shiny,omitempty"` // chromatique : hors lien, toujours utilisable
 	Gift    bool   `json:"gift,omitempty"`  // reçu sans combat (don, œuf, fossile)
+	// Before : déjà dans l'équipe à la création du run (première équipe vue de ce joueur) ; KO : à 0 PV
+	// à ce moment-là. Un tel Pokémon qui ne peut pas être lié (lieu déjà pris, doublon, K.O. d'avant)
+	// reste hors lien et utilisable : personne ne perd de Pokémon en lançant un run (choix A, 02/12).
+	Before bool `json:"before,omitempty"`
+	KO     bool `json:"ko,omitempty"`
 }
+
+// WhyBefore : raison notée pour un Pokémon d'avant le run gardé hors lien.
+const WhyBefore = "d'avant le run"
 
 type MissData struct {
 	Run string `json:"run"`
@@ -227,6 +235,11 @@ func (r *Registry) apply(ev proto.Event) {
 		if d.Gift && run.Gifts {
 			loc |= GiftFlag
 		}
+		if d.Before && (d.KO || run.Taken(ev.Origin, loc) || run.Dupes && d.Species != 0 && run.HasSpecies(ev.Origin, d.Species)) {
+			run.Bonus[d.EC] = ev.Origin
+			run.Why[d.EC] = WhyBefore
+			return
+		}
 		if l := run.Links[loc]; l != nil && (l.Mons[ev.Origin] != nil || l.Missed[ev.Origin]) {
 			run.Ignored = append(run.Ignored, fmt.Sprintf("lieu %d : pas la première rencontre de %s", loc, ev.Origin))
 			run.Rejected[d.EC] = ev.Origin
@@ -330,6 +343,27 @@ func (run *Run) SeedFor(player string) uint64 {
 func (run *Run) HasSpecies(player string, sp uint16) bool {
 	for _, l := range run.Links {
 		if m := l.Mons[player]; m != nil && m.Species == sp {
+			return true
+		}
+	}
+	return false
+}
+
+// started : le joueur a déjà quelque chose dans le run (capture, rencontre ratée, capture écartée ou
+// gardée hors lien) ; sinon la prochaine équipe vue est celle d'avant le run.
+func (run *Run) started(p string) bool {
+	for _, l := range run.Links {
+		if l.Mons[p] != nil || l.Missed[p] {
+			return true
+		}
+	}
+	for _, who := range run.Rejected {
+		if who == p {
+			return true
+		}
+	}
+	for _, who := range run.Bonus {
+		if who == p {
 			return true
 		}
 	}
@@ -512,6 +546,7 @@ func Observe(run *Run, me string, team []proto.TeamMon) []Out {
 		return nil
 	}
 	var out []Out
+	first := !run.started(me)
 	for _, m := range team {
 		if m.EC == 0 || m.Egg {
 			continue
@@ -524,7 +559,8 @@ func Observe(run *Run, me string, team []proto.TeamMon) []Out {
 			if m.HT || loc == 0 {
 				continue
 			}
-			out = append(out, Out{KindCatch, CatchData{Run: run.ID, Loc: loc, EC: m.EC, Species: m.Species, Name: monName(m), Shiny: m.Shiny, Gift: gift}})
+			out = append(out, Out{KindCatch, CatchData{Run: run.ID, Loc: loc, EC: m.EC, Species: m.Species, Name: monName(m), Shiny: m.Shiny, Gift: gift,
+				Before: first, KO: first && m.HPMax > 0 && m.HP == 0}})
 			continue
 		}
 		if run.Bonus[m.EC] != "" {

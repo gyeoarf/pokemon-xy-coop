@@ -392,3 +392,47 @@ func TestThreePlayersRun(t *testing.T) {
 		t.Fatalf("C doit écarter Feunnec : %+v", w)
 	}
 }
+
+// Run créé en cours de partie (choix A) : l'équipe déjà en main est liée quand c'est possible, mais un
+// second Pokémon du même lieu, un doublon ou un K.O. d'avant le run restent hors lien et utilisables ;
+// ensuite les règles habituelles reprennent.
+func TestTeamBeforeRun(t *testing.T) {
+	var g gen
+	evs := []proto.Event{g.ev("A", KindRun, RunData{Run: "r", Players: []string{"A", "B"}, Dupes: true})}
+	apply := func(who string, team []proto.TeamMon) {
+		run := Build(evs).Runs["r"]
+		for _, o := range Observe(run, who, team) {
+			evs = append(evs, g.ev(who, o.Kind, o.Data))
+		}
+	}
+	apply("A", []proto.TeamMon{
+		{EC: 1, Species: 653, Name: "Feunnec", MetLoc: 8, HP: 20, HPMax: 20},
+		{EC: 2, Species: 661, Name: "Passerouge", MetLoc: 8, HP: 15, HPMax: 15}, // même lieu
+		{EC: 3, Species: 653, Name: "Feunnec2", MetLoc: 12, HP: 10, HPMax: 10},  // doublon
+	})
+	apply("B", []proto.TeamMon{
+		{EC: 11, Species: 650, Name: "Marisson", MetLoc: 8, HP: 0, HPMax: 20}, // K.O. avant le run
+		{EC: 12, Species: 656, Name: "Grenousse", MetLoc: 12, HP: 20, HPMax: 20},
+	})
+	apply("B", []proto.TeamMon{{EC: 11, Species: 650, Name: "Marisson", MetLoc: 8, HP: 0, HPMax: 20}}) // revu à 0 PV
+	run := Build(evs).Runs["r"]
+	for _, ec := range []uint32{2, 3} {
+		if run.Bonus[ec] != "A" || run.Why[ec] != WhyBefore || run.Rejected[ec] != "" {
+			t.Fatalf("%d : bonus %q, raison %q, écarté %q", ec, run.Bonus[ec], run.Why[ec], run.Rejected[ec])
+		}
+	}
+	if run.Bonus[11] != "B" {
+		t.Fatal("K.O. d'avant le run lié")
+	}
+	if l := run.Links[8]; l == nil || l.State == Broken || l.Mons["A"] == nil || l.Mons["B"] != nil {
+		t.Fatalf("lien de départ : %+v", l)
+	}
+	if w := Warnings(run, "A", []proto.TeamMon{{EC: 1}, {EC: 2}, {EC: 3}}); len(w) != 0 {
+		t.Fatalf("Pokémon d'avant le run bloqués : %+v", w)
+	}
+	// Après : un second Pokémon du lieu 8 chez A ne compte pas (règle habituelle).
+	apply("A", []proto.TeamMon{{EC: 1}, {EC: 4, Species: 1, Name: "Bulbizarre", MetLoc: 8, HP: 10, HPMax: 10}})
+	if run = Build(evs).Runs["r"]; run.Rejected[4] != "A" {
+		t.Fatal("capture après le début : règle du lieu non appliquée")
+	}
+}
