@@ -79,15 +79,15 @@ type Player struct {
 	// Text : texte rendu avec la police du jeu du joueur (nil = police du plugin).
 	Text func(text string, height, outline int) *image.NRGBA
 
-	client             *peer.Client
-	br                 *bridge.Bridge
-	mu                 sync.Mutex
-	noteMu             sync.Mutex // NOTE et NOTIFY envoyés ensemble
-	names              map[string]string
-	friend             string // peer_id de l'ami (le premier autre joueur)
+	client *peer.Client
+	br     *bridge.Bridge
+	mu     sync.Mutex
+	noteMu sync.Mutex // NOTE et NOTIFY envoyés ensemble
+	names  map[string]string
+	friend string // peer_id de l'ami (le premier autre joueur)
 	// Autres joueurs présents (à 3 ou 4) : leur dernier état, pour prendre le relais de l'ami affiché
 	// s'il part. Leurs positions ne vont jamais au personnage de l'ami (il sautait de l'un à l'autre).
-	present map[string]*peerState
+	present            map[string]*peerState
 	myZone, friendZone int    // zone courante de chacun, -1 = inconnue
 	friendTeam         string // équipe de l'ami, déjà mise en texte
 	lastWindowState    string // dernier « @etat » écrit pour la fenêtre
