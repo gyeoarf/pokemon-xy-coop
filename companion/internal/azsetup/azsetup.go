@@ -18,10 +18,10 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proc"
 )
 
 type Azahar struct {
@@ -194,14 +194,9 @@ func (a Azahar) RecentGames() []string {
 
 // Running dit si Azahar est ouvert.
 func Running() bool {
-	var out []byte
-	var err error
-	if runtime.GOOS == "windows" {
-		out, err = exec.Command("tasklist", "/FI", "IMAGENAME eq azahar.exe", "/NH").Output()
-		return err == nil && strings.Contains(strings.ToLower(string(out)), "azahar.exe")
-	}
-	out, err = exec.Command("pgrep", "-i", "-x", "azahar").Output()
-	return err == nil && len(strings.TrimSpace(string(out))) > 0
+	// Sous Windows, liste des processus lue directement : plus de « tasklist », dont l'invite
+	// de commandes s'ouvrait à chaque rafraîchissement de la fenêtre Coop XY.
+	return proc.Running("azahar.exe")
 }
 
 func copyFile(src, dst string) error {

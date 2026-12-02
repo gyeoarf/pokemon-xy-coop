@@ -25,6 +25,8 @@ import (
 	"time"
 
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/netx"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proc"
 )
 
 var urlRe = regexp.MustCompile(`https://[a-z0-9-]+\.trycloudflare\.com`)
@@ -164,7 +166,7 @@ func Start(ctx context.Context, logger *log.Logger, localURL string) (*Tunnel, e
 		return nil, err
 	}
 	// --config vide : un ~/.cloudflared/config.yml existant empêcherait le quick tunnel.
-	cmd := exec.CommandContext(ctx, bin, "tunnel", "--no-autoupdate", "--config", nullConfig(), "--url", localURL)
+	cmd := proc.CommandContext(ctx, bin, "tunnel", "--no-autoupdate", "--config", nullConfig(), "--url", localURL)
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		return nil, err

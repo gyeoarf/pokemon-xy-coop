@@ -28,6 +28,8 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/battlemodel"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/gameimg"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/romread"
+
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/proc"
 )
 
 // App : méthodes appelées par la page de la fenêtre.
@@ -305,8 +307,7 @@ func (a *App) PreparerSuiveurs() error {
 	}
 	a.suivEnCours, a.suivPct, a.suivErreur = true, 0, ""
 	a.mu.Unlock()
-	cmd := exec.Command(bin, "suiveurs", "preparer")
-	hideWindow(cmd)
+	cmd := proc.Command(bin, "suiveurs", "preparer")
 	out, err := cmd.StdoutPipe()
 	if err == nil {
 		cmd.Stderr = cmd.Stdout
@@ -418,8 +419,7 @@ func (a *App) UtiliserJeu(path, lang string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(bin, "lieux", "-langue", lang, path)
-	hideWindow(cmd)
+	cmd := proc.Command(bin, "lieux", "-langue", lang, path)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("lecture du jeu impossible : %s", strings.TrimSpace(string(out)))
@@ -484,8 +484,7 @@ func (a *App) start(mode string, args []string, pseudo string) error {
 	if a.child != nil {
 		return errors.New("une partie est déjà lancée")
 	}
-	cmd := exec.Command(bin, append(args, "-name", pseudo)...)
-	hideWindow(cmd)
+	cmd := proc.Command(bin, append(args, "-name", pseudo)...)
 	cmd.Env = append(os.Environ(), "COOP_FENETRE=1")
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -791,8 +790,7 @@ func (a *App) RetirerAleatoire() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	cmd := exec.Command(bin, "randomiser", "retirer")
-	hideWindow(cmd)
+	cmd := proc.Command(bin, "randomiser", "retirer")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return "", fmt.Errorf("%s", strings.TrimSpace(string(out)))
