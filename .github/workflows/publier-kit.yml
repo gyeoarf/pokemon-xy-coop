@@ -1,20 +1,26 @@
 name: publier-kit
 
-# Publie en pré-version GitHub les paquets d'un kit déjà fabriqué et vérifié en jeu (artefact
-# « paquets-joueurs » d'un run de build), sans les refaire. Notes : docs/releases/<étiquette>.md.
-# Décision de l'organisateur du 02/12 : les kits vont en release GitHub (bêta).
+# Publie en release GitHub (marquée « Latest ») les paquets d'un kit déjà fabriqué et vérifié en jeu
+# (artefact « paquets-joueurs » d'un run de build), sans les refaire. Notes : docs/releases/<étiquette>.md.
+# Mode « editer » : remet seulement le titre et les notes d'une release existante (sans toucher aux zips).
+# Décision de l'organisateur du 02/12 : les kits vont en release GitHub (bêta, visible sur l'accueil).
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "creer (nouvelle release avec les zips) ou editer (titre et notes seulement)"
+        type: choice
+        options: [creer, editer]
+        default: creer
       run:
-        description: "Numéro du run de build dont publier les paquets"
-        required: true
+        description: "Numéro du run de build dont publier les paquets (mode creer)"
+        required: false
       tag:
         description: "Étiquette (ex. v0.9.31)"
         required: true
       commit:
-        description: "Commit du kit (celui du run)"
-        required: true
+        description: "Commit du kit, complet (mode creer)"
+        required: false
 
 permissions:
   contents: write
@@ -23,21 +29,29 @@ permissions:
 jobs:
   publier:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      COMMIT: ${{ inputs.commit }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - if: inputs.mode == 'creer'
+        uses: actions/download-artifact@v4
         with:
           name: paquets-joueurs
           path: paquets
           run-id: ${{ inputs.run }}
           github-token: ${{ github.token }}
-      - name: Pré-version
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
-          COMMIT: ${{ inputs.commit }}
+      - name: Créer la release
+        if: inputs.mode == 'creer'
         run: |
           ls -la paquets
           sha256sum paquets/*.zip
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --prerelease \
-            --title "Coop X/Y ${TAG#v} (bêta)" --notes-file "docs/releases/$TAG.md" paquets/*.zip
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" --latest \
+            --title "Coop Pokémon X/Y ${TAG#v} (bêta)" --notes-file "docs/releases/$TAG.md" paquets/*.zip
+      - name: Mettre à jour titre et notes
+        if: inputs.mode == 'editer'
+        run: |
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease=false --draft=false --latest \
+            --title "Coop Pokémon X/Y ${TAG#v} (bêta)" --notes-file "docs/releases/$TAG.md"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json name,isPrerelease,isDraft,assets -q '{name, isPrerelease, isDraft, assets: [.assets[].name]}' || true
