@@ -131,8 +131,10 @@ type RejectedError struct{ proto.Reject }
 
 func (e *RejectedError) Error() string { return "refusé : " + e.Message }
 
-// Final : refus qui ne changera pas en réessayant (versions différentes).
-func (e *RejectedError) Final() bool { return e.Code == "version" || e.Code == "app" }
+// Final : refus qui ne changera pas en réessayant (versions différentes, identité déjà prise).
+func (e *RejectedError) Final() bool {
+	return e.Code == "version" || e.Code == "app" || e.Code == "same-id"
+}
 
 // Run se connecte et se reconnecte jusqu'à l'annulation de ctx, ou jusqu'à un refus définitif de l'hôte
 // (versions différentes : réessayer ne changerait rien).

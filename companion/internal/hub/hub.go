@@ -147,6 +147,16 @@ func (h *Hub) serveWS(w http.ResponseWriter, r *http.Request) {
 		out: make(chan []byte, 256), done: make(chan struct{})}
 
 	h.mu.Lock()
+	if old, ok := h.conns[hello.PeerID]; ok && old.info.Name != hello.Name {
+		// Même identité, autre nom, l'ancien encore là : dossier du compagnon copié d'un joueur à l'autre.
+		// Remplacer ferait reconnecter les deux en boucle ; le nouveau venu est refusé avec la marche à suivre.
+		h.mu.Unlock()
+		ws.Write(ctx, websocket.MessageText, proto.MustEncode(proto.TReject, "", proto.Reject{Code: "same-id",
+			Message: fmt.Sprintf("%s a déjà la même identité que vous : votre dossier Coop X/Y a été copié depuis celui d'un autre joueur. Supprimez le fichier peer_id.txt de votre dossier Coop X/Y, puis relancez.", old.info.Name)}))
+		ws.Close(websocket.StatusNormalClosure, "même identité")
+		h.Log.Printf("refusé : %s a la même identité que %s (dossier copié)", hello.Name, old.info.Name)
+		return
+	}
 	if old, ok := h.conns[hello.PeerID]; ok {
 		// Même joueur qui revient (reconnexion) : on remplace l'ancienne connexion.
 		old.ws.Close(websocket.StatusNormalClosure, "remplacé par une nouvelle connexion")

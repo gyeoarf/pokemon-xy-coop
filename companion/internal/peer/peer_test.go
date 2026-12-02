@@ -160,3 +160,54 @@ func TestRunStopsOnFinalReject(t *testing.T) {
 		t.Fatalf("%d refus", rejects.Load())
 	}
 }
+
+// Deux joueurs avec le même peer_id.txt (dossier copié) : le second est refusé avec la marche à suivre
+// et s'arrête, le premier reste connecté ; le même joueur qui revient remplace toujours son ancienne
+// connexion.
+func TestSameIdentityIsRejected(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	quiet := log.New(io.Discard, "", 0)
+	hj, _ := journal.Open("")
+	addr, _ := hub.New("host", hj, quiet).Listen(ctx, "127.0.0.1:0")
+	hello := func(name string) (*websocket.Conn, proto.Envelope) {
+		ws, _, err := websocket.Dial(ctx, "ws://"+addr+"/ws", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ws.Write(ctx, websocket.MessageText, proto.MustEncode(proto.THello, "Z", proto.Hello{Proto: proto.Version, PeerID: "Z", Name: name}))
+		_, data, err := ws.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		env, _ := proto.Decode(data)
+		return ws, env
+	}
+	a, env := hello("Lea")
+	defer a.CloseNow()
+	if env.Type != proto.TWelcome {
+		t.Fatalf("premier joueur : %s", env.Type)
+	}
+	go func() { // comme un vrai compagnon : lit, donc répond à la fermeture à la reconnexion
+		for {
+			if _, _, err := a.Read(ctx); err != nil {
+				return
+			}
+		}
+	}()
+	b, env := hello("Nono")
+	b.CloseNow()
+	var r proto.Reject
+	json.Unmarshal(env.Body, &r)
+	if env.Type != proto.TReject || r.Code != "same-id" || !strings.Contains(r.Message, "Lea") || !strings.Contains(r.Message, "peer_id.txt") {
+		t.Fatalf("second joueur : %s %q", env.Type, r.Message)
+	}
+	if !(&RejectedError{r}).Final() {
+		t.Fatal("le second réessaierait en boucle")
+	}
+	c, env := hello("Lea") // reconnexion de Léa
+	defer c.CloseNow()
+	if env.Type != proto.TWelcome {
+		t.Fatalf("reconnexion : %s", env.Type)
+	}
+}
