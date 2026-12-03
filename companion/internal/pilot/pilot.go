@@ -416,7 +416,7 @@ func run(ctx context.Context, o Options) error {
 	var settle azrpc.Slot // joueur candidat après un changement de carte (voir settleDelay)
 	var settleZone uint16
 	var settleSince time.Time
-	ghostLost := 0 // créations faites sans personnage retrouvé sur cette carte
+	ghostLost := 0                       // créations faites sans personnage retrouvé sur cette carte
 	var mapSince, lastSpawnTry time.Time // création du fantôme : carte stable depuis 700 ms, un essai toutes les 2 s
 	var friendHereSince time.Time
 	var loaded map[uint16]bool // modèles présents sur la carte (un modèle absent fige le jeu)
