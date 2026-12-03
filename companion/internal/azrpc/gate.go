@@ -73,6 +73,9 @@ var PluginCreate = os.Getenv("COOP_CREATION_PLUGIN") == "1"
 // qui la recopie dans sa mémoire juste avant l'appel, dans le fil du jeu.
 var plugScratch atomic.Uint32
 
+// plugLoops : compteur des tours lu à la dernière pose de la porte du plugin (relance du jeu vue).
+var plugLoops atomic.Uint32
+
 // Place virtuelle : adresses jamais vues par le jeu, remplacées par le plugin.
 const (
 	virtBase = 0xB0F00000
@@ -199,12 +202,16 @@ func (c *Client) usePluginGate(site uint32) (ok bool, err error) {
 	if site != gateOrigBL && site != gateNewBL {
 		return false, nil
 	}
-	m, err := c.Read(gateMbox+plugOffset, 4)
+	m, err := c.Read(gateMbox+0x1C, 12) // compteur des tours, cible d'origine, annonce du plugin
 	if err != nil {
 		return false, err
 	}
-	if u32(m) != plugMagic {
+	if u32(m[8:]) != plugMagic {
 		return false, nil
+	}
+	// Compteur revenu en arrière : jeu relancé depuis la dernière pose (trace seulement).
+	if n := u32(m); n < plugLoops.Swap(n) && site == gateOrigBL {
+		trace.Printf("%s : porte du plugin retrouvée après une relance du jeu", c.tag())
 	}
 	if site == gateNewBL {
 		p := make([]byte, 4)

@@ -920,6 +920,11 @@ func run(ctx context.Context, o Options) error {
 						ghostAnim = 0
 						lg.Printf("fantôme créé avec la vraie apparence de l'ami (emplacement %d, modèle %d)", g.Index, fm)
 						continue
+					} else if errors.Is(err, azrpc.ErrNotCalm) {
+						// Le jeu n'est pas encore prêt (porte du plugin : 2 s après une carte ou un menu) :
+						// nouvel essai de la vraie apparence au tour suivant, pas de repli sur la nôtre.
+						trace.Printf("vraie apparence de l'ami : %v, nouvel essai", err)
+						continue
 					} else {
 						lookRefused = true // on n'insiste pas sur cette carte : repli sur l'apparence locale
 						lg.Printf("vraie apparence de l'ami indisponible (%v) : repli sur la vôtre", err)
