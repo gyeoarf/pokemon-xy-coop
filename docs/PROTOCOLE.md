@@ -40,6 +40,7 @@ Plugin → compagnon
 | `BFAINT <ec hex>` | pilote : un Pokémon du joueur tombe à 0 PV pendant le combat (noté `sl_faint` tout de suite) |
 | `BATTLEEND <issue> <sp> <niv>` | pilote : fin du combat ; `capture`, `ko` (adversaires K.O.), `perdu` (toute l'équipe K.O.), `fuite` |
 | `EMOTE <id>` | emote choisie dans le menu du plugin (`salut bravo merci oui non attends suis rire gg aide`) |
+| `PCALLED <n°> <0 fait\|4 refusé\|9 rejeté> <résultat hex> <raison>` | réponse à `PCALL` (raison du refus : 1 processus, 2 main retirée, 3 moins de 2 s ; du rejet : 5 trop tard, 6 ligne invalide, 7 porte pas prête, 8 appel déjà en attente) |
 | `LOOPPROBE <état> <tours> <tours occupés> <code> <code> [<porte> <chargements> <tours depuis> <appels> <refus>]` | toutes les 5 s, une fois `LOOPPROBE` ou `PORTE` reçu : crochet de boucle du plugin (état 1 posé, -1 refusé, -2 code inattendu) ; avec `PORTE`, détour du chargement de carte (même codes), chargements vus, tours de boucle depuis le dernier, appels exécutés et refusés par la porte du plugin |
 
 Compagnon → plugin
@@ -48,6 +49,7 @@ Compagnon → plugin
 |---|---|
 | `PONG <n>` | réponse au ping |
 | `LOOPPROBE` | essai (COOP_CROCHET_ESSAI=1) : poser le crochet de boucle, qui compte les tours |
+| `PCALL <n°> <1\|3> <fonction> <r0> <r1> <r2> <r3> <données hex\|-> <décalages\|->` | essai (COOP_CREATION_PLUGIN=1, avec `PORTE`) : appel fait par le plugin dans le fil du jeu, données recopiées dans sa mémoire juste avant ; les arguments et les mots des données (aux décalages donnés, en octets) compris entre 0xB0F00000 et 0xB0F00100 désignent ces données. Drapeau 3 : refusé si le jeu n'est pas libre (même règle que la porte). Pas pris en 1,5 s : abandonné, jamais fait en retard |
 | `PORTE` | essai (COOP_PORTE_PLUGIN=1) : le plugin tient la porte d'appel (voir `docs/porte-appel.s`) : crochet de boucle, détour du chargement de carte (0x3B880C), appels de la boîte exécutés quand la porte du compagnon n'est pas posée, refus d'une création pendant les 120 tours (2 s de jeu) qui suivent un chargement, place de création prêtée par le plugin |
 | `TOP <texte>` | ligne d'état de l'écran du haut |
 | `BOT <texte>` | ligne d'état de l'écran du bas |

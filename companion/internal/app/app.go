@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azrpc"
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azsetup"
 	"image"
 	"log"
@@ -64,6 +65,7 @@ func peerIDIn(dir string) string {
 
 type Player struct {
 	probeSaid  string    // dernier état du crochet de boucle du plugin écrit dans le journal
+	pcalls     pcalls    // appels faits par le plugin (étape 3b)
 	started    time.Time // lancement : un run Soul Link plus ancien attend d'être repris (fenêtre)
 	Name       string
 	URL        string
@@ -279,6 +281,9 @@ func (p *Player) Run(ctx context.Context) error {
 				p.alert(fmt.Sprintf("Mise à jour du jeu détectée (version %d) : Coop X/Y ne marche qu'avec la 1.0. Retirez la mise à jour dans Azahar.", h.GameVer))
 				defer p.notify("Coop : seule la version 1.0 du jeu est prise en charge")
 			}
+			if azrpc.PluginGateWanted && azrpc.PluginCreate {
+				azrpc.PluginCall = p.pluginCall // pris à la prochaine pose de la porte (changement de carte)
+			}
 			p.status()
 			p.replayToLocal()
 			p.notifyInfo("Coop XY est prêt") // après les images du jeu : la fenêtre de la notification est là
@@ -373,6 +378,8 @@ func (p *Player) Run(ctx context.Context) error {
 				if len(args) >= 1 {
 					p.soulBattleEnd(args[0])
 				}
+			case "PCALLED": // réponse du plugin à une ligne PCALL (étape 3b)
+				p.pcallDone(args)
 			case "LOOPPROBE": // LOOPPROBE <état> <tours> <tours occupés> <code> [<porte> <chargements> ...]
 				// Toutes les 5 s : dans le journal au premier relevé et quand l'état ou le nombre de
 				// chargements change, sinon seulement dans les traces.

@@ -35,6 +35,7 @@ type Fake struct {
 	PluginGate  bool
 	loadRecent  bool // carte chargée il y a moins de 2 s (refus du plugin, raison 3)
 	PluginCalls int  // appels exécutés par la porte du plugin
+	PluginRel   int  // pointeurs remplacés dans les données des appels du plugin
 	// NoBalls : sac sans Poké Ball (début de partie, avant le tuto de capture).
 	NoBalls bool
 	// ZoneFull : les données de la zone occupent aussi la place lointaine (scratchFar) : spawn doit
@@ -230,8 +231,47 @@ func (f *Fake) SetBusy(v bool) {
 	f.write(busyFlag, []byte{b})
 }
 
-// fakePlugScratch : place prêtée par le plugin simulé (mémoire du plugin, 0x07000000 et plus).
+// fakePlugScratch : mémoire du plugin simulé où il recopie les données d'un appel (étape 3b).
 const fakePlugScratch = 0x07123400
+
+// RunPluginCall fait ce que fait le plugin pour une ligne PCALL : données recopiées dans sa mémoire,
+// adresses de la place virtuelle remplacées, appel par la boîte au tour suivant. Renvoie le résultat,
+// ou ErrNotCalm / ErrNotRun comme le compagnon les reçoit.
+func (f *Fake) RunPluginCall(flag byte, fn uint32, args [4]uint32, buf []byte, rel []uint32) (uint32, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.PluginGate || binary.LittleEndian.Uint32(f.read(gateSite, 4)) != gateOrigBL {
+		return 0, ErrNotRun
+	}
+	reloc := func(v uint32) uint32 {
+		if inVirt(v) {
+			return fakePlugScratch + v - virtBase
+		}
+		return v
+	}
+	data := make([]byte, virtSize)
+	copy(data, buf)
+	for _, r := range rel {
+		binary.LittleEndian.PutUint32(data[r:], reloc(binary.LittleEndian.Uint32(data[r:])))
+	}
+	f.write(fakePlugScratch, data)
+	f.PluginRel += len(rel)
+	f.w32(gateMbox+4, fn)
+	for i, a := range args {
+		f.w32(gateMbox+8+uint32(4*i), reloc(a))
+	}
+	f.w32(gateMbox, uint32(flag))
+	f.frame()
+	switch binary.LittleEndian.Uint32(f.read(gateMbox, 4)) {
+	case 0:
+		return binary.LittleEndian.Uint32(f.read(gateMbox+24, 4)), nil
+	case 4:
+		f.w32(gateMbox, 0)
+		return 0, ErrNotCalm
+	}
+	f.w32(gateMbox, 0)
+	return 0, ErrNotRun
+}
 
 // SetLoadRecent : carte chargée il y a moins de 2 s (la porte du plugin refuse les créations).
 func (f *Fake) SetLoadRecent(v bool) {
@@ -297,7 +337,6 @@ func (f *Fake) frame() {
 	site := le.Uint32(f.read(gateSite, 4))
 	if f.PluginGate {
 		f.w32(gateMbox+plugOffset, plugMagic)
-		f.w32(gateMbox+plugOffset+4, fakePlugScratch)
 	}
 	byPlugin := f.PluginGate && site == gateOrigBL
 	if site != gateNewBL && !byPlugin {

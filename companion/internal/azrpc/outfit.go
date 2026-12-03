@@ -93,7 +93,11 @@ func (c *Client) writeLook(look []byte) (uint32, error) {
 	copy(blk, look[:lookHead])
 	binary.LittleEndian.PutUint32(blk[lookHead:], scratchLook+0x10)
 	copy(blk[0x10:], look[lookHead:])
-	if err := c.Write(scratchLook, blk); err != nil {
+	err := c.Write(scratchLook, blk)
+	if err == nil && inVirt(scratchLook) {
+		virtPointer(scratchLook + lookHead) // pointeur vers la liste : remplacé par le plugin
+	}
+	if err != nil {
 		if c.putBack(scratchLook, c.lookOld) == nil {
 			c.lookOld = nil
 			c.dropScratch()

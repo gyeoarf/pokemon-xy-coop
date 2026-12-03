@@ -8,6 +8,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/trace"
 	"math"
 	"os"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -62,10 +63,68 @@ const (
 // PluginGateWanted : essai de la porte du plugin (coupé par défaut tant qu'il n'est pas vu marcher).
 var PluginGateWanted = os.Getenv("COOP_PORTE_PLUGIN") == "1"
 
-// plugScratch : place prêtée par le plugin pour les créations (0 = place empruntée dans la zone).
-// Le plugin n'en prête plus (+0x28 à 0) : le RPC d'Azahar n'écrit pas dans la mémoire du plugin
-// (0x07…, hors des régions permises), relevé du Mac le 03/12.
+// PluginCreate : avec la porte du plugin, créations faites par le plugin dans sa propre mémoire
+// (étape 3b, COOP_CREATION_PLUGIN=1, coupé par défaut).
+var PluginCreate = os.Getenv("COOP_CREATION_PLUGIN") == "1"
+
+// plugScratch : place des créations quand le plugin les fait (étape 3b) : virtBase, sinon 0 (place
+// empruntée dans la zone). Le RPC d'Azahar n'écrit pas dans la mémoire du plugin (0x07…, relevé du Mac
+// le 03/12) : la place est une copie tenue ici (virtBuf), envoyée au plugin avec l'appel (PluginCall),
+// qui la recopie dans sa mémoire juste avant l'appel, dans le fil du jeu.
 var plugScratch atomic.Uint32
+
+// Place virtuelle : adresses jamais vues par le jeu, remplacées par le plugin.
+const (
+	virtBase = 0xB0F00000
+	virtSize = 0x100
+)
+
+var (
+	virtMu  sync.Mutex
+	virtBuf [virtSize]byte
+	virtRel = map[uint32]bool{} // décalages des mots de virtBuf qui pointent dans virtBuf
+)
+
+// PluginCall (posé par le compagnon quand le plugin est relié) : exécute fn dans le jeu par le plugin,
+// avec buf recopié dans sa mémoire ; les arguments et les mots aux décalages rel compris dans la place
+// virtuelle désignent ces données. Renvoie ErrNotCalm (refus du jeu) ou ErrNotRun (pas fait).
+var PluginCall func(flag byte, fn uint32, args [4]uint32, buf []byte, rel []uint32) (uint32, error)
+
+func inVirt(a uint32) bool { return a >= virtBase && a < virtBase+virtSize }
+
+func virtRead(addr, size uint32) ([]byte, error) {
+	if size > virtSize || addr-virtBase > virtSize-size {
+		return nil, fmt.Errorf("lecture hors de la place du plugin (%08X +%d)", addr, size)
+	}
+	virtMu.Lock()
+	defer virtMu.Unlock()
+	o := addr - virtBase
+	return append([]byte(nil), virtBuf[o:o+size]...), nil
+}
+
+func virtWrite(addr uint32, data []byte) error {
+	n := uint32(len(data))
+	if n > virtSize || addr-virtBase > virtSize-n {
+		return fmt.Errorf("écriture hors de la place du plugin (%08X +%d)", addr, n)
+	}
+	virtMu.Lock()
+	defer virtMu.Unlock()
+	o := addr - virtBase
+	copy(virtBuf[o:], data)
+	for r := range virtRel {
+		if r+4 > o && r < o+n {
+			delete(virtRel, r)
+		}
+	}
+	return nil
+}
+
+// virtPointer : le mot en addr (place virtuelle) est un pointeur dans la place, à remplacer par le plugin.
+func virtPointer(addr uint32) {
+	virtMu.Lock()
+	virtRel[addr-virtBase] = true
+	virtMu.Unlock()
+}
 
 // IsVersion10 dit si le code du jeu lancé est celui de X/Y 1.0 (porte d'appel posée ou code d'origine).
 // Faux pour la mise à jour 1.5, dont le code n'est pas au même endroit.
@@ -140,7 +199,7 @@ func (c *Client) usePluginGate(site uint32) (ok bool, err error) {
 	if site != gateOrigBL && site != gateNewBL {
 		return false, nil
 	}
-	m, err := c.Read(gateMbox+plugOffset, 8)
+	m, err := c.Read(gateMbox+plugOffset, 4)
 	if err != nil {
 		return false, err
 	}
@@ -155,49 +214,18 @@ func (c *Client) usePluginGate(site uint32) (ok bool, err error) {
 		}
 		trace.Printf("%s : porte du plugin prête, porte du compagnon retirée", c.tag())
 	}
-	if at := u32(m[4:]); plugScratch.Load() != at {
-		if err := c.checkScratch(at); err != nil {
-			trace.Printf("%s : place du plugin %08X inutilisable (%v) : place empruntée dans la zone", c.tag(), at, err)
-			at = 0
+	want := uint32(0)
+	if PluginCall != nil && PluginCreate {
+		want = virtBase
+	}
+	if plugScratch.Swap(want) != want {
+		if want != 0 {
+			trace.Printf("%s : créations faites par le plugin, dans sa mémoire", c.tag())
 		} else {
-			trace.Printf("%s : place de création prêtée par le plugin en %08X", c.tag(), at)
+			trace.Printf("%s : créations par la place empruntée dans la zone", c.tag())
 		}
-		plugScratch.Store(at)
 	}
 	return true, nil
-}
-
-// checkScratch : la place du plugin est vide, et une écriture s'y relit (mémoire du plugin vue par le RPC).
-func (c *Client) checkScratch(at uint32) error {
-	if at == 0 || at%4 != 0 {
-		return errors.New("adresse invalide")
-	}
-	b, err := c.Read(at, scratchSize)
-	if err != nil {
-		return err
-	}
-	for _, x := range b {
-		if x != 0 {
-			return errors.New("pas vide")
-		}
-	}
-	// callMu est tenu ici, et une création tient scratchMu avant de prendre callMu : pas d'attente.
-	if !scratchMu.TryLock() {
-		return errors.New("création en cours, nouvel essai plus tard")
-	}
-	defer scratchMu.Unlock()
-	if err := c.Write(at, []byte{0x43, 0x4F, 0x4F, 0x50}); err != nil {
-		return err
-	}
-	back, err := c.Read(at, 4)
-	c.putBack(at, make([]byte, 4))
-	if err != nil {
-		return err
-	}
-	if string(back) != "COOP" {
-		return fmt.Errorf("écriture non relue (%x)", back)
-	}
-	return nil
 }
 
 // À 3 ou 4 joueurs, un pilote par ami tourne dans le même coop, chacun avec ses clients RPC. La boîte
@@ -318,6 +346,17 @@ func (c *Client) CallCalm(fn uint32, args ...uint32) (uint32, error) {
 func (c *Client) call(flag byte, fn uint32, args []uint32) (uint32, error) {
 	callMu.Lock()
 	defer callMu.Unlock()
+	var a4 [4]uint32
+	virt := false
+	for i, a := range args {
+		if i < 4 {
+			a4[i] = a
+			virt = virt || inVirt(a)
+		}
+	}
+	if virt {
+		return c.callPlugin(flag, fn, a4)
+	}
 	d := make([]byte, 20)
 	binary.LittleEndian.PutUint32(d, fn)
 	for i, a := range args {
@@ -377,6 +416,39 @@ func (c *Client) call(flag byte, fn uint32, args []uint32) (uint32, error) {
 		trace.Printf("%s : appel %s PAS FAIT en 2 s", c.tag(), FnName(fn))
 	}
 	return 0, ErrNotRun
+}
+
+// callPlugin (callMu tenu) : appel dont les données sont dans la place virtuelle, fait par le plugin.
+// Jamais par la boîte : le jeu recevrait une adresse qui n'existe pas.
+func (c *Client) callPlugin(flag byte, fn uint32, a4 [4]uint32) (uint32, error) {
+	pc := PluginCall
+	if pc == nil {
+		return 0, errors.New("plugin pas relié : création impossible avec sa place")
+	}
+	virtMu.Lock()
+	buf := append([]byte(nil), virtBuf[:]...)
+	rel := make([]uint32, 0, len(virtRel))
+	for r := range virtRel {
+		rel = append(rel, r)
+	}
+	virtMu.Unlock()
+	sort.Slice(rel, func(i, j int) bool { return rel[i] < rel[j] })
+	// Octets à zéro en fin de place : pas envoyés (le plugin met des zéros).
+	n := len(buf)
+	for n > 0 && buf[n-1] == 0 {
+		n--
+	}
+	n = (n + 3) &^ 3
+	buf = buf[:n]
+	start := time.Now()
+	trace.Printf("%s : appel %s(%s) par le plugin, %d octets", c.tag(), FnName(fn), hexArgs(a4[:]), n)
+	r, err := pc(flag, fn, a4, buf, rel)
+	if err != nil {
+		trace.Printf("%s : appel %s par le plugin : %v", c.tag(), FnName(fn), err)
+		return 0, err
+	}
+	trace.Printf("%s : appel %s fait par le plugin en %d ms -> %08X", c.tag(), FnName(fn), time.Since(start).Milliseconds(), r)
+	return r, nil
 }
 
 // FnName : nom lisible d'une fonction du jeu appelée par la porte.

@@ -98,6 +98,16 @@ namespace LocalLink
             LoopProbe::EnableGate();
             return;
         }
+        if (strncmp(line, "PCALL ", 6) == 0) // appel avec données dans la mémoire du plugin (étape 3b)
+        {
+            char rep[64];
+            if (!LoopProbe::QueueCall(line + 6, rep, sizeof(rep)))
+            {
+                rep[strcspn(rep, "\n")] = 0;
+                SendLine(rep); // rejeté : réponse tout de suite
+            }
+            return;
+        }
         if (line[0] == 'I' && line[1] == 'M' && line[2] == 'G')
         {
             LightLock_Lock(&s_imgLock);
@@ -210,7 +220,12 @@ namespace LocalLink
                     MiniSoc::Send(fd, probe, strlen(probe));
             }
 
-            // 3) file d'envoi (et soins refusés par les détours du Soul Link)
+            // 3) file d'envoi (réponses des appels de l'étape 3b, soins refusés par les détours du Soul Link)
+            {
+                char r[64];
+                if (LoopProbe::TakeCallResult(r, sizeof(r)))
+                    MiniSoc::Send(fd, r, strlen(r));
+            }
             for (u32 ec; SoulGuard::TakeRefused(ec);)
             {
                 char r[32];

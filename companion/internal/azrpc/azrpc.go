@@ -108,6 +108,9 @@ func (c *Client) request(typ uint32, data []byte) ([]byte, error) {
 }
 
 func (c *Client) Read(addr, size uint32) ([]byte, error) {
+	if inVirt(addr) {
+		return virtRead(addr, size)
+	}
 	d := make([]byte, 8)
 	binary.LittleEndian.PutUint32(d[0:], addr)
 	binary.LittleEndian.PutUint32(d[4:], size)
@@ -121,6 +124,9 @@ func (c *Client) Read(addr, size uint32) ([]byte, error) {
 }
 
 func (c *Client) Write(addr uint32, data []byte) error {
+	if inVirt(addr) {
+		return virtWrite(addr, data)
+	}
 	d := make([]byte, 8+len(data))
 	binary.LittleEndian.PutUint32(d[0:], addr)
 	binary.LittleEndian.PutUint32(d[4:], uint32(len(data)))

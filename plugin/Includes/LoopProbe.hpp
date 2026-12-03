@@ -23,4 +23,14 @@ namespace LoopProbe
     // état : 1 posé, -1 refusé par CTRPF, -2 adresse du jeu inattendue. porte : 0 non demandée,
     // 1 détour de chargement posé, -1 refusé, -2 code du jeu inattendu en 0x3B880C.
     bool Line(char *out, int size);
+
+    // Étape 3b : appel avec des données fournies par Coop XY (ligne PCALL), copiées dans la mémoire du
+    // plugin juste avant l'appel, dans le fil du jeu ; rien n'est écrit dans les données de la carte.
+    // PCALL <n°> <drapeau 1|3> <fonction> <r0> <r1> <r2> <r3> <octets hex|-> <décalages|->
+    // Les arguments et les mots des données (aux décalages donnés) compris dans [kVirt, kVirt+0x100)
+    // désignent les données : remplacés par leur adresse dans le plugin. Faux si un appel attend déjà
+    // ou si la ligne est mal formée (réponse immédiate dans out).
+    bool QueueCall(const char *args, char *out, int size);
+    // Réponse d'un appel fini : PCALLED <n°> <0 fait|4 refusé|9 rejeté> <résultat> <raison>.
+    bool TakeCallResult(char *out, int size);
 }
