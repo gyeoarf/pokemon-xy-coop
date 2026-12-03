@@ -31,7 +31,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/zones"
 )
 
-var AppVersion = "0.9.35"
+var AppVersion = "0.9.36"
 
 // DataDir : dossier des données du compagnon (identifiant, journal).
 func DataDir() string {
@@ -788,7 +788,7 @@ func (p *Player) replayToLocal() {
 	if guard != "" && guard != "SLGUARD" { // plugin relancé : il a oublié la liste
 		p.br.Send(guard)
 	}
-	if os.Getenv("COOP_PORTE_PLUGIN") == "1" { // porte d'appel tenue par le plugin (étape 3a, essai)
+	if azrpc.PluginGateWanted { // porte d'appel tenue par le plugin (étape 3a, par défaut depuis 0.9.36)
 		p.br.Send("PORTE")
 	} else if os.Getenv("COOP_CROCHET_ESSAI") == "1" { // essai du crochet de boucle du plugin (plan « ami dans le plugin »)
 		p.br.Send("LOOPPROBE")

@@ -11,7 +11,7 @@ import (
 // principale du jeu, ajoute 1 à Frames (+0x1C) ; pendant un appel, Flag vaut 2 (1 = demandé, 0 = rien).
 type GateState struct {
 	Installed bool
-	Plugin    bool // porte tenue par le plugin (COOP_PORTE_PLUGIN=1)
+	Plugin    bool // porte tenue par le plugin (par défaut, COOP_PORTE_PLUGIN=0 pour la couper)
 	Flag, Fn  uint32
 	Args      [4]uint32
 	Result    uint32

@@ -49,7 +49,7 @@ const (
 // RPC, peut dater de plusieurs images quand le jeu va vite (amis à 400 %, 02/12) : le jeu revérifie.
 const gateCode = "1f502de974c09fe500009ce5010050e30800000a030050e31200001a60109fe5002091e50c30d1e5032092e10400a01300008c150b00001a0200a0e300008ce504409ce508009ce50c109ce510209ce514309ce534ff2fe120c09fe518008ce50000a0e300008ce51c009ce5010080e21c008ce51f50bde800c09fe520f09ce580bf53001c70c608"
 
-// Porte tenue par le plugin (plan « ami dans le plugin », étape 3a, COOP_PORTE_PLUGIN=1) : le plugin,
+// Porte tenue par le plugin (plan « ami dans le plugin », étape 3a) : le plugin,
 // prévenu par la ligne PORTE, détourne lui-même la fonction de boucle et celle du chargement de carte.
 // Il écrit dans la boîte, à chaque tour, plugMagic en +0x24 et l'adresse d'une place à lui en +0x28
 // (+0x2C raison du dernier refus : 1 processus, 2 main retirée, 3 carte chargée il y a moins de 2 s ;
@@ -60,12 +60,14 @@ const (
 	plugOffset = 0x24
 )
 
-// PluginGateWanted : essai de la porte du plugin (coupé par défaut tant qu'il n'est pas vu marcher).
-var PluginGateWanted = os.Getenv("COOP_PORTE_PLUGIN") == "1"
+// PluginGateWanted : porte tenue par le plugin, par défaut depuis 0.9.36 (vue marcher sur le Mac le
+// 03/12, décision de l'organisateur) ; COOP_PORTE_PLUGIN=0 revient à la porte du compagnon. Sans
+// plugin prêt (pas relié, ancien plugin), la porte du compagnon est posée comme avant.
+var PluginGateWanted = os.Getenv("COOP_PORTE_PLUGIN") != "0"
 
 // PluginCreate : avec la porte du plugin, créations faites par le plugin dans sa propre mémoire
-// (étape 3b, COOP_CREATION_PLUGIN=1, coupé par défaut).
-var PluginCreate = os.Getenv("COOP_CREATION_PLUGIN") == "1"
+// (étape 3b), par défaut depuis 0.9.36 ; COOP_CREATION_PLUGIN=0 revient à la place empruntée.
+var PluginCreate = os.Getenv("COOP_CREATION_PLUGIN") != "0"
 
 // plugScratch : place des créations quand le plugin les fait (étape 3b) : virtBase, sinon 0 (place
 // empruntée dans la zone). Le RPC d'Azahar n'écrit pas dans la mémoire du plugin (0x07…, relevé du Mac

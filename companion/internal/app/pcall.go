@@ -11,7 +11,7 @@ import (
 	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/azrpc"
 )
 
-// Étape 3b du plan « ami dans le plugin » (COOP_PORTE_PLUGIN=1 et COOP_CREATION_PLUGIN=1) : les
+// Étape 3b du plan « ami dans le plugin » (par défaut ; COOP_CREATION_PLUGIN=0 pour la couper) : les
 // créations sont faites par le plugin avec ses données (ligne PCALL), recopiées dans sa mémoire juste
 // avant l'appel, dans le fil du jeu. Le RPC d'Azahar ne peut pas écrire dans la mémoire du plugin.
 

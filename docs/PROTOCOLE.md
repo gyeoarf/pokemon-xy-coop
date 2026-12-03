@@ -49,8 +49,8 @@ Compagnon → plugin
 |---|---|
 | `PONG <n>` | réponse au ping |
 | `LOOPPROBE` | essai (COOP_CROCHET_ESSAI=1) : poser le crochet de boucle, qui compte les tours |
-| `PCALL <n°> <1\|3> <fonction> <r0> <r1> <r2> <r3> <données hex\|-> <décalages\|->` | essai (COOP_CREATION_PLUGIN=1, avec `PORTE`) : appel fait par le plugin dans le fil du jeu, données recopiées dans sa mémoire juste avant ; les arguments et les mots des données (aux décalages donnés, en octets) compris entre 0xB0F00000 et 0xB0F00100 désignent ces données. Drapeau 3 : refusé si le jeu n'est pas libre (même règle que la porte). Pas pris en 1,5 s : abandonné, jamais fait en retard |
-| `PORTE` | essai (COOP_PORTE_PLUGIN=1) : le plugin tient la porte d'appel (voir `docs/porte-appel.s`) : crochet de boucle, détour du chargement de carte (0x3B880C), appels de la boîte exécutés quand la porte du compagnon n'est pas posée, refus d'une création pendant les 120 tours (2 s de jeu) qui suivent un chargement, place de création prêtée par le plugin |
+| `PCALL <n°> <1\|3> <fonction> <r0> <r1> <r2> <r3> <données hex\|-> <décalages\|->` | par défaut depuis 0.9.36 (COOP_CREATION_PLUGIN=0 pour couper), avec `PORTE` : appel fait par le plugin dans le fil du jeu, données recopiées dans sa mémoire juste avant ; les arguments et les mots des données (aux décalages donnés, en octets) compris entre 0xB0F00000 et 0xB0F00100 désignent ces données. Drapeau 3 : refusé si le jeu n'est pas libre (même règle que la porte). Pas pris en 1,5 s : abandonné, jamais fait en retard |
+| `PORTE` | par défaut depuis 0.9.36 (COOP_PORTE_PLUGIN=0 pour couper) : le plugin tient la porte d'appel (voir `docs/porte-appel.s`) : crochet de boucle, détour du chargement de carte (0x3B880C), appels de la boîte exécutés quand la porte du compagnon n'est pas posée, refus d'une création pendant les 120 tours (2 s de jeu) qui suivent un chargement, place de création prêtée par le plugin |
 | `TOP <texte>` | ligne d'état de l'écran du haut |
 | `BOT <texte>` | ligne d'état de l'écran du bas |
 | `MARK <x> <y> <nom>` / `MARK -` | repère de l'ami sur l'écran du bas / le masquer |
