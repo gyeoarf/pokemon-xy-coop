@@ -311,7 +311,7 @@ func (o pilotOpts) start(ctx context.Context, bridge bool, link string) func(con
 		po := pilot.Options{RPCAddr: *o.rpc, Link: link, GhostMode: *o.slot, OppositeSex: autre, FieldModels: models, FollowerForms: forms, FollowerCost: costs, FollowerBudget: budget, FollowerRelease: os.Getenv("COOP_SUIVEUR_LIBERER") == "1", Log: lg}
 		shared = po
 		close(ready)
-		pilot.AzaharRunning = azsetup.Running
+		pilot.AzaharCount = azsetup.Count
 		go pilot.WatchFreeze(ctx, *o.rpc, lg)
 		if err := pilot.Run(ctx, po); err != nil && ctx.Err() == nil {
 			lg.Printf("pilote arrêté : %v", err)

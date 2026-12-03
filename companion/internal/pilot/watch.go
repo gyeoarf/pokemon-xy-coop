@@ -15,10 +15,12 @@ import (
 // (ou mis en pause). Un rapport est alors écrit tout seul : état du jeu à cet instant, dont le drapeau
 // de la porte (2 = figé à l'intérieur d'une fonction appelée par coop), et les dernières traces.
 
-// AzaharRunning dit si le programme Azahar tourne encore (azsetup.Running, posé par coop) : quand le jeu
-// ne répond plus parce qu'Azahar a été fermé, pas de bandeau (essai du Mac du 02/12 : alarmant pour une
+// AzaharCount : nombre d'Azahar ouverts (azsetup.Count, posé par coop ; -1 si inconnu). Quand le jeu ne
+// répond plus parce qu'Azahar a été fermé, pas de bandeau (essai du Mac du 02/12 : alarmant pour une
 // fermeture voulue). Un plantage avec la fenêtre « Erreur fatale » laisse Azahar ouvert : bandeau.
-var AzaharRunning func() bool
+// On compare au nombre relevé quand le jeu répondait : un Azahar de moins = fermé, même si un autre
+// tourne encore sur l'ordinateur (essais à deux sur un Mac, kit 0.9.36).
+var AzaharCount func() int
 
 const lostTitle = "Azahar ne répond plus (fermé, planté ou jeu arrêté)"
 
@@ -41,11 +43,17 @@ func WatchFreeze(ctx context.Context, rpcAddr string, lg *log.Logger) {
 	var w freezeWatch
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
+	aliveCount, lastCount := -1, time.Time{}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+		}
+		// Nombre d'Azahar quand le jeu répond, relevé toutes les 10 s (pgrep sur Mac).
+		if AzaharCount != nil && w.failSince.IsZero() && w.seen && time.Since(lastCount) > 10*time.Second {
+			lastCount = time.Now()
+			aliveCount = AzaharCount()
 		}
 		w.step(c, time.Now(), func(title string) {
 			p, err := trace.Report(title, c.Snapshot())
@@ -53,15 +61,28 @@ func WatchFreeze(ctx context.Context, rpcAddr string, lg *log.Logger) {
 				lg.Printf("rapport de gel impossible : %v", err)
 				return
 			}
-			if title == lostTitle && AzaharRunning != nil && !AzaharRunning() {
-				// Azahar fermé (le plus souvent par le joueur) : rapport gardé, sans bandeau inquiétant.
-				lg.Printf("Azahar fermé : rapport gardé au cas où dans %s", p)
-				return
+			if title == lostTitle && AzaharCount != nil {
+				now := AzaharCount()
+				trace.Printf("surveillance : Azahar ouverts : %d quand le jeu répondait, %d maintenant", aliveCount, now)
+				if closedAzahar(aliveCount, now) {
+					// Azahar fermé (le plus souvent par le joueur) : rapport gardé, sans bandeau inquiétant.
+					lg.Printf("Azahar fermé : rapport gardé au cas où dans %s", p)
+					return
+				}
 			}
 			lg.Printf("%s : rapport enregistré dans %s (à envoyer pour comprendre le problème)", title, p)
 			lg.Printf("@gel %s", p) // bandeau de la fenêtre, avec un bouton qui ouvre le dossier
 		})
 	}
+}
+
+// closedAzahar : un Azahar a été fermé depuis le dernier relevé (before) quand il n'en reste plus aucun,
+// ou un de moins qu'avant. Nombre inconnu (-1) : pas de conclusion (bandeau, comme avant).
+func closedAzahar(before, now int) bool {
+	if now == 0 {
+		return true
+	}
+	return before > 0 && now >= 0 && now < before
 }
 
 // gateReader : ce dont la surveillance a besoin (azrpc.Client, ou un faux dans les tests).

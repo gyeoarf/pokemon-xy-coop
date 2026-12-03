@@ -200,6 +200,9 @@ func Running() bool {
 	return proc.Running("azahar.exe")
 }
 
+// Count : nombre d'Azahar ouverts (-1 si inconnu). Plusieurs sur un même ordinateur pour les essais.
+func Count() int { return proc.Count("azahar.exe") }
+
 func copyFile(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {

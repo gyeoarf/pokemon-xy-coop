@@ -92,3 +92,14 @@ func TestFreezeWatch(t *testing.T) {
 		t.Fatalf("rapport pendant une relance : %v", reports)
 	}
 }
+
+func TestClosedAzahar(t *testing.T) {
+	for _, c := range []struct {
+		before, now int
+		want        bool
+	}{{1, 0, true}, {2, 1, true}, {2, 2, false}, {1, 1, false}, {-1, 1, false}, {-1, 0, true}, {2, -1, false}} {
+		if got := closedAzahar(c.before, c.now); got != c.want {
+			t.Errorf("closedAzahar(%d, %d) = %v", c.before, c.now, got)
+		}
+	}
+}
