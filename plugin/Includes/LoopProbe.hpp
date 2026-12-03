@@ -6,8 +6,8 @@
 // chargement de carte (0x3B880C, relevée au débogueur sur X et Y) compte les chargements, et le plugin
 // exécute lui-même les appels de la boîte aux lettres de la porte (0x53BF80, même format) quand la
 // porte du compagnon n'est pas posée. Il refuse un appel « si le jeu est libre » (drapeau 3) pendant
-// une scène, un menu, un combat, ET pendant les tours qui suivent un chargement de carte. Il prête
-// aussi sa propre mémoire pour l'entrée de création (plus d'emprunt dans les données de la zone).
+// une scène, un menu, un combat, ET pendant les 120 tours (2 s de jeu) qui suivent un changement de
+// carte ou le retour de la main au joueur.
 #pragma once
 #include <3ds.h>
 
@@ -19,7 +19,7 @@ namespace LoopProbe
     void EnableGate(void);
     // Ligne d'état pour Coop XY (vide tant que rien n'a été demandé) :
     // LOOPPROBE <état> <tours> <tours où la main était retirée> <1re instruction> <2e instruction>
-    //           <porte> <chargements> <tours depuis le dernier chargement> <appels> <refus>
+    //           <porte> <chargements> <tours depuis le dernier changement de carte ou retour de la main> <appels> <refus>
     // état : 1 posé, -1 refusé par CTRPF, -2 adresse du jeu inattendue. porte : 0 non demandée,
     // 1 détour de chargement posé, -1 refusé, -2 code du jeu inattendu en 0x3B880C.
     bool Line(char *out, int size);

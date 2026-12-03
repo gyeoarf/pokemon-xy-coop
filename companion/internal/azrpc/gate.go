@@ -63,6 +63,8 @@ const (
 var PluginGateWanted = os.Getenv("COOP_PORTE_PLUGIN") == "1"
 
 // plugScratch : place prêtée par le plugin pour les créations (0 = place empruntée dans la zone).
+// Le plugin n'en prête plus (+0x28 à 0) : le RPC d'Azahar n'écrit pas dans la mémoire du plugin
+// (0x07…, hors des régions permises), relevé du Mac le 03/12.
 var plugScratch atomic.Uint32
 
 // IsVersion10 dit si le code du jeu lancé est celui de X/Y 1.0 (porte d'appel posée ou code d'origine).

@@ -14,21 +14,24 @@ namespace LoopProbe
     static const u32 kBusy    = 0x08C67028; // u8 : 1 = main retirée au joueur (dialogue, scène, menu)
     static const u32 kProc    = 0x08C6701C; // processus en cours (combat, scène, menu) : 0 = aucun
     static const u32 kLoadFn  = 0x003B880C; // chargement d'une carte (push {r4-r12, lr} ; mov r6, r0)
+    static const u32 kZone    = 0x08C67180; // u16 : carte courante
     static const u32 kMbox    = 0x0053BF80; // boîte aux lettres de la porte (docs/porte-appel.s)
     static const u32 kMagic   = 0x47554C50; // « PLUG » en +0x24 : la porte du plugin est prête
-    // Tours de boucle (60 par seconde de jeu) après l'entrée dans un chargement de carte pendant
-    // lesquels un appel « si le jeu est libre » est refusé. Relevé du Mac (02/12) : le héros existe
-    // ~23 images après la fin du chargement, la main revient ~33 images après.
+    // Tours de boucle (60 par seconde de jeu) pendant lesquels un appel « si le jeu est libre » est
+    // refusé après un changement de carte ou après que le jeu a rendu la main au joueur (chargement,
+    // dialogue, menu, combat). Relevé du Mac (02/12) : la main revient ~33 images après la fin d'un
+    // chargement. Le détour de la fonction de chargement, posé, ne s'est jamais déclenché (essai du
+    // 03/12) : la règle ne dépend que de la carte courante et de la main, lues à chaque tour.
     static const u32 kSettle  = 120;
 
     static volatile u32 s_count = 0, s_busy = 0;
     static volatile u32 s_loads = 0, s_loadAt = 0, s_calls = 0, s_refused = 0;
+    static volatile u32 s_calmAt = 0; // dernier tour où la carte a changé ou la main était retirée
+    static u16 s_zone = 0xFFFF;
     static volatile bool s_gate = false;
     static int s_state = 0, s_loadState = 0;
     static u32 s_w0 = 0, s_w1 = 0;
     static Hook s_hook, s_loadHook;
-    // Place prêtée à Coop XY pour l'entrée de création (0x30) et l'apparence (+0x40, 0x50 octets).
-    static u8 s_scratch[0x100] __attribute__((aligned(16)));
 
     typedef u32 (*GameFn)(u32, u32, u32, u32);
 
@@ -38,7 +41,9 @@ namespace LoopProbe
         // Rien au-delà de +0x2F : 0x53BFB0 et plus ne sont pas libres (bloc d'apparence essayé là le
         // 01/12 : apparence cassée et plantage).
         mb[9] = kMagic;
-        mb[10] = (u32)s_scratch;
+        // +0x28 : place de création prêtée (0 = aucune). La mémoire du plugin (0x07…) ne s'écrit pas
+        // par le RPC d'Azahar (régions permises : code, tas, tas linéaire) : rien n'est prêté.
+        mb[10] = 0;
         if (*(volatile u32 *)kSite != kOrigBL)
             return; // porte du compagnon posée : c'est elle qui exécute les appels
         mb[7] = mb[7] + 1; // compteur des tours, comme la porte du compagnon (surveillance des gels)
@@ -52,7 +57,7 @@ namespace LoopProbe
                 why = 1;
             else if (*(volatile u8 *)kBusy != 0)
                 why = 2;
-            else if (s_loads != 0 && s_count - s_loadAt < kSettle)
+            else if (s_count - s_calmAt < kSettle)
                 why = 3;
             if (why != 0)
             {
@@ -81,8 +86,17 @@ namespace LoopProbe
     extern "C" void LoopProbe_OnLoop(void)
     {
         s_count = s_count + 1;
+        u16 zone = *(volatile u16 *)kZone;
         if (*(volatile u8 *)kBusy)
+        {
             s_busy = s_busy + 1;
+            s_calmAt = s_count;
+        }
+        if (zone != s_zone)
+        {
+            s_zone = zone;
+            s_calmAt = s_count;
+        }
         if (s_gate)
             RunGate();
     }
@@ -164,7 +178,7 @@ namespace LoopProbe
         }
         s_loadState = 1;
         s_gate = true;
-        COOP_LOG("porte: prete, place %08lX", (unsigned long)(u32)s_scratch);
+        COOP_LOG("porte: prete");
     }
 
     bool Line(char *out, int size)
@@ -173,7 +187,7 @@ namespace LoopProbe
             return false;
         snprintf(out, size, "LOOPPROBE %d %lu %lu %08lX %08lX %d %lu %lu %lu %lu\n", s_state, (unsigned long)s_count,
                  (unsigned long)s_busy, (unsigned long)s_w0, (unsigned long)s_w1, s_loadState, (unsigned long)s_loads,
-                 (unsigned long)(s_count - s_loadAt), (unsigned long)s_calls, (unsigned long)s_refused);
+                 (unsigned long)(s_count - s_calmAt), (unsigned long)s_calls, (unsigned long)s_refused);
         return true;
     }
 }
