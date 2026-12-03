@@ -410,6 +410,9 @@ func hexArgs(a []uint32) string {
 // ErrNotRun : la porte d'appel n'a pas tourné à temps (jeu en pause, figé ou en train de charger).
 var ErrNotRun = errors.New("appel non exécuté par le jeu (jeu en pause ou en chargement ?)")
 
+// ErrNotCreated : l'appel de création a été fait mais notre personnage n'est pas sur la carte.
+var ErrNotCreated = errors.New("le jeu n'a pas créé le personnage (plus d'emplacement libre ?)")
+
 // ErrNotCalm : appel refusé parce que le joueur n'a pas la main sur une carte chargée.
 var ErrNotCalm = errors.New("le jeu n'est pas prêt (changement de carte, menu, combat ou scène)")
 
@@ -459,7 +462,7 @@ func (c *Client) SpawnGhost(player Slot, zone uint16, model uint16) (Slot, error
 		}
 	}
 	c.dropFailed(addr, id)
-	return g, errors.New("le jeu n'a pas créé le personnage (plus d'emplacement libre ?)")
+	return g, ErrNotCreated
 }
 
 // spawn appelle la fonction de création du jeu ; look = 0 ou pointeur vers l'apparence (4e argument).

@@ -70,8 +70,15 @@ namespace LoopProbe
         mb[0] = 0;
     }
 
-    // Appelé par le jeu, dans son fil, à chaque tour de boucle (registres gardés par CTRPF).
-    static void OnLoop(void)
+    // Appelé par le jeu, dans son fil, à chaque tour de boucle, par LoopEntry. ATTENTION : avec
+    // USE_LR_TO_RETURN, CTRPF ne garde PAS r0-r3 autour du rappel (HookManager.cpp) ; la fonction du
+    // jeu reprend ensuite avec les registres laissés par le rappel (« mov r4, r0 » juste après). Essai
+    // du 03/12 : un appel exécuté ici laissait son résultat dans r0, la boucle du jeu partait sur un
+    // mauvais objet (personnages aux identifiants faux, puis gel). D'où les entrées en assembleur.
+    extern "C" void LoopProbe_OnLoop(void);
+    extern "C" void LoopProbe_OnLoad(void);
+
+    extern "C" void LoopProbe_OnLoop(void)
     {
         s_count = s_count + 1;
         if (*(volatile u8 *)kBusy)
@@ -80,11 +87,35 @@ namespace LoopProbe
             RunGate();
     }
 
-    // Appelé par le jeu à l'entrée de la fonction de chargement de carte.
-    static void OnLoad(void)
+    // Appelé par le jeu à l'entrée de la fonction de chargement de carte, par LoadEntry.
+    extern "C" void LoopProbe_OnLoad(void)
     {
         s_loads = s_loads + 1;
         s_loadAt = s_count;
+    }
+
+    // Entrées des détours : gardent r0-r3, r12, lr et d0-d7 (arguments de la fonction du jeu, que
+    // le jeu attend intacts à la reprise) ; 88 octets poussés, la pile reste alignée sur 8.
+    __attribute__((naked, target("arm"))) static void LoopEntry(void)
+    {
+        asm volatile(
+            "push {r0-r3, r12, lr}\n"
+            "vpush {d0-d7}\n"
+            "bl LoopProbe_OnLoop\n"
+            "vpop {d0-d7}\n"
+            "pop {r0-r3, r12, lr}\n"
+            "bx lr\n");
+    }
+
+    __attribute__((naked, target("arm"))) static void LoadEntry(void)
+    {
+        asm volatile(
+            "push {r0-r3, r12, lr}\n"
+            "vpush {d0-d7}\n"
+            "bl LoopProbe_OnLoad\n"
+            "vpop {d0-d7}\n"
+            "pop {r0-r3, r12, lr}\n"
+            "bx lr\n");
     }
 
     void Enable(void)
@@ -101,7 +132,7 @@ namespace LoopProbe
             COOP_LOG("crochet: site inattendu %08lX", (unsigned long)site);
             return;
         }
-        HookResult r = s_hook.Initialize(kLoopFn, (u32)OnLoop).SetFlags(USE_LR_TO_RETURN | EXECUTE_OI_BEFORE_CB).Enable();
+        HookResult r = s_hook.Initialize(kLoopFn, (u32)LoopEntry).SetFlags(USE_LR_TO_RETURN | EXECUTE_OI_BEFORE_CB).Enable();
         if (r != HookResult::Success)
         {
             s_state = -1;
@@ -124,7 +155,7 @@ namespace LoopProbe
             COOP_LOG("porte: chargement inattendu %08lX %08lX", (unsigned long)a, (unsigned long)b);
             return;
         }
-        HookResult r = s_loadHook.Initialize(kLoadFn, (u32)OnLoad).SetFlags(USE_LR_TO_RETURN | EXECUTE_OI_BEFORE_CB).Enable();
+        HookResult r = s_loadHook.Initialize(kLoadFn, (u32)LoadEntry).SetFlags(USE_LR_TO_RETURN | EXECUTE_OI_BEFORE_CB).Enable();
         if (r != HookResult::Success)
         {
             s_loadState = -1;

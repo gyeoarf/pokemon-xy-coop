@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/gyeoarf/pokemon-xy-coop/companion/internal/trace"
 	"time"
 )
 
@@ -236,10 +237,25 @@ func (c *Client) dropFailed(addr uint32, id uint16) {
 		return
 	}
 	h, err := c.Read(addr, 0x10)
-	if err != nil || u32(h) != moveVT || h[4]&1 == 0 || u16(h[0x0C:]) != id {
+	if err != nil || u32(h) != moveVT || h[4]&1 == 0 {
 		return
 	}
-	c.DestroyGhost(Slot{Addr: addr, EventID: id})
+	// Rendu sous un identifiant faussé (essai de la porte du plugin le 03/12 : F002 au lieu de F0, puis
+	// 19 personnages entassés) : c'est quand même le nôtre, il est retiré.
+	got := u16(h[0x0C:])
+	if got != id && got>>8 != id {
+		return
+	}
+	if got != id {
+		trace.Printf("%s : personnage créé avec l'identifiant %04X au lieu de %02X, retiré", c.tag(), got, id)
+	}
+	defer c.lockGame()()
+	if _, err := c.Call(fnDestroyNPC, addr); err != nil {
+		return
+	}
+	if h, err := c.Read(addr+4, 1); err == nil {
+		c.Write(addr+4, []byte{h[0] &^ 1})
+	}
 }
 
 // DropForeignGhostSlots libère les emplacements de fantôme restés sans personnage affiché et dont le

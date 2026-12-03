@@ -416,6 +416,7 @@ func run(ctx context.Context, o Options) error {
 	var settle azrpc.Slot // joueur candidat après un changement de carte (voir settleDelay)
 	var settleZone uint16
 	var settleSince time.Time
+	ghostLost := 0 // créations faites sans personnage retrouvé sur cette carte
 	var mapSince, lastSpawnTry time.Time // création du fantôme : carte stable depuis 700 ms, un essai toutes les 2 s
 	var friendHereSince time.Time
 	var loaded map[uint16]bool // modèles présents sur la carte (un modèle absent fige le jeu)
@@ -551,7 +552,7 @@ func run(ctx context.Context, o Options) error {
 				}
 			}
 			mode := o.GhostMode
-			created, ghostAnim = false, 0
+			created, ghostAnim, ghostLost = false, 0, 0
 			if mode == "cree" {
 				// La porte d'appel disparaît quand le jeu est relancé, alors que le fantôme peut
 				// revenir avec la sauvegarde : on la (ré)installe avant toute chose.
@@ -866,7 +867,7 @@ func run(ctx context.Context, o Options) error {
 		mu.Lock()
 		friendRail := len(buf) > 0 && buf[len(buf)-1].rail != nil
 		mu.Unlock()
-		if quiet && (!haveGhost || upgrade) && o.GhostMode == "cree" && (!(st.Rail && useRailFiches) || friendRail) && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
+		if quiet && (!haveGhost || upgrade) && ghostLost < 3 && o.GhostMode == "cree" && (!(st.Rail && useRailFiches) || friendRail) && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
 			mu.Lock()
 			here := !hidden && len(buf) > 0 && buf[len(buf)-1].zone == st.Zone
 			fm := friendModel
@@ -933,6 +934,13 @@ func run(ctx context.Context, o Options) error {
 				model := player.Model
 				if g, err := wr.SpawnGhost(player, st.Zone, model); err != nil {
 					lg.Printf("création du fantôme : %v", err)
+					if errors.Is(err, azrpc.ErrNotCreated) {
+						// Appel fait sans personnage retrouvé : jamais d'essais à la chaîne qui rempliraient
+						// la carte (03/12) ; arrêt sur cette carte au troisième.
+						if ghostLost++; ghostLost >= 3 {
+							lg.Printf("création du fantôme arrêtée sur cette carte (3 essais sans personnage)")
+						}
+					}
 				} else {
 					ghost, haveGhost, created, ghostReal = g, true, true, false
 					ghostSpeed = 0
