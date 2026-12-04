@@ -416,7 +416,12 @@ func run(ctx context.Context, o Options) error {
 	var settle azrpc.Slot // joueur candidat après un changement de carte (voir settleDelay)
 	var settleZone uint16
 	var settleSince time.Time
-	ghostLost := 0                       // créations faites sans personnage retrouvé sur cette carte
+	ghostLost := 0 // créations faites sans personnage retrouvé sur cette carte
+	// Carte où coop ne crée plus rien (plus assez de places de personnages, ou une création du jeu a
+	// échoué) : gardé tant que la zone ne change pas, même après un combat ou un menu qui recharge la
+	// carte (Route 22 le 03/12 : essais du suiveur relancés après chaque combat, puis plantage de l'ami).
+	fullZone, fullSet := uint16(0), false
+	failZone := uint16(0)                // zone des compteurs d'échecs ci-dessous (remis à zéro seulement en changeant de zone)
 	var mapSince, lastSpawnTry time.Time // création du fantôme : carte stable depuis 700 ms, un essai toutes les 2 s
 	var friendHereSince time.Time
 	var loaded map[uint16]bool // modèles présents sur la carte (un modèle absent fige le jeu)
@@ -539,8 +544,11 @@ func run(ctx context.Context, o Options) error {
 			// sauvegarde, garé et déguisé) est retiré, il sera recréé proprement.
 			// Nouvelle carte : nouvel essai tout de suite (sans attendre 5 s depuis l'essai de l'ancienne
 			// carte : derrière une porte franchie toutes les 3-5 s, il n'était presque jamais recréé).
-			haveFol, folTrail, folFails, folAnim, folHidden, folTry = false, trail{}, 0, 0, false, time.Time{}
-			haveFFol, ffolTrail, ffolFails, ffolAnim, ffolHidden, ffolTry = false, trail{}, 0, 0, false, time.Time{}
+			haveFol, folTrail, folAnim, folHidden, folTry = false, trail{}, 0, false, time.Time{}
+			haveFFol, ffolTrail, ffolAnim, ffolHidden, ffolTry = false, trail{}, 0, false, time.Time{}
+			if st0, err := rd.Zone(); err == nil && st0 != failZone {
+				failZone, folFails, ffolFails, ghostLost, fullSet = st0, 0, 0, 0, false
+			}
 			railSaid = ""
 			if o.FieldModels != nil {
 				if err := wr.InstallGate(); err == nil {
@@ -552,7 +560,7 @@ func run(ctx context.Context, o Options) error {
 				}
 			}
 			mode := o.GhostMode
-			created, ghostAnim, ghostLost = false, 0, 0
+			created, ghostAnim = false, 0
 			if mode == "cree" {
 				// La porte d'appel disparaît quand le jeu est relancé, alors que le fantôme peut
 				// revenir avec la sauvegarde : on la (ré)installe avant toute chose.
@@ -698,7 +706,7 @@ func run(ctx context.Context, o Options) error {
 			if want != folWant {
 				folWant, folFails, memWhy = want, 0, ""
 			}
-			if !haveFol && !relPending && want != 0 && o.FieldModels[want] != nil && folFails < 3 &&
+			if !haveFol && !relPending && want != 0 && o.FieldModels[want] != nil && folFails < 3 && !(fullSet && fullZone == st.Zone) &&
 				time.Since(mapSince) > 200*time.Millisecond && time.Since(folTry) > 5*time.Second && time.Since(ffolTry) > time.Second && !hideAnims[st.Anim] && wr.Calm(player) == nil {
 				folTry = time.Now()
 				followerMu.Lock() // un seul chargement de modèle à la fois, tous pilotes confondus
@@ -755,6 +763,9 @@ func run(ctx context.Context, o Options) error {
 						// n'est pas de nouveau stable.
 						havePlayer = false
 						lg.Printf("Pokémon qui suit : le jeu n'était pas prêt, nouvel essai quand la carte sera stable")
+					case errors.Is(err, azrpc.ErrNoRoom):
+						fullZone, fullSet = st.Zone, true
+						lg.Printf("%v : l'ami et les Pokémon qui suivent ne sont pas affichés sur cette carte", err)
 					case err != nil:
 						folFails++
 						lg.Printf("Pokémon qui suit impossible ici : %v", err)
@@ -867,7 +878,7 @@ func run(ctx context.Context, o Options) error {
 		mu.Lock()
 		friendRail := len(buf) > 0 && buf[len(buf)-1].rail != nil
 		mu.Unlock()
-		if quiet && (!haveGhost || upgrade) && ghostLost < 3 && o.GhostMode == "cree" && (!(st.Rail && useRailFiches) || friendRail) && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
+		if quiet && (!haveGhost || upgrade) && ghostLost < 3 && !(fullSet && fullZone == st.Zone) && o.GhostMode == "cree" && (!(st.Rail && useRailFiches) || friendRail) && time.Since(mapSince) > 700*time.Millisecond && time.Since(lastSpawnTry) > 2*time.Second {
 			mu.Lock()
 			here := !hidden && len(buf) > 0 && buf[len(buf)-1].zone == st.Zone
 			fm := friendModel
@@ -938,7 +949,12 @@ func run(ctx context.Context, o Options) error {
 				// rechargement sur une carte où ce modèle n'est pas chargé (vu sur le Mac).
 				model := player.Model
 				if g, err := wr.SpawnGhost(player, st.Zone, model); err != nil {
-					lg.Printf("création du fantôme : %v", err)
+					if errors.Is(err, azrpc.ErrNoRoom) {
+						fullZone, fullSet = st.Zone, true
+						lg.Printf("%v : l'ami et les Pokémon qui suivent ne sont pas affichés sur cette carte", err)
+					} else {
+						lg.Printf("création du fantôme : %v", err)
+					}
 					if errors.Is(err, azrpc.ErrNotCreated) {
 						// Appel fait sans personnage retrouvé : jamais d'essais à la chaîne qui rempliraient
 						// la carte (03/12) ; arrêt sur cette carte au troisième.
@@ -1125,7 +1141,7 @@ func run(ctx context.Context, o Options) error {
 					haveFFol, ffolAnim = false, 0
 				}
 				_, converted := o.FollowerCost[want]
-				if !haveFFol && created && visible && !onFiches && want != 0 && o.FieldModels[want] != nil && ffolFails < 3 &&
+				if !haveFFol && created && visible && !onFiches && want != 0 && o.FieldModels[want] != nil && ffolFails < 3 && !(fullSet && fullZone == st.Zone) &&
 					!hideAnims[fanim] && time.Since(mapSince) > 700*time.Millisecond && time.Since(ffolTry) > 5*time.Second &&
 					time.Since(folTry) > time.Second && wr.Calm(player) == nil {
 					// Jamais dans la même seconde que le nôtre (un chargement à la fois).
@@ -1178,6 +1194,9 @@ func run(ctx context.Context, o Options) error {
 						case errors.Is(err, azrpc.ErrNotCalm):
 						case errors.Is(err, azrpc.ErrNotRun):
 							havePlayer = false
+						case errors.Is(err, azrpc.ErrNoRoom):
+							fullZone, fullSet = st.Zone, true
+							lg.Printf("%v : l'ami et les Pokémon qui suivent ne sont pas affichés sur cette carte", err)
 						case err != nil:
 							ffolFails++
 							lg.Printf("Pokémon qui suit l'ami impossible ici : %v", err)

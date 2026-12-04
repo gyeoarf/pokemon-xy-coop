@@ -77,6 +77,9 @@ func (c *Client) SpawnFollower(player Slot, zone, model uint16, entry []byte) (S
 		return g, err
 	}
 	defer unlock()
+	if err := c.checkRoom(); err != nil { // avant de charger un modèle pour rien
+		return g, err
+	}
 	added, err := c.EnsureModel(model, entry)
 	if err != nil {
 		return g, err
@@ -285,6 +288,9 @@ func (c *Client) SpawnFollowerAt(player Slot, zone, model uint16, entry []byte, 
 		return Slot{}, err
 	}
 	defer unlock()
+	if err := c.checkRoom(); err != nil {
+		return Slot{}, err
+	}
 	if err := c.LoadModelAt(idx, entry); err != nil {
 		return Slot{}, err
 	}

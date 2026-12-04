@@ -496,6 +496,42 @@ var ErrNotRun = errors.New("appel non exécuté par le jeu (jeu en pause ou en c
 // ErrNotCreated : l'appel de création a été fait mais notre personnage n'est pas sur la carte.
 var ErrNotCreated = errors.New("le jeu n'a pas créé le personnage (plus d'emplacement libre ?)")
 
+// ErrNoRoom : création refusée par coop parce que la carte n'a plus assez de places de personnages libres.
+var ErrNoRoom = errors.New("carte trop pleine : les dernières places de personnages sont laissées au jeu")
+
+// KeepFree : places de personnages (sur 19) toujours laissées libres au jeu. Route 22 le 03/12 (Y,
+// Windows, 400 %) : toutes nos créations échouaient faute de place et le jeu de l'ami a planté ; le jeu
+// crée lui-même des personnages en cours de route (scènes, dons, dresseurs) et ne doit jamais en manquer.
+var KeepFree = 3
+
+// FreeSlots compte les places libres de la réserve des personnages de la carte (place prise : table
+// de déplacement en +0 et bit 0 de l'octet +4, comme pour DropForeignGhostSlots).
+func (c *Client) FreeSlots() (int, error) {
+	free := 0
+	for k := 0; k < slotCount; k++ {
+		h, err := c.Read(uint32(pool+k*slotSize), 8)
+		if err != nil {
+			return 0, err
+		}
+		if u32(h) != moveVT || h[4]&1 == 0 {
+			free++
+		}
+	}
+	return free, nil
+}
+
+// checkRoom : nil s'il restera au moins KeepFree places libres après une création.
+func (c *Client) checkRoom() error {
+	n, err := c.FreeSlots()
+	if err != nil {
+		return err
+	}
+	if n <= KeepFree {
+		return fmt.Errorf("%w (%d libres sur %d)", ErrNoRoom, n, slotCount)
+	}
+	return nil
+}
+
 // ErrNotCalm : appel refusé parce que le joueur n'a pas la main sur une carte chargée.
 var ErrNotCalm = errors.New("le jeu n'est pas prêt (changement de carte, menu, combat ou scène)")
 
@@ -559,6 +595,9 @@ func (c *Client) spawn(player Slot, zone, model, id uint16, look uint32) (uint32
 	if err := c.Calm(player); err != nil {
 		return 0, err
 	}
+	if err := c.checkRoom(); err != nil {
+		return 0, err
+	}
 	t, err := c.Read(player.Addr+0x94, 12)
 	if err != nil {
 		return 0, err
@@ -596,6 +635,15 @@ func (c *Client) spawn(player Slot, zone, model, id uint16, look uint32) (uint32
 		return 0, err
 	}
 	addr, err := c.CallCalm(fnAddNPC, npcMgr, scratch, uint32(zone), look)
+	if err == nil {
+		// Trace de diagnostic : place rendue par le jeu et ce qu'elle contient (identifiant, modèle).
+		if h, rerr := c.Read(addr, 0x12); addr != 0 && rerr == nil {
+			trace.Printf("%s : création %02X modèle %04X -> place %08X (table %08X, drapeaux %02X, id %04X, modèle %04X)",
+				c.tag(), id, model, addr, u32(h), h[4], u16(h[0x0C:]), u16(h[0x10:]))
+		} else {
+			trace.Printf("%s : création %02X modèle %04X -> %08X", c.tag(), id, model, addr)
+		}
+	}
 	if now, rerr := c.Read(scratch, 0x30); rerr == nil && string(now) != string(e) {
 		// Le jeu a écrit dans la place empruntée pendant l'appel : elle n'était pas libre.
 		trace.Printf("%s : place empruntée %08X MODIFIÉE pendant la création : %x", c.tag(), scratch, now)

@@ -28,6 +28,9 @@ type Fake struct {
 	Center  [3]float32 // centre du cercle parcouru par le joueur
 	Radius  float32
 	Period  time.Duration
+	// GameSlots : places de personnages prises par le jeu en plus du joueur et du PNJ (en fin de
+	// réserve, sans personnage affiché), pour simuler une carte pleine comme la Route 22.
+	GameSlots int
 	// NoGate : simule une version du jeu sans la porte d'appel (le pilote emprunte alors un PNJ).
 	NoGate bool
 	// PluginGate : le plugin tient la porte (COOP_PORTE_PLUGIN=1) : il s'annonce dans la boîte, prête
@@ -159,11 +162,17 @@ func StartFake(addr string, f *Fake) (string, error) {
 	for k, s := range slots {
 		a := uint32(pool + k*slotSize)
 		f.w32(a, moveVT)
+		f.write(a+4, []byte{1})
 		f.w16(a+0x0C, s.ev)
 		f.w16(a+0x10, s.model)
 		f.w16(a+0x12, s.move)
 		f.w32(a+0x97C, s.act)
 		f.w32(s.act, actorVT)
+	}
+	for k := 0; k < f.GameSlots; k++ {
+		a := uint32(pool + (slotCount-1-k)*slotSize)
+		f.w32(a, moveVT)
+		f.write(a+4, []byte{1})
 	}
 	f.w32(fakeGhostAct+0x4C, 2) // fantôme à l'arrêt
 	f.w32(modelResMgr, fakeResMgr)
@@ -418,6 +427,7 @@ func (f *Fake) frame() {
 			a := uint32(pool + (3+k)*slotSize)
 			act := uint32(fakeCreatedAct + 0x100*(k+1))
 			f.w32(a, moveVT)
+			f.write(a+4, []byte{1})
 			f.w16(a+0x0C, le.Uint16(e[0:]))
 			f.w16(a+0x10, m)
 			f.w32(a+0x97C, act)
@@ -433,6 +443,7 @@ func (f *Fake) frame() {
 			f.createdModel = m
 			a := uint32(pool + 2*slotSize)
 			f.w32(a, moveVT)
+			f.write(a+4, []byte{1})
 			f.w16(a+0x0C, le.Uint16(e[0:]))
 			f.w16(a+0x10, le.Uint16(e[2:]))
 			f.w32(a+0x97C, fakeCreatedAct)
@@ -441,6 +452,7 @@ func (f *Fake) frame() {
 		}
 	case fnDestroyNPC:
 		f.w32(r0+0x97C, 0)
+		f.write(r0+4, []byte{0})
 		if r0 == f.created {
 			f.created = 0
 		}
